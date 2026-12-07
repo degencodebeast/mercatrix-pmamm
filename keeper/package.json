@@ -1,0 +1,22 @@
+{
+  "name": "mercatrix-keeper",
+  "version": "0.1.0",
+  "description": "Keeps a pm-AMM market at a fair price and settles it from saved candle closes. Devnet only.",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "mercatrix-keeper": "src/cli.cjs"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.cjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anchor-lang/core": "^1.2.2",
+    "@pm-amm/sdk": "^0.2.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0"
+  }
+}

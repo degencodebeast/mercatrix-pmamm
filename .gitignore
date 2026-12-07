@@ -7,3 +7,6 @@ __pycache__/
 .hypothesis/
 .omc/
 *.conf
+node_modules/
+keeper/runs/
+.env
