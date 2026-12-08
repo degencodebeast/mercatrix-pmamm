@@ -21,7 +21,7 @@ async function post(fetchFn, url, body) {
   try {
     const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     let json = {};
-    try { json = await r.json(); } catch { /* an empty body is fine */ }
+    try { json = await r.json(); } catch {}
     return { status: r.status, json };
   } catch { return { status: 0, json: {} }; }
 }

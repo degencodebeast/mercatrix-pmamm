@@ -26,7 +26,6 @@ function createJournal(storage) {
 
 const INTENT_KEY = "mercatrix.intents.v1";
 
-// The store behind intents.createJournal: one JSON line per record. Load a fresh one inside withSendLock so a second tab's records are seen.
 function createIntentStore(storage) {
   const lines = () => {
     try {
@@ -41,9 +40,10 @@ function createIntentStore(storage) {
 }
 
 // Chromium delivers a localStorage write to other tabs asynchronously, so a tab that waited for the lock pauses before it reads the journal.
+// https://html.spec.whatwg.org/multipage/webstorage.html leaves cross-process localStorage undefined and without locking.
 const STORAGE_SYNC_MS = 250;
 
-// One send at a time per burner across tabs. Web Locks needs a secure page (https or localhost); without it nothing is sent.
+// Web Locks exists only in secure contexts (https or localhost): https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API
 async function withSendLock(owner, fn, locks = globalThis.navigator && globalThis.navigator.locks) {
   if (!locks) throw new Error("send lock unavailable");
   const name = `mercatrix.send.${owner}`;
