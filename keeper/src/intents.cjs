@@ -6,7 +6,7 @@
 //   signed    signature known, transaction maybe not sent yet
 //   sent      the RPC accepted the transaction
 //   confirmed landed without error
-//   failed    landed with an error, or the RPC refused it in preflight (never landed)
+//   failed    landed with an error (a send error alone never makes it failed; polling settles it)
 //   expired   never landed and its blockhash is past lastValidBlockHeight, so it never can
 // A store is { load() -> string[] lines, append(line) }; Node and browser each provide one.
 

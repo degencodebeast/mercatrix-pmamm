@@ -62,11 +62,7 @@ function requireSignature(sig, action) {
 }
 
 const isNoHistory = (e) => e?.code === -32011 || /-32011/.test(String(e?.message));
-// web3.js wraps every JSON-RPC error from sendTransaction as "Simulation failed", so read the RPC's own message.
-const isPreflightRefusal = (e) => {
-  const msg = String(e?.transactionMessage ?? e?.message);
-  return /simulation failed|blockhash not found/i.test(msg) && !/already been processed/i.test(msg);
-};
+const TX_BATCH = 10; // /api/rpc refuses a JSON-RPC batch larger than this
 
 function toPool(pda, m) {
   return {
@@ -173,14 +169,10 @@ function createChain({
     let sent = true;
     try {
       await connection.sendRawTransaction(wire, { preflightCommitment: "confirmed" });
-    } catch (e) {
-      // A proxy can time out after the upstream forwarded the tx, so "failed" needs a refusal and no status on chain.
-      const st = await lookupStatus(signature).catch(() => undefined);
-      if (st === null && isPreflightRefusal(e)) {
-        await call.onFinal?.({ status: "failed", error: "refused in preflight" });
-        throw new ChainError(`chain: RPC refused the transaction: ${String(e.transactionMessage ?? e.message).split("\n")[0].slice(0, 200)}`, { signature, status: "failed" });
-      }
-      sent = false; // outcome unknown: the journal stays "signed" and polling settles it
+    } catch {
+      // Never "failed" from a send error: a proxy may retry on another upstream after the first one forwarded the tx,
+      // so even a simulation error does not mean it never landed. The journal stays "signed" and polling settles it.
+      sent = false;
     }
     if (sent) await call.onSent?.();
     const result = await settle(signature, lastValidBlockHeight); // polling: no websocket (keyed RPCs and /api/rpc have none)
@@ -310,7 +302,11 @@ function createChain({
         const list = await c.getSignaturesForAddress(new PublicKey(pda), { limit: 100 }, "confirmed");
         const fresh = list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).reverse();
         if (!fresh.length) return [];
-        const txs = await c.getTransactions(fresh.map((s) => s.signature), { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        const txs = [];
+        for (let i = 0; i < fresh.length; i += TX_BATCH) {
+          const batch = fresh.slice(i, i + TX_BATCH).map((s) => s.signature);
+          txs.push(...(await c.getTransactions(batch, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })));
+        }
         return fresh.map((s, i) => {
           const msg = txs[i]?.transaction.message;
           const payer = msg ? (msg.staticAccountKeys ?? msg.accountKeys)[0] : null;

@@ -221,11 +221,24 @@ test("send error 'already processed' with a status on chain: confirmed, not fail
   assert.equal(journal.get(SWAP.intentId).status, "confirmed");
 });
 
-test("a preflight refusal with no status on chain is final failed", async () => {
-  const connection = throwingSend(stubConnection({ landSends: false }), sendError("Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1771"), { land: false });
+test("a preflight refusal with no status on chain ends expired once its blockhash passes, never failed", async () => {
+  const connection = throwingSend(stubConnection({ landSends: false, height: 200 }), sendError("Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1771"), { land: false });
   const { chain, journal } = make({ connection });
-  await assert.rejects(chain.swap(SWAP), (e) => e.status === "failed");
-  assert.equal(journal.get(SWAP.intentId).status, "failed");
+  await assert.rejects(chain.swap(SWAP), (e) => e.status === "expired");
+  assert.equal(journal.get(SWAP.intentId).status, "expired");
+  assert.equal(journal.get(SWAP.intentId).error, undefined);
+});
+
+test("a simulation error from a proxy retry, after the first upstream forwarded the tx, settles confirmed", async () => {
+  const statuses = new Map();
+  const connection = throwingSend(stubConnection({ statuses }), sendError("Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1771"), { land: true });
+  const real = connection.getSignatureStatuses;
+  let lookups = 0;
+  connection.getSignatureStatuses = async (sigs) => (++lookups === 1 ? { value: [null] } : real(sigs)); // not visible yet
+  const { chain, journal } = make({ connection });
+  assert.equal((await chain.swap(SWAP)).status, "confirmed");
+  assert.equal(journal.get(SWAP.intentId).status, "confirmed");
+  assert.equal(connection.sends, 1);
 });
 
 test("an unknown send error with no status keeps the intent open until its blockhash expires", async () => {
@@ -320,4 +333,19 @@ test("restart: claimAll killed after the LP claim resends only the winnings clai
   const again = await second.chain.claimAll(SWAP.pda, "claim-1");
   assert.deepEqual(again, sigs);
   assert.equal(second.connection.sends, 1);
+});
+
+test("recentSignatures looks up transactions in batches of at most 10 and finds every signer", async () => {
+  const payer = Keypair.generate().publicKey;
+  const connection = stubConnection();
+  connection.getSignaturesForAddress = async () => Array.from({ length: 25 }, (_, i) => ({ signature: `sig${24 - i}`, err: null, blockTime: NOW }));
+  const batches = [];
+  connection.getTransactions = async (sigs) => { batches.push(sigs.length); return sigs.map(() => ({ transaction: { message: { staticAccountKeys: [payer] } } })); };
+  const { chain } = make({ connection });
+  const seen = await chain.recentSignatures(SWAP.pda, NOW - 10);
+  assert.equal(batches.length, 3);
+  assert.ok(batches.every((n) => n <= 10), String(batches));
+  assert.equal(seen.length, 25);
+  assert.deepEqual(seen.map((s) => s.signature), Array.from({ length: 25 }, (_, i) => `sig${i}`));
+  assert.ok(seen.every((s) => s.signer === payer.toBase58()));
 });
