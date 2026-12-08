@@ -9,6 +9,7 @@ import { renderEvidence } from "./evidence.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
 import { sentUsdc } from "./trade.mjs";
+import { createLaunchTrader } from "./launchtrade.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -117,6 +118,14 @@ const launchActions = {
   },
 };
 const fixtureActions = { ...launchActions, getWallet() {}, launch() {}, dry() {}, stop() {}, reset() {}, setForm() {} };
+async function fixtureLaunchTrade({ row, report }) {
+  const before = app.launchFix.run.poolPrice;
+  report({ status: "running", step: 3 });
+  report({ status: "done", step: 4, done: { side: row.side, usdc: sentUsdc(row), before, after: before + (row.side === "YES" ? 0.008 : -0.008), gapNow: 0, signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
+}
+const trader = createLaunchTrader({ deps: { loadBundle: () => loadBundle(), storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin }, onChange: () => draw(), run: FIXTURE ? fixtureLaunchTrade : undefined, now: clock });
+launchActions.trade = fixtureActions.trade = (r) => trader.click(r);
+launchActions.tradeSide = fixtureActions.tradeSide = (x) => trader.setSide(x);
 async function ensureLaunch() {
   if (FIXTURE || launch) return;
   try {
@@ -128,9 +137,9 @@ async function ensureLaunch() {
   } catch { launch = null; }
 }
 function launchPanel() {
-  if (FIXTURE) return app.launchFix ? renderLaunch(app.launchFix, fixtureActions) : h("p", { class: "px-empty" }, "Choose a launch state.");
+  if (FIXTURE) return app.launchFix ? renderLaunch({ ...app.launchFix, trade: trader.view() }, fixtureActions) : h("p", { class: "px-empty" }, "Choose a launch state.");
   if (!launch) { ensureLaunch(); return loading(); }
-  return renderLaunch(launch.snapshot(), launchActions);
+  return renderLaunch({ ...launch.snapshot(), trade: trader.view() }, launchActions);
 }
 
 let bundle = null;

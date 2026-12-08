@@ -45,7 +45,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
     closes: async (startMs, nowMs) => { calls.closes += 1; (calls.closeArgs ??= []).push([startMs, nowMs]); return closes; },
   };
   const chain = {
-    balances: async () => ({ lamports: 50_000_000, usdc: chainState.usdc, yes: 0, no: 0 }),
+    balances: async () => ({ lamports: 50_000_000, usdc: chainState.usdc, yes: 0, no: 0, ...chainState.lp }),
     createMarket: async (a) => {
       calls.createMarket.push(a);
       if (chainState.failCreate) { chainState.failCreate = false; throw new Error("network"); }
@@ -61,7 +61,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
     claimAll: async () => { calls.claimAll.push(1); chainState.usdc += 3_800_000; return [SIG]; },
   };
   const M = {
-    curve, fair, policy, controls, intents, createIntentStore,
+    curve, fair, policy, controls, intents, createIntentStore, accounting: require("../src/accounting.cjs"),
     withSendLock: (o, fn) => fn(),
     loadOrCreateBurner: () => ({ publicKey: { toBase58: () => "BurnerKey" }, secretKey: new Uint8Array(64) }),
     keypairSigner: (kp) => kp,
@@ -309,4 +309,42 @@ test("A stop from another tab during a slow step is not lost", async () => {
   assert.equal(JSON.parse(a.storage.getItem("mercatrix.launch.v1")).stopRequested, true);
   assert.equal(a.c.snapshot().run.controls.status, "Stopped by creator");
   assert.equal(a.calls.swap.length, trades);
+});
+
+test("A run that failed for a short burner reads the balance, and the retry view refreshes the fair preview", async () => {
+  const s = setup();
+  const c = await s.ctl;
+  s.storage.setItem("mercatrix.burner.v1", "[]");
+  c.load();
+  c.setForm({ strike: 97_400, minutes: 7, deposit: 4 });
+  s.chainState.usdc = 1_000_000;
+  await c.start();
+  assert.equal(c.snapshot().run.kind, "failed");
+  assert.equal(c.snapshot().run.error, "usdc");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(c.snapshot().wallet.usdc, 1_000_000);
+  c.setForm({ deposit: 1 });
+  assert.equal(c.snapshot().form.deposit, 1);
+  await c.refreshFair();
+  assert.equal(c.snapshot().preview.ok, true);
+  assert.ok(c.snapshot().preview.F > 0);
+});
+
+test("While the market runs, the creator result is creatorValue at the fair price from the chain balances", async () => {
+  const { creatorValue } = require("../src/accounting.cjs");
+  const s = await launched();
+  s.chainState.lp = { lpYes: 2_100_000, lpNo: 5_300_000 };
+  s.clock.t += 20_000;
+  await s.c.tick({ force: true });
+  const run = s.c.snapshot().run;
+  const want = creatorValue({ deposit: 4, lp: { yes: 2.1, no: 5.3 }, wallet: { yes: 0, no: 0 }, keeperUsdcNet: 0, feeShare: 0, yesPrice: run.fair.F }).total;
+  assert.equal(run.liveResult, want);
+  assert.ok(Math.abs(want - (2.1 * run.fair.F + 5.3 * (1 - run.fair.F) - 4)) < 1e-12);
+});
+
+test("No LP balances from the chain means no live result, not a made-up zero", async () => {
+  const s = await launched();
+  s.clock.t += 20_000;
+  await s.c.tick({ force: true });
+  assert.equal(s.c.snapshot().run.liveResult, null);
 });

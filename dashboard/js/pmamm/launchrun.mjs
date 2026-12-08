@@ -100,6 +100,15 @@ export function clampForm(f) {
   };
 }
 
+export function liveCreatorResult(M, R, b) {
+  if (typeof b.lpYes !== "number" || typeof b.lpNo !== "number" || !R.walletStart) return null;
+  const price = Math.min(1, Math.max(0, R.fair.F));
+  return M.accounting.creatorValue({
+    deposit: R.deposit, lp: { yes: b.lpYes / USDC, no: b.lpNo / USDC }, wallet: { yes: (b.yes ?? 0) / USDC, no: (b.no ?? 0) / USDC },
+    keeperUsdcNet: (b.usdc - R.walletStart.usdc) / USDC + R.deposit, feeShare: 0, yesPrice: price,
+  }).total;
+}
+
 export function createLaunch(deps) {
   const { M, storage, fetchFn, origin, now = () => Date.now(), onChange = () => {} } = deps;
   const feed = deps.feed ?? browserFeed(fetchFn);
@@ -235,7 +244,7 @@ export function createLaunch(deps) {
   }
 
   async function refreshFair() {
-    if (R) return;
+    if (R && !FINAL_PHASES.has(R.phase)) return;
     const nowMs = now();
     try {
       const [spots, w] = await Promise.all([feed.spots(nowMs), buildEwma(nowMs)]);
@@ -278,7 +287,7 @@ export function createLaunch(deps) {
           controls: M.controls.initial({ mode: dry ? "dry-run" : "live", limits: { maxTrade: f.limits.maxTrade * USDC, maxLoss: f.limits.maxLoss * USDC, minEdge: f.limits.minEdge }, nowMs }),
           stale: M.policy.newStaleTracker(), actions: [], trades: [], lastAction: null, lastReprice: null, lastPollMs: nowMs, step: 0,
           pda: null, createSignature: null, createIntentId: null, poolPrice: seedBps / 10_000, walletStart: null, holdings: { usdc: 0, yes: 0, no: 0 }, spentRaw: 0, feeRaw: 0,
-          stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, error: null, fails: 0,
+          stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, liveResult: null, error: null, fails: 0,
         };
         R.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
         if (dry) act("Dry run: Skip", `Would launch at fair, ${(p.F * 100).toFixed(1)}%, with ${f.deposit} mUSDC. Nothing sent.`, nowMs);
@@ -286,6 +295,10 @@ export function createLaunch(deps) {
       });
     } finally { busy = false; changed(); }
     if (R && R.phase === "creating") await tick({ force: true });
+  }
+
+  function sample(nowMs) {
+    R.samples = [...(R.samples || []), { t: nowMs, f: R.fair.F, p: R.poolPrice }].slice(-240);
   }
 
   function act(kind, reason, atMs, signature = null) {
@@ -341,6 +354,7 @@ export function createLaunch(deps) {
     if (out.pool) { R.endTs = out.pool.endTs; R.poolPrice = M.curve.price(out.pool); R.question = `BTC above $${fmt(R.strike)} at ${endMinute(R.endTs)} UTC?`; }
     R.phase = "running";
     R.error = null;
+    sample(now());
     act("Launch", `Launched at the fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${endMinute(R.endTs)} UTC.`, now(), R.createSignature);
     save();
   }
@@ -372,10 +386,12 @@ export function createLaunch(deps) {
       try { pool = (await withChain((chain) => chain.readPools([R.pda])))[0]; } catch { pool = null; }
       if (pool) R.poolPrice = M.curve.price(pool);
     }
+    sample(nowMs);
+    let bal = null;
+    if (R.mode === "live") { try { bal = await withChain((chain) => chain.balances(R.pda)); } catch {} }
+    if (bal) R.liveResult = liveCreatorResult(M, R, bal);
     if (!R.keep) { R.controls = M.controls.step(R.controls, { nowMs, stop: R.stopRequested }); return; }
-    if (R.mode === "live" && !R.stopRequested) {
-      try { const b = await withChain((chain) => chain.balances(R.pda)); R.holdings = { usdc: b.usdc, yes: b.yes ?? 0, no: b.no ?? 0 }; } catch {}
-    }
+    if (bal && !R.stopRequested) R.holdings = { usdc: bal.usdc, yes: bal.yes ?? 0, no: bal.no ?? 0 };
     const loss = Math.max(0, R.spentRaw - R.feeRaw - (R.holdings.yes * R.fair.F + R.holdings.no * (1 - R.fair.F)));
     R.controls = M.controls.step(R.controls, { nowMs, stop: R.stopRequested, realizedLoss: loss, breaker: R.stale.tripped ? R.stale.tripReason : null, hold: check.ok ? null : check.reason });
     if (!pool || !fair || spots.length < 2) return;
@@ -469,6 +485,7 @@ export function createLaunch(deps) {
       busy = false;
       changed();
     }
+    if (R && R.phase === "failed" && R.mode === "live") readWallet().then(changed, () => {});
   }
 
   function snapshot() {

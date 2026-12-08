@@ -343,14 +343,14 @@ async function main() {
         "setup-notice": ["A market is already running in this browser"],
         wallet: ["Save the keypair file", "0.05 devnet SOL from the Mercatrix sponsor"],
         "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
-        launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades."],
+        launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades.", "Trade this market", "Trades from a second burner", "CREATOR RESULT", "of your 4 mUSDC deposit", "Buy YES", "Buy NO"],
         repricing: ["RE-PRICING", "Re-price: the gap was", "Stop", "never in the last 10 minutes"],
         hold: ["HOLD", "Re-pricing on hold", "Kraken price is 14 s old"],
-        dryrun: ["DRY RUN", "Nothing is sent: no market, no pool, no trades", "market not created (dry run)", "Ends the dry run."],
+        dryrun: ["DRY RUN", "No market to trade in a dry run.", "Nothing is sent: no market, no pool, no trades", "market not created (dry run)", "Ends the dry run."],
         stopped: ["STOPPED", "Re-pricing stopped by you"],
         losslimit: ["LOSS LIMIT", "Loss limit reached"],
         settling: ["SETTLING", "Waiting for the 1-minute candle"],
-        settled: ["Resolved by you, the creator", "1-minute closes: Coinbase $97,431.80, Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
+        settled: ["Trading closed at", "Resolved by you, the creator", "1-minute closes: Coinbase $97,431.80, Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
         "settled-held": ["Held: sources disagree", "0.21% apart", "so the market is not resolved"],
         failed: ["FAILED", "too little SOL"],
       };
@@ -366,6 +366,14 @@ async function main() {
         if (kind === "settled") check("launch settled: resolved by you, creator banner and candle links", await page.evaluate(() => document.querySelector("#resolver")?.textContent === "Resolved by you, the creator" && document.querySelectorAll('#settlement a[href^="https://api."]').length === 2 && !!document.querySelector('#settlement a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]')));
         if (kind === "settled-held") check("launch settled-held: no resolve link", !(await page.evaluate(() => !!document.querySelector("#settlement a[href*=solscan]"))));
         if (kind === "dryrun") check("launch dryrun: pool numbers carry the NOT SENT chip", await page.evaluate(() => [...document.querySelectorAll("#pool-card .px-chip")].some((c) => c.textContent === "NOT SENT")));
+        if (kind === "failed") check("launch failed: retry view has editable fields, the live preview fair price and the wallet card", await page.evaluate(() => !document.querySelector("#f-strike").disabled && !document.querySelector("#f-deposit").disabled && document.querySelector("#fair-card").textContent.includes("42.0%") && !document.querySelector("#fair-card").textContent.includes("44.0%") && !!document.querySelector("#step-wallet #wallet-btn") && document.querySelector("#step-wallet").textContent.includes("SOL")));
+        if (kind === "launched") {
+          check("launch launched: live creator result is not marked final", await page.evaluate(() => /CREATOR RESULT/i.test(document.querySelector("#pool-card").textContent) && !/FINAL/i.test(document.querySelector("#pool-card").textContent)));
+          await page.click("#trade-card .px-sides button:nth-child(2)");
+          await page.click("#trade-btn");
+          await page.waitForSelector("#trade-receipt", { timeout: 5000 }).catch(() => {});
+          check("launch launched: Buy NO trade shows the receipt", await page.evaluate(() => { const t = document.querySelector("#trade-receipt")?.textContent || ""; return t.includes("YOUR TRADE") && t.includes("Bought NO for 5.0 mUSDC in your pool.") && t.includes("→") && !!document.querySelector('#trade-receipt a[href^="https://solscan.io/tx/"]') && t.includes("Re-pricing is not running"); }));
+        }
         if (kind === "setup-notice") check("launch setup-notice: the notice shows on the setup view", await page.evaluate(() => document.querySelector("#launch-notice")?.textContent === "A market is already running in this browser"));
         if (kind === "setup") {
           check("launch setup: Launch is disabled until a wallet exists", (await page.getAttribute("#launch-btn", "aria-disabled")) === "true");
@@ -374,6 +382,7 @@ async function main() {
         }
         await labelCheck(page, `launch ${kind}`);
         await shot(page, `2-launch-${kind}`);
+        await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-${kind}-full.png`), fullPage: true });
         await page.close();
         page = await open({ width: 390, height: 844 }, fx("list"), "#launch");
         await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);

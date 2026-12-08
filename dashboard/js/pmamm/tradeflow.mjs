@@ -45,7 +45,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
     if (Math.floor(nowMs / 1000) > row.endTs - MIN_TRADE_LEFT_S) throw new TradeFail("failed");
     let M;
     try { M = await loadBundle(); } catch { throw new TradeFail("rpc"); }
-    const burner = M.loadOrCreateBurner(storage);
+    const burner = M.loadOrCreateBurner(storage, deps.burnerKey);
     const address = burner.publicKey.toBase58();
     let amountIn = rawUsdc(sentUsdc(row));
     const direction = DIRECTION[row.side];
