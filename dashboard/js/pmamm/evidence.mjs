@@ -13,7 +13,7 @@ function backtest() {
   const b = BACKTEST;
   return h("div", { class: "px-block" },
     claim(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " against ", num(b.fifty.text),
-      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events. Lower is better. Each event averages six strike levels, and our price ran above the outcome at five of the six. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
+      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events. Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
     source(b.source));
 }
 
@@ -35,7 +35,7 @@ function keeping() {
   rows.push(row("All orders informed (fair rerun, a different keeper)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
   return h("div", { class: "px-block" },
     claim(SIMULATION.label, "Keeping helps only with heavy uninformed flow. In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
-      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given the true volatility within 10%, which the naive script did not get, and real implied volatility did not help in the backtest. Keeping does not beat seeding for the creator in general. A creator cannot know the informed share, so keeping is off by default."),
+      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given the true volatility with 10% error, which the naive script did not get, and real implied volatility did not help in the backtest. So these runs do not show that keeping pays on real pm-AMM flow. A creator cannot know the informed share, so keeping is off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
       head(["Informed share", "Keeping minus seeded only, creator result a run", "Keeping better in"]), h("tbody", {}, rows))),
     source(k.source));
