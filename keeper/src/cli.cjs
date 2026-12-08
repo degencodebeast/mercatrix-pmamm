@@ -214,4 +214,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => process.exit(code));
 }
 
-module.exports = { parseArgs, createOptions, checkRpc, findRunDir, stopFile, stubChain, main, UsageError };
+module.exports = { parseArgs, createOptions, checkRpc, findRunDir, stopFile, stubChain, flat, main, UsageError };
