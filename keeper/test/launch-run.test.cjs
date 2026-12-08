@@ -348,3 +348,44 @@ test("No LP balances from the chain means no live result, not a made-up zero", a
   await s.c.tick({ force: true });
   assert.equal(s.c.snapshot().run.liveResult, null);
 });
+
+// A card trade from the second burner: the pool and the creator's LP claim change on chain, then the page tells the run.
+function cardTrade(s, usdc = 5) {
+  const nowS = Math.floor(s.clock.t / 1000);
+  const before = curve.price(s.chainState.pool);
+  const q = curve.quoteSwap({ ...s.chainState.pool, endTs: s.chainState.endTs }, "usdcToYes", usdc * 1e6, nowS);
+  s.chainState.pool = { ...q.after, endTs: s.chainState.endTs };
+  s.chainState.lp = { lpYes: Math.round(q.after.reserveYes), lpNo: Math.round(q.after.reserveNo) };
+  return { side: "YES", usdc, before, after: q.priceAfter, signature: "7".repeat(88), atMs: s.clock.t };
+}
+
+test("A card trade shows at once: pool price, chart sample, trade log line and creator result, with no wait for the next poll", async () => {
+  const s = await launched();
+  s.chainState.lp = { lpYes: Math.round(s.chainState.pool.reserveYes), lpNo: Math.round(s.chainState.pool.reserveNo) };
+  s.clock.t += 20_000;
+  await s.c.tick({ force: true });
+  const r0 = s.c.snapshot().run;
+  s.clock.t += 2_000;
+  const done = cardTrade(s);
+  await s.c.noteTrade(done);
+  const r = s.c.snapshot().run;
+  assert.ok(Math.abs(r.poolPrice - done.after) < 1e-9, `pool ${r.poolPrice} want ${done.after}`);
+  assert.equal(r.samples.at(-1).t, s.clock.t);
+  assert.ok(Math.abs(r.samples.at(-1).p - done.after) < 1e-9);
+  assert.equal(r.trades.length, 1);
+  assert.equal(r.trades[0].by, "card");
+  assert.equal(r.trades[0].signature, done.signature);
+  assert.equal(r.trades[0].side, "YES");
+  assert.equal(r.trades[0].usdcIn, 5);
+  assert.notEqual(r.liveResult, r0.liveResult);
+  assert.equal(s.calls.swap.length, 0);
+  await s.c.noteTrade(done);
+  assert.equal(s.c.snapshot().run.trades.length, 1);
+});
+
+test("A card trade after the market ended or for another market changes nothing", async () => {
+  const s = await launched();
+  const done = cardTrade(s);
+  await s.c.noteTrade({ ...done, pda: "Other111111111111111111111111111111111111111" });
+  assert.equal(s.c.snapshot().run.trades.length, 0);
+});

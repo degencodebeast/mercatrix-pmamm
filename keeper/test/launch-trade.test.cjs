@@ -102,3 +102,17 @@ test("trading is closed after the end, paused in the last 2 minutes, and none in
   assert.equal(h.calls.swaps.length, 0);
   assert.equal(t.view().trade, null);
 });
+
+test("a finished card trade is handed to the launch run once, with its time, so the run can show it", async () => {
+  const { createLaunchTrader } = await mod();
+  const h = harness();
+  h.gate.release();
+  const seen = [];
+  const t = createLaunchTrader({ deps: h.deps, now: () => NOW, onTrade: (d) => seen.push(d) });
+  t.click(run());
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].signature, SIG);
+  assert.equal(seen[0].side, "YES");
+  assert.equal(seen[0].atMs, NOW);
+});
