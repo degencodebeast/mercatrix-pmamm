@@ -1,6 +1,7 @@
 "use strict";
 // Pool shape (plain numbers, raw 6-dp units, times in unix seconds), as read from the Market account:
-//   { reserveYes, reserveNo, lZero, endTs, lastAccrualTs, winningSide? }   winningSide: 0 open, 1 YES, 2 NO
+//   { reserveYes, reserveNo, lZero, endTs, lastAccrualTs, resolved?, winningSide? }   winningSide: 0 open, 1 YES, 2 NO
+// The program refuses swaps once `resolved` is true; a pool with winningSide 1 or 2 is resolved as well.
 // Reserves are stored as of `lastAccrualTs`. Liquidity decays as L_eff = lZero * sqrt(endTs - t), and every swap
 // first rescales the reserves to now, so all quotes rescale too (marketState).
 //
@@ -38,7 +39,12 @@ function marketState(pool, nowS) {
   const y = pool.reserveNo * scale;
   const winner = pool.winningSide === 1 ? "yes" : pool.winningSide === 2 ? "no" : null;
   const price = winner ? (winner === "yes" ? 1 : 0) : lEff > 0 ? capitalPhi((y - x) / lEff) : 0.5;
-  return { x, y, lEff, price, secondsLeft, expired: secondsLeft === 0, winner };
+  return { x, y, lEff, price, secondsLeft, expired: secondsLeft === 0, winner, resolved: pool.resolved === true || winner !== null };
+}
+
+function assertOpen(s, caller) {
+  if (s.resolved) throw new Error(`${caller}: market is resolved: the program refuses swaps`);
+  if (s.expired) throw new Error(`${caller}: market is expired: no swaps`);
 }
 
 function price(pool) {
@@ -67,7 +73,7 @@ function curveSwap({ x, y, lEff: L }, dir, dIn) {
 
 function quoteSwap(pool, direction, amountIn, nowS) {
   const s = marketState(pool, nowS);
-  if (s.winner || s.expired) throw new Error("quoteSwap: market is resolved or expired: no swaps");
+  assertOpen(s, "quoteSwap");
   const usdcIn = direction === "usdcToYes" || direction === "usdcToNo";
   const usdcOut = direction === "yesToUsdc" || direction === "noToUsdc";
   const feeIn = usdcIn ? Math.floor((amountIn * FEE_BPS) / 10_000) : 0;
@@ -83,6 +89,7 @@ function quoteSwap(pool, direction, amountIn, nowS) {
 // input "usdc" buys with USDC (2% fee); "token" swaps held YES or NO (fee-free). If `cap` cannot reach the
 // target, the answer is `cap`.
 function sizeTo(pool, target, cap, nowS, input = "usdc") {
+  assertOpen(marketState(pool, nowS), "sizeTo");
   const p0 = price(pool);
   const up = target > p0;
   const direction = input === "token" ? (up ? "noToYes" : "yesToNo") : up ? "usdcToYes" : "usdcToNo";
