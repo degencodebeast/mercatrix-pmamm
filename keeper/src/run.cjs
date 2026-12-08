@@ -488,8 +488,22 @@ function createRun(options, deps) {
     const after = await chain.balances();
     const walletChange = (after.usdc - run.walletStart.usdcRaw) / USDC;
     const creatorTotal = run.poolConfigs.reduce((a, p) => a + s.settledValues[p.id].total, 0);
-    s.walletCheck = { walletChange, creatorTotal, diff: creatorTotal - walletChange, ok: Math.abs(creatorTotal - walletChange) <= 0.00001 };
+    const own = ownSignatures();
+    const ownChange = deps.usdcChanges ? Object.values(await deps.usdcChanges(own)).reduce((a, x) => a + x, 0) : walletChange;
+    s.walletCheck = { walletChange, ownChange, ownSignatures: own.length, creatorTotal, diff: creatorTotal - ownChange, ok: Math.abs(creatorTotal - ownChange) <= 0.00001 };
+    save();
     log({ step: "wallet check", ...s.walletCheck });
+  }
+
+  // Every transaction this run sent or saw on its pools; the creator wallet's USDC moves only in these.
+  function ownSignatures() {
+    const s = run.settlement;
+    return [
+      ...run.poolConfigs.map((p) => run.pools[p.id].createSignature),
+      ...run.trades.map((t) => t.signature),
+      ...Object.values(s.resolveSignatures),
+      ...Object.values(s.claimSignatures).flat(),
+    ].filter(Boolean);
   }
 
   // ---- entry ------------------------------------------------------------------------------------------------------

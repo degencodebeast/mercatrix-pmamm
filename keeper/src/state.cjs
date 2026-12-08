@@ -49,6 +49,8 @@ function settlementOf(run) {
     ...(s.walletCheck && {
       walletCheck: {
         walletChange: m(s.walletCheck.walletChange, "Devnet"),
+        ownChange: m(s.walletCheck.ownChange, "Devnet"),
+        ownSignatures: s.walletCheck.ownSignatures,
         creatorTotal: m(s.walletCheck.creatorTotal, "Devnet"),
         diff: r6(s.walletCheck.diff),
         ok: s.walletCheck.ok,
@@ -278,7 +280,7 @@ function validate(state) {
       if (!Array.isArray(s.averages) && !Array.isArray(s.sources)) err("settlement", "needs averages[] or sources[]");
       (s.averages ?? []).forEach((a, i) => metric(a.average, `settlement.averages[${i}].average`));
       (s.sources ?? []).forEach((a, i) => metric(a.value, `settlement.sources[${i}].value`));
-      if (s.walletCheck) for (const k of ["walletChange", "creatorTotal"]) metric(s.walletCheck[k], `settlement.walletCheck.${k}`);
+      if (s.walletCheck) for (const k of ["walletChange", "ownChange", "creatorTotal"]) metric(s.walletCheck[k], `settlement.walletCheck.${k}`);
     }
   }
   return errs;

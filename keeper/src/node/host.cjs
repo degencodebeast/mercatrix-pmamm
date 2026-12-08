@@ -11,6 +11,7 @@ const { loadKeypairSigner } = require("./keypair.cjs");
 const { connectionFromEnv } = require("./connection.cjs");
 const { liveFeed } = require("./feed.cjs");
 const { writeAtomic, writeOnce, readText } = require("./files.cjs");
+const { walletAudit } = require("./walletdelta.cjs");
 
 const SAMPLES = "settlement-samples.json";
 
@@ -38,10 +39,11 @@ async function runInFolder(config, { runDir, keyFile, env = process.env, hooks, 
   const journalStore = fileStore(path.join(runDir, "journal.jsonl"));
   try {
     const chain = createChain({ connection, signer: loadKeypairSigner(keyFile), journal: createJournal(journalStore) });
+    const audit = walletAudit(chain.publicKey);
     const stopFile = path.join(runDir, "stop");
     const run = createRun(config, {
       clock: realClock, feed: liveFeed({ asset: config.asset ?? "BTC" }), chain, chains, hooks, log,
-      store: runFolderStore(runDir), stopRequested: () => fs.existsSync(stopFile),
+      store: runFolderStore(runDir), stopRequested: () => fs.existsSync(stopFile), usdcChanges: audit.changes,
     });
     return { run: await run.start(), chain };
   } finally {
