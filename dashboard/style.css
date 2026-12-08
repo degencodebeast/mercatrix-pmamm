@@ -777,3 +777,15 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-mrow .px-switch .tag { margin-left: auto; }
 .px-three { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.9fr) minmax(0, 1fr); }
 .px-fairbox .px-huge { white-space: nowrap; }
+@media (max-width: 1100px) { .px-three { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 639px) {
+  .px-mrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .px-mrow .px-keep { padding: 8px 10px; }
+  .px-input input { font-size: 16px; padding: 8px; min-width: 0; }
+  .px-input .unit { padding: 8px 6px; font-size: 12px; }
+  .px-lrow { gap: 6px; }
+}
+.px-mrow > *, .px-field, .px-input { min-width: 0; }
+.px-input input { width: 100%; }
+.px-mrow .px-switch b { flex: 1 1 0; min-width: 0; overflow-wrap: normal; word-break: normal; }
+@media (max-width: 639px) { .px-mrow .px-switch b { font-size: 12.5px; } }
