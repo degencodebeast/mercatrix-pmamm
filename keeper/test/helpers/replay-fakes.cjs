@@ -57,6 +57,7 @@ function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usd
     const prev = journal.get(id);
     if (prev) return { ...prev, sent: false };
     sends[kind]++;
+    (world.effects ??= []).push(id);
     const r = fn();
     journal.add(id, { status: "confirmed", ...r });
     if (crashOn && crashOn(kind, sends[kind])) throw new Error("killed after send");
