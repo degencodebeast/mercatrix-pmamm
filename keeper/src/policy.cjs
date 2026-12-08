@@ -8,6 +8,9 @@
 //   2. Sources disagree (hold): the two spot prices differ by more than agreeLimit.
 // A hold clears by itself when fresh, agreeing data arrives. The breaker trips only on repeats (staleTracker).
 
+const curve = require("./curve.cjs");
+const { canTrade } = require("./controls.cjs");
+
 const DEFAULTS = Object.freeze({
   maxAgeMs: 10_000,       // a reading older than 10 s is stale
   agreeLimit: 0.002,      // 0.2% between the two sources
@@ -76,4 +79,104 @@ function staleSummary(tracker) {
   return { holdsInWindow: tracker.holdTimesMs.length, staleSources: Object.keys(tracker.staleSinceMs), breaker: tracker.tripped, reason: tracker.tripReason };
 }
 
-module.exports = { DEFAULTS, checkPrices, newStaleTracker, stepStaleTracker, staleSummary };
+const KEEPER = Object.freeze({
+  name: "Mercatrix",
+  priceChecks: true,
+  useU: true,
+  netFee: 0.01,        // 2% fee, half comes back to the keeper wallet (the market authority)
+  minEdge: null,
+  staleProof: true,
+  moveProof: 0.001,
+  minGapS: 60,
+  noTradeLastS: 600,
+  topRegime: 1.5,
+  maxPoolFrac: 0.1,
+});
+const NAIVE = Object.freeze({
+  ...KEEPER, name: "Naive", priceChecks: false, useU: false, netFee: 0, minEdge: 0.02, staleProof: false, minGapS: 0,
+  noTradeLastS: 0, topRegime: Infinity,
+});
+
+const pts = (p) => (p * 100).toFixed(2);
+const usdc = (raw) => (raw / 1e6).toFixed(2);
+const DECISION_KINDS = Object.freeze(["Trade", "Skip", "Hold", "Breaker"]);
+const STOP_KIND = { Breaker: "Breaker", Holding: "Hold" };
+
+const KEEP_RULES = [
+  (c) => (c.edge > c.minEdge ? null
+    : `Edge ${pts(c.edge)} pts is not above ${pts(c.minEdge)} (|gap| ${pts(Math.abs(c.gap))} - u ${pts(c.u)} - fee ${pts(c.netFee)}).`),
+  (c) => (!c.rules.staleProof || c.moved === null || c.moved > c.rules.moveProof ? null
+    : `Spot moved ${(c.moved * 100).toFixed(3)}% since the last re-price (needs more than ${(c.rules.moveProof * 100).toFixed(3)}%).`),
+  (c) => (c.sinceS === null || c.sinceS >= c.rules.minGapS ? null
+    : `${c.sinceS.toFixed(0)} s since the last re-price (needs ${c.rules.minGapS} s).`),
+  (c) => (c.leftS > c.rules.noTradeLastS ? null
+    : `${(c.leftS / 60).toFixed(1)} minutes left (no re-price in the last ${c.rules.noTradeLastS / 60} minutes).`),
+  (c) => (c.rules.topRegime === Infinity || c.sigma <= c.rules.topRegime * c.sigmaAtOpen ? null
+    : `Sigma ${c.sigma.toFixed(3)} is above ${c.rules.topRegime}x its open value ${c.sigmaAtOpen.toFixed(3)}.`),
+];
+
+// Legs toward `target`: held YES/NO first (fee-free), then USDC for the rest.
+function planLegs(pool, target, cap, holdings, nowS) {
+  const up = target > curve.price(pool);
+  const legs = [];
+  let p = pool;
+  let left = cap;
+  const tokenCap = Math.floor(Math.min(up ? holdings.no : holdings.yes, left));
+  if (tokenCap >= 1) {
+    const leg = curve.sizeTo(p, target, tokenCap, nowS, "token");
+    if (leg.amountIn >= 1) {
+      legs.push(leg);
+      p = curve.quoteSwap(p, leg.direction, leg.amountIn, nowS).after;
+      left -= leg.amountIn;
+    }
+  }
+  const reached = up ? curve.price(p) >= target : curve.price(p) <= target;
+  const usdcCap = Math.floor(Math.min(holdings.usdc, left));
+  if (!reached && usdcCap >= 1) {
+    const leg = curve.sizeTo(p, target, usdcCap, nowS, "usdc");
+    if (leg.amountIn >= 1) legs.push(leg);
+  }
+  return legs;
+}
+
+function decide({ nowMs, pool, spots, fair, sigma, sigmaAtOpen, lastReprice = null, holdings, controls, keep, rules = KEEPER }) {
+  const out = (kind, reason, extra = {}) => ({ kind, reason, legs: [], spot: null, gap: null, ...extra });
+  if (!canTrade(controls)) return out(STOP_KIND[controls.status] ?? "Skip", controls.statusReason);
+
+  let spot = spots[0].price;
+  if (rules.priceChecks) {
+    const check = checkPrices(spots, nowMs);
+    if (!check.ok) return out("Hold", check.reason);
+    spot = check.mid;
+  }
+  if (!keep) return out("Skip", "Keeping is off.", { spot });
+
+  const nowS = Math.floor(nowMs / 1000);
+  const m = curve.marketState(pool, nowS);
+  if (m.resolved || m.expired) return out("Skip", `Market is ${m.resolved ? "resolved" : "expired"}: no swaps.`, { spot });
+
+  const gap = fair.F - m.price;
+  const u = rules.useU ? fair.u : 0;
+  const ctx = {
+    rules, gap, u, netFee: rules.netFee, sigma, sigmaAtOpen,
+    minEdge: rules.minEdge ?? controls.limits.minEdge,
+    edge: Math.abs(gap) - u - rules.netFee,
+    moved: lastReprice ? Math.abs(spot / lastReprice.spot - 1) : null,
+    sinceS: lastReprice ? (nowMs - lastReprice.atMs) / 1000 : null,
+    leftS: m.secondsLeft,
+  };
+  for (const rule of KEEP_RULES) {
+    const why = rule(ctx);
+    if (why) return out("Skip", why, { spot, gap });
+  }
+
+  const cap = Math.min(controls.limits.maxTrade, rules.maxPoolFrac * Math.max(m.x, m.y));
+  const legs = planLegs(pool, fair.F, cap, holdings, nowS);
+  const head = `pool ${pts(m.price)} vs fair ${pts(fair.F)} (gap ${pts(gap)} pts, u ${pts(u)}, fee ${pts(rules.netFee)})`;
+  if (legs.length === 0) return out("Skip", `No funds to move the pool: ${head}.`, { spot, gap });
+  const text = legs.map((l) => `${l.direction} ${usdc(l.amountIn)}`).join(" then ");
+  const after = legs[legs.length - 1].priceAfter;
+  return out("Trade", `Re-price: ${head}; ${text} to ${pts(after)} (cap ${usdc(cap)}).`, { legs, spot, gap });
+}
+
+module.exports = { DEFAULTS, checkPrices, newStaleTracker, stepStaleTracker, staleSummary, KEEPER, NAIVE, DECISION_KINDS, decide };

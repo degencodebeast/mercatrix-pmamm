@@ -40,6 +40,21 @@ test("EwmaVol ignores a repeated source timestamp (a frozen feed adds no zero re
   assert.equal(frozen.sigma, fresh.sigma);
 });
 
+test("EwmaVol refuses a bad tick (non-finite or non-positive price, non-finite atMs) and changes nothing", () => {
+  const bad = [[NaN, NOW + 20_000], [Infinity, NOW + 20_000], [-Infinity, NOW + 20_000], [0, NOW + 20_000], [-47600, NOW + 20_000],
+    [47650, NaN], [47650, Infinity], [47650, -Infinity]];
+  for (const first of [true, false]) {
+    const clean = new EwmaVol(0.7, 3600, 0.05);
+    const hit = new EwmaVol(0.7, 3600, 0.05);
+    if (!first) for (const e of [clean, hit]) { e.update(47600, NOW); e.update(47700, NOW + 10_000); }
+    for (const [price, atMs] of bad) assert.equal(hit.update(price, atMs), false, `price ${price} atMs ${atMs}`);
+    assert.deepEqual({ v: hit.variancePerS, last: hit.last }, { v: clean.variancePerS, last: clean.last });
+    for (const e of [clean, hit]) { e.update(47650, NOW + 30_000); e.update(47500, NOW + 40_000); }
+    assert.equal(hit.sigma, clean.sigma);
+    assert.ok(Number.isFinite(hit.sigma));
+  }
+});
+
 const baseInput = (over = {}) => ({
   spots: [{ source: "coinbase", price: 47600, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }],
   strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW, sigma: 0.5, ...over,
