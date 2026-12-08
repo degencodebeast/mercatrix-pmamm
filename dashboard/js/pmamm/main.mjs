@@ -25,8 +25,8 @@ const POLL_MS = 15_000;
 const REDRAW_MS = 5_000;
 
 const TABS = [
-  { id: "scan", title: "Mispriced markets", sub: "live devnet pools, creator-settled" },
   { id: "launch", title: "Launch your market", sub: "7, 30 or 60 minutes, from this tab" },
+  { id: "scan", title: "Mispriced markets", sub: "live devnet pools, creator-settled" },
   { id: "evidence", title: "Evidence", sub: "backtest, simulation, devnet run" },
 ];
 const HEADLINES = {
@@ -36,7 +36,7 @@ const HEADLINES = {
 };
 
 const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
-const app = { market: marketOf(), launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const app = { market: marketOf(), launchFix: null, tab: marketOf() ? "scan" : TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "launch", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -193,7 +193,7 @@ window.addEventListener("hashchange", () => {
   const m = marketOf();
   const id = location.hash.slice(1);
   app.market = m;
-  app.tab = m || !TABS.some((t) => t.id === id) ? "scan" : id;
+  app.tab = m ? "scan" : TABS.some((t) => t.id === id) ? id : "launch";
   if (app.tab === "launch") ensureLaunch();
   draw();
   window.scrollTo(0, 0);

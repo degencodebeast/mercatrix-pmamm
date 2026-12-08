@@ -102,7 +102,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const shot = async (page, name) => { const f = path.join(OUT, `${mode}-${name}.png`); await page.screenshot({ path: f }); check(`screenshot ${name}`, fs.statSync(f).size > 5000); };
-  const open = async (viewport, query, hash = "", quiet = false) => {
+  const open = async (viewport, query, hash = "#scan", quiet = false) => {
     const page = await browser.newPage({ viewport });
     if (quiet) { await page.goto(`${origin}/pmamm.html${query}${hash}`); await page.waitForSelector("html[data-ready]", { timeout: 30000 }); return page; }
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
@@ -115,7 +115,7 @@ async function main() {
   };
   const D = { width: 1440, height: 900 };
   async function liveTrade() {
-    const page = await open(D, "", "", true);
+    const page = await open(D, "", "#scan", true);
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
     const calls = [];
@@ -212,7 +212,14 @@ async function main() {
     if (mode === "fixture") {
       let page = await open(D, fx("list"));
       const text = () => page.evaluate(() => document.body.innerText);
-      check("tab 1 first, selected", await page.evaluate(() => { const t = document.querySelectorAll(".px-tab"); return t[0].getAttribute("aria-selected") === "true" && t[0].textContent.startsWith("Mispriced markets"); }));
+      check("tab order is Launch your market, Mispriced markets, Evidence", await page.evaluate(() => [...document.querySelectorAll(".px-tab")].map((t) => t.textContent.split(/live|7, 30|backtest/)[0].trim()).join("|").startsWith("Launch your market") && document.querySelectorAll(".px-tab")[1].textContent.startsWith("Mispriced markets") && document.querySelectorAll(".px-tab")[2].textContent.startsWith("Evidence")));
+      check("#scan selects the scanner tab", await page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"));
+      for (const [hash, want] of [["", "launch"], ["#bogus", "launch"], ["#launch", "launch"], ["#evidence", "evidence"]]) {
+        const dp = await open(D, fx("list"), hash, true);
+        check(`hash "${hash}" opens ${want} with its own headline`, await dp.evaluate((w) => document.getElementById("tab-" + w).getAttribute("aria-selected") === "true" && document.querySelector(".px-h1").textContent.length > 20 && (w !== "launch" || document.querySelector(".px-h1").textContent === "Launch your prediction market at a fair price. Stop on bad or stale data. Settle from prices anyone can check."), want));
+        await dp.close();
+      }
+      await (async () => { const dm = await open({ width: 390, height: 844 }, fx("list"), "", true); check("390 px: no hash opens Launch first", await dm.evaluate(() => document.querySelectorAll(".px-tab")[0].getAttribute("aria-selected") === "true")); await dm.close(); })();
       check("header counts.flagged of counts.open", (await text()).includes(`${base.counts.flagged} of ${base.counts.open.toLocaleString("en-US")} open markets flagged`));
       const shown = await page.evaluate(() => document.querySelectorAll(".px-row").length);
       const fits = await page.evaluate(() => [...document.querySelectorAll(".px-row")].filter((r) => r.getBoundingClientRect().bottom <= innerHeight).length);
@@ -226,12 +233,13 @@ async function main() {
       check("unparsed note names what the other markets are", /other open markets? (is|are) not (a )?BTC, SOL or ETH above-strike markets?/.test(txt0) && !txt0.includes("could not be read"));
       check("last trade age is minutes, hours or days", await page.evaluate(() => [...document.querySelectorAll(".px-idle")].every((e) => /^last trade \d+ (min|h|d) ago$/.test(e.textContent))));
       check("Trade button is on for each tradable row and says which side it buys", await page.evaluate(() => { const rows = [...document.querySelectorAll(".px-row")]; return rows.length > 0 && rows.every((r) => { const b = r.querySelector(".px-trade-btn"); return r.querySelector(".px-blocked") ? !b : !!b && /^Trade (YES|NO)$/.test(b.textContent) && b.getAttribute("aria-disabled") === null; }); }));
-      check("tabs: only the selected tab is in the tab order; panel labelled by its tab", await page.evaluate(() => { const t = [...document.querySelectorAll(".px-tab")]; const p = document.querySelector("[role=tabpanel]"); return t.map((x) => x.tabIndex).join() === "0,-1,-1" && p.getAttribute("aria-labelledby") === "tab-scan" && document.getElementById("tab-scan").getAttribute("aria-controls") === p.id; }));
+      check("tabs: only the selected tab is in the tab order; panel labelled by its tab", await page.evaluate(() => { const t = [...document.querySelectorAll(".px-tab")]; const p = document.querySelector("[role=tabpanel]"); return t.map((x) => x.tabIndex).join() === "-1,0,-1" && p.getAttribute("aria-labelledby") === "tab-scan" && document.getElementById("tab-scan").getAttribute("aria-controls") === p.id; }));
       await page.focus("#tab-scan");
       await page.keyboard.press("ArrowRight");
-      check("tabs: ArrowRight selects and focuses the next tab", await page.evaluate(() => document.activeElement.id === "tab-launch" && document.activeElement.getAttribute("aria-selected") === "true" && document.querySelector("[role=tabpanel]").getAttribute("aria-labelledby") === "tab-launch"));
+      check("tabs: ArrowRight selects and focuses the next tab", await page.evaluate(() => document.activeElement.id === "tab-evidence" && document.activeElement.getAttribute("aria-selected") === "true" && document.querySelector("[role=tabpanel]").getAttribute("aria-labelledby") === "tab-evidence"));
       await page.keyboard.press("End");
-      check("tabs: End goes to the last tab; ArrowRight wraps", (await page.evaluate(() => document.activeElement.id)) === "tab-evidence" && (await page.keyboard.press("ArrowRight"), await page.evaluate(() => document.activeElement.id)) === "tab-scan");
+      check("tabs: End goes to the last tab; ArrowRight wraps", (await page.evaluate(() => document.activeElement.id)) === "tab-evidence" && (await page.keyboard.press("ArrowRight"), await page.evaluate(() => document.activeElement.id)) === "tab-launch");
+      await page.click("#tab-scan");
       await page.focus(".px-trade-btn");
       const focusedBefore = await page.evaluate(() => document.activeElement.id);
       const drawsBefore = await page.evaluate(() => window.mxFixture.draws);
@@ -524,7 +532,7 @@ async function main() {
         await page.close();
       }
       for (const bad of ["?scan=https://evil.test/scan.json", "?scan=/api/rpc&state=/data/x.json", "?scan=/tests/../api/rpc"]) {
-        page = await open(D, bad, "", true);
+        page = await open(D, bad, "#scan", true);
         check(`crafted param ${bad} is ignored`, await page.evaluate(() => !window.mxFixture && !document.body.innerText.includes("RECORDED DATA")));
         await page.close();
       }

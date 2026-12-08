@@ -14,15 +14,15 @@ On pm-AMM, the market's creator decides the outcome. Mercatrix makes that decisi
 
 Three tabs.
 
-Tab 1, Mispriced markets. The tab is labeled "Live mispriced devnet pools (manual creator settlement)". [BUILD_PLAN.md B5 copy rules] A Vercel function reads every open pm-AMM strike market on devnet and prices each one with the fair model. The page lists markets whose pool sits further from fair than the band u plus the 2% fee. [ARCHITECTURE_PLAN.md section 14] It polls a 60 s cache every 15 s. [ARCHITECTURE_PLAN.md section 12; PRODUCT_FRAME.md P0 step 0] Each row shows the pool price, the fair price, the gap and a suggested size capped at 10 mUSDC. [ARCHITECTURE_PLAN.md section 14] One tap trades a row with a devnet burner wallet. A sponsor function sends each new burner 0.05 devnet SOL for fees. [ARCHITECTURE_PLAN.md section 5b]
+Tab 2, Mispriced markets. The tab is labeled "Live mispriced devnet pools (manual creator settlement)". [BUILD_PLAN.md B5 copy rules] A Vercel function reads every open pm-AMM strike market on devnet and prices each one with the fair model. The page lists markets whose pool sits further from fair than the band u plus the 2% fee. [ARCHITECTURE_PLAN.md section 14] It polls a 60 s cache every 15 s. [ARCHITECTURE_PLAN.md section 12; PRODUCT_FRAME.md P0 step 0] Each row shows the pool price, the fair price, the gap and a suggested size capped at 10 mUSDC. [ARCHITECTURE_PLAN.md section 14] One tap trades a row with a devnet burner wallet. A sponsor function sends each new burner 0.05 devnet SOL for fees. [ARCHITECTURE_PLAN.md section 5b]
 
-Tab 2, Launch your market. The page creates a devnet burner key in the browser. You set strike, minutes, deposit and limits, then Start, Dry run or Stop. You are the market's creator. The default market runs about 7 minutes and settles from public 1-minute candle closes. The page says "resolved by you, the creator". [BUILD_PLAN.md B6]
+Tab 1, Launch your market. The page creates a devnet burner key in the browser. You set strike, minutes, deposit and limits, then Start, Dry run or Stop. You are the market's creator. The default market runs about 7 minutes and settles from public 1-minute candle closes. The page says "resolved by you, the creator". [BUILD_PLAN.md B6]
 
 Tab 3, Evidence. Three pools on one BTC path, 200 mUSDC each, about 60 minutes: Mercatrix with keeping on, a naive one-source script, and a pool only seeded at fair. A scripted trader acts before the keeper in each step. One scripted fault makes one spot source read 0.5% high for a minute. [PRODUCT_FRAME.md P0 steps 4, 6, 6a] The tab is titled "Why keeping is off by default, and what the hold stops when it is on." [BUILD_PLAN.md B5 copy rules]
 
 ## How to try it
 
-Go to <VERCEL URL>. Everything runs on devnet. [PRODUCT_FRAME.md "Excluded from P0"] Tap Trade on a flagged market to trade it with a fresh burner wallet. Or open Tab 2, launch your own market, and watch it settle.
+Go to <VERCEL URL>. The page opens on "Launch your market". Everything runs on devnet. [PRODUCT_FRAME.md "Excluded from P0"] Launch your own market there and watch it settle. Or open "Mispriced markets" and tap Trade on a flagged market to trade it with a fresh burner wallet.
 
 ## How it works
 
