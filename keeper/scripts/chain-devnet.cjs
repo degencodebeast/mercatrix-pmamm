@@ -37,7 +37,7 @@ function makeChain(journalFile, onAppend) {
   const { connection, host } = connectionFromEnv(process.env);
   const store = fileStore(journalFile);
   const journal = createJournal({ load: store.load, append: (line) => { store.append(line); onAppend?.(JSON.parse(line)); } });
-  return { chain: createChain({ connection, signer: loadKeypairSigner(KEY), journal }), connection, host, journal };
+  return { chain: createChain({ connection, signer: loadKeypairSigner(KEY), journal }), connection, host, journal, close: store.close };
 }
 
 // Child: send the YES->NO swap, then die by SIGKILL the moment the journal records it as sent.
@@ -59,7 +59,7 @@ function runChild(args) {
 async function main() {
   const runId = new Date().toISOString().replace(/[:.]/g, "-");
   const journalFile = path.join(RUN_DIR, `${runId}.jsonl`);
-  const { chain, connection, host, journal } = makeChain(journalFile);
+  const { chain, host, close } = makeChain(journalFile);
   say({ step: "rpc", host, wallet: chain.publicKey.toBase58() });
 
   const b0 = await chain.balances();
@@ -81,12 +81,13 @@ async function main() {
   const held = await chain.balances(created.pda);
   const amountB = Math.floor(held.yes / 2);
   const idB = await intentId(runId, created.pda, 2, "yesToNo", amountB);
+  close(); // the child takes the journal lock; its SIGKILL leaves a stale lock the restart takes over
   const killed = await runChild([journalFile, created.pda, String(amountB), idB]);
-  const recB = createJournal(fileStore(journalFile)).get(idB);
+  const restart = makeChain(journalFile);
+  const recB = restart.journal.get(idB);
   say({ step: "swap yesToNo (child killed after send)", exit: killed.code, signal: killed.signal, journal: recB?.status ?? null, signature: recB?.signature ?? null, err: killed.err || undefined });
   if (killed.signal !== "SIGKILL" || recB?.status !== "sent") throw new Error("child was not killed right after the send");
 
-  const restart = makeChain(journalFile);
   let sends = 0;
   const send = restart.connection.sendRawTransaction.bind(restart.connection);
   restart.connection.sendRawTransaction = (...x) => { sends++; return send(...x); };
