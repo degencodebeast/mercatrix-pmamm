@@ -238,3 +238,16 @@ test("swap without minOut floors 99% of the quote (fraction .7 rounds down)", as
   assert.equal(sdk.swaps[0].minOut, Math.trunc(scaled));
   assert.ok(scaled - sdk.swaps[0].minOut > 0.6, "rounding would have gone up");
 });
+
+test("restart: a status that appears on the lookup after blockhash expiry is confirmed, not expired", async () => {
+  const sig = "5".repeat(88);
+  const lines = [JSON.stringify({ id: SWAP.intentId, status: "sent", signature: sig, lastValidBlockHeight: 100 })];
+  const connection = stubConnection({ height: 200 });
+  let lookups = 0;
+  connection.getSignatureStatuses = async () => ({ value: [++lookups === 2 ? { confirmationStatus: "confirmed", err: null } : null] });
+  const { chain, journal } = make({ connection, journal: createJournal(memoryStore(lines)) });
+  const r = await chain.swap(SWAP);
+  assert.deepEqual(r, { signature: sig, status: "confirmed", sent: false });
+  assert.equal(journal.get(SWAP.intentId).status, "confirmed");
+  assert.equal(connection.sends, 0);
+});
