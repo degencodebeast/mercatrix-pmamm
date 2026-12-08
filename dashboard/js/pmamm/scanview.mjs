@@ -109,6 +109,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. Markets whose fair price is under 0.1% sort last and show only under “Show all”, because their gap is just the pool price. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC and the size shown is what it sends."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. Markets whose fair price is under 0.1% sort last, because their gap is just the pool price. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC and the size shown is what it sends."));
   return root;
 }

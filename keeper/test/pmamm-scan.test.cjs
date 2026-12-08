@@ -112,3 +112,10 @@ test("last trade age: minutes to 120, hours to 48 h, then days", async () => {
   assert.strictEqual(idleAgo(2881), "2 d");
   assert.strictEqual(idleAgo(7596), "5 d");
 });
+
+test("a market whose fair is under 0.1% sorts after every other row, even a tested one", async () => {
+  const { orderRows } = await mod();
+  const row = (id, tested, fair, gap) => ({ id, tested, tradable: true, fair: { value: fair }, gap: { value: gap } });
+  const out = orderRows([row("tested-far", true, 0.0005, 0.9), row("plain", false, 0.4, 0.05), row("tested", true, 0.5, 0.1)]);
+  assert.deepEqual(out.map((r) => r.id), ["tested", "plain", "tested-far"]);
+});

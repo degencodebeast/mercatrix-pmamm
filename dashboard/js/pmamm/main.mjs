@@ -59,7 +59,7 @@ function howToRead() {
       h("li", {}, "Each pool was opened by a creator, and the creator loses when traders buy from the pool at a wrong price. Lower loss is better. No pool makes money in this model."),
       h("li", {}, "Evidence: three pools trade the same market. Each step runs in the same order: Mercatrix and the naive script check first, then the scripted trader trades. A keeper never sees that step’s trade before it acts."),
       h("li", {}, "Our fair price is the chance the asset ends above the strike, from realized volatility (EWMA) and the mean of Coinbase and Kraken. The gap is the distance from the pool price to our fair price, in points. It is not a promise of return."),
-      h("li", {}, "Every number has a label. ", chip("Devnet"), " pool numbers, read from the chain. ", chip("Live"), " our fair price and the gap, from two exchanges now. ", chip("Simulation"), " and ", chip("Backtest"), " evidence numbers. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry-run line.")));
+      h("li", {}, "Every pool, fair-price and gap number has a label. ", chip("Devnet"), " pool numbers, read from the chain. ", chip("Live"), " our fair price and the gap, from two exchanges now. ", chip("Simulation"), " and ", chip("Backtest"), " evidence numbers. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry-run line.")));
 }
 
 function selectTab(id, focus = false) {
