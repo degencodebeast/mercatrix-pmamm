@@ -6,7 +6,7 @@ export const FEE = 0.02;
 export const AGREE_LIMIT = 0.002;
 export const STALE_LIMIT_S = 10;
 // Rows shown before "Show all". Measured by verify at 1440x900 (see .claude/skills/verify/README.md).
-export const DEFAULT_ROWS = 7;
+export const DEFAULT_ROWS = 5;
 
 const SOURCE_NAME = { coinbase: "Coinbase", kraken: "Kraken" };
 const sourceName = (s) => SOURCE_NAME[s] || s;

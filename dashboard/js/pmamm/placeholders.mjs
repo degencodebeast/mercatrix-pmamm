@@ -5,7 +5,7 @@ import { pct } from "./format.mjs";
 
 const chip = (label) => h("span", { class: "px-chip" }, String(label).toUpperCase());
 const metric = (head, m, text) =>
-  h("div", { class: "px-c", "data-h": head, "data-label": m.label }, h("b", { class: "px-big" }, h("span", { class: "px-n", "data-num": "" }, text)), chip(m.label));
+  h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h("b", { class: "px-big" }, h("span", { class: "px-n", "data-num": "" }, text)), chip(m.label));
 
 function shell(title, note, ...kids) {
   return h("section", { class: "px-ph" }, h("p", { class: "label" }, note), h("h2", {}, title), ...kids);

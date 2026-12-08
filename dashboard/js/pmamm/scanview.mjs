@@ -48,7 +48,7 @@ function rowView(row, view) {
   const tag = row.tested
     ? h("span", { class: "px-tested", title: "One-hour BTC market: the kind our fair price was tested on (720 events)." }, "TESTED")
     : h("span", { class: "small" }, "Model price, not backtested");
-  const idle = h("div", { class: "small" }, "last trade ", num(row.idleMin), " min ago");
+  const idle = h("div", { class: "small px-idle" }, "last trade ", num(row.idleMin), " min ago");
   return h("li", { class: "px-row", "data-pda": row.pda },
     h("div", { class: "px-main" },
       h("div", { class: "px-c px-market", "data-h": "Market" },
@@ -76,7 +76,7 @@ export function renderScan(view) {
   const shown = view.expanded ? rows : rows.slice(0, DEFAULT_ROWS);
   const root = h("section", { class: `px-scan${header.stale ? " px-grey" : ""}`, "aria-label": "Mispriced markets" });
 
-  root.append(h("div", { class: "px-status" },
+  root.append(h("div", { class: "px-status", "data-label": "Devnet" },
     h("span", { class: `px-pulse${header.stale ? " stale" : ""}`, "aria-hidden": "true" }),
     h("b", {}, "updated ", num(header.ageS), " s ago"),
     h("span", {}, h("b", { class: "px-flagged" }, num(header.flagged)), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged"),
@@ -91,8 +91,8 @@ export function renderScan(view) {
   root.append(h("p", { class: "px-intro" }, "Live pm-AMM strike markets on devnet (BTC, SOL, ETH). A market is flagged when its pool price is further from our fair price than the fair price’s band plus the 2% fee. Sorted by gap to our fair price, tested markets first."));
 
   if (header.flagged === 0 || rows.length === 0) {
-    root.append(h("div", { class: "px-empty" }, h("b", {}, "No market is further from fair than its band plus the fee."),
-      h("p", { class: "small" }, num(header.flagged), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged. The list refreshes every 15 s.")));
+    root.append(h("div", { class: "px-empty", "data-label": "Devnet" }, h("b", {}, "No market is further from fair than its band plus the fee."),
+      h("p", { class: "small" }, num(header.flagged), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged. The list refreshes every 15 s. "), chip("Devnet")));
   } else {
     root.append(h("div", { class: "px-head", "aria-hidden": "true" }, ["Market", "Time left", "Pool", "Our fair ± band", "Gap", "Cheap side", "Size → price after", "Why flagged", ""].map((t) => h("span", { class: "label" }, t))));
     root.append(h("ul", { class: "px-rows" }, shown.map((r) => rowView(r, view))));
