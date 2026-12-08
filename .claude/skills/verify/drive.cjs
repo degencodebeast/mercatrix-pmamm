@@ -419,7 +419,7 @@ async function main() {
       const claimTexts = [];
       const walk = (o) => { if (o && typeof o === "object") { if ("snippet" in o) claimTexts.push(o.text.replace(/^-/, "")); else Object.values(o).forEach(walk); } };
       walk(BACKTEST); walk(SIMULATION);
-      for (const [name, st, pools, tail] of [["3-evidence-pending", "none.json", 0, "Devnet run pending"], ["3-evidence", "state.json", 3, "Not settled"], ["3-evidence-settled", "state.settled.json", 3, "Resolved NO"]]) {
+      for (const [name, st, pools, tail] of [["3-evidence-pending", "none.json", 0, "Devnet run pending"], ["3-evidence", "state.json", 3, "Not settled"], ["3-evidence-settled", "state.settled.json", 3, "Settlement evidence"]]) {
         page = await open(D, fx("list", st), "#evidence");
         const t = await text();
         check(`tab 3 ${name}: ${pools} pools, "${tail}"`, (await page.locator(".px-card").count()) === pools && t.includes(tail));
@@ -438,22 +438,45 @@ async function main() {
       page = await open(D, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
       {
         const t = await text();
-        check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("Resolved NO"));
+        check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("resolves NO"));
         for (const want of ["Amendment 1: proposed at 09:52Z, not applied", "Run 1: invalid", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22Z", "pools of 200 mUSDC"]) {
           check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
         }
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
         check("tab 3 run 2 data: the 17 fault-window swaps and 55 holds carry Scripted fault", fault.includes("17") && fault.includes("55"), fault.join(","));
         check("tab 3 run 2 data: each pool card has its DEVNET-labelled bad-price line", await page.evaluate(() => [...document.querySelectorAll(".px-card .px-bad")].map((e) => e.textContent).join("|").includes("Bad-price window: 0 trades, 55 holds") && document.querySelectorAll(".px-card .px-bad .px-chip").length === 3));
-        check("tab 3 run 2 data: trade log shows 20 rows, Show all N reveals the rest", await (async () => {
+        check("tab 3 run 2 data: trade log shows 12 rows and \"Showing 12 of N trades\"; Show all N reveals the rest", await (async () => {
           const rows = () => page.locator(".px-trades tbody tr").count();
-          const btn = page.getByRole("button", { name: /^Show all \d+$/ });
           const first = await rows();
-          const n = Number((await btn.textContent()).replace(/\D/g, ""));
+          const n = Number(((await page.locator("#trade-log .px-cap").textContent()).match(/of (\d+) trades/) || [])[1]);
+          const btn = page.getByRole("button", { name: /^Show all \d+$/ });
           await btn.click();
           const all = await rows();
-          await page.getByRole("button", { name: /^Show latest 20 only$/ }).click();
-          return first === 20 && all === n && n > 20 && (await rows()) === 20;
+          await page.getByRole("button", { name: /^Show latest 12 only$/ }).click();
+          return first === 12 && all === n && n > 12 && (await rows()) === 12;
+        })());
+        check("tab 3 run 2 data: filter chips All, Seeded only, Mercatrix, Naive script; each filters the log", await (async () => {
+          const names = await page.locator(".px-fchip").allTextContents();
+          const pools = {};
+          for (const [label, pool] of [["Seeded only", "Seeded only"], ["Mercatrix", "Mercatrix"], ["Naive script", "Naive script"]]) {
+            await page.getByRole("button", { name: label, exact: true }).click();
+            pools[label] = (await page.locator(".px-trades tbody td.px-poolc").allTextContents()).every((x) => x === pool);
+          }
+          await page.getByRole("button", { name: "All", exact: true }).click();
+          return names.join("|") === "All|Seeded only|Mercatrix|Naive script" && Object.values(pools).every(Boolean);
+        })());
+        check("tab 3 run 2 data: cards in design order, LOST number, one shared bar scale, chart with T markers and fault band", await page.evaluate(() => {
+          const names = [...document.querySelectorAll(".px-cards3 .px-card h3")].map((e) => e.textContent).join("|");
+          const bars = [...document.querySelectorAll(".px-cards3 .px-bar span")].map((e) => parseFloat(e.style.width));
+          const big = [...document.querySelectorAll(".px-cards3 .px-bign")].map((e) => parseFloat(e.textContent));
+          const scaled = bars.every((w, i) => Math.abs(w - big[i] / 50 * 100) < 0.2);
+          return names === "Seeded only|Mercatrix|Naive script" && scaled && document.querySelectorAll(".px-svg .mka").length === 11 && !!document.querySelector(".px-svg .band") && !!document.querySelector(".px-closed");
+        }));
+        check("tab 3 run 2 data: a T marker opens its trade-log row", await (async () => {
+          await page.locator(".px-svg .mka").first().dispatchEvent("click");
+          const ok = (await page.locator(".px-trades tr.px-flash").count()) === 1;
+          await page.getByRole("button", { name: /^Show latest 12 only$/ }).click();
+          return ok;
         })());
         await labelCheck(page, "tab 3 run 2 data");
         await page.evaluate(() => window.scrollTo(0, 0));
@@ -467,6 +490,11 @@ async function main() {
       await page.close();
       page = await open({ width: 390, height: 844 }, fx("list", "state.settled.json"), "#evidence");
       await shot(page, "3-evidence-settled-390");
+      await page.close();
+      page = await open({ width: 390, height: 844 }, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
+      await shot(page, "3-evidence-run2-390");
+      check("390px evidence (run 2 data) has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await page.screenshot({ path: path.join(OUT, "3-evidence-run2-390-full.png"), fullPage: true });
       await page.close();
       for (const name of ["done", "unknown", "faucet"]) {
         page = await open({ width: 390, height: 844 }, fx("list"));

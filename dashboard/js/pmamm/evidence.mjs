@@ -1,14 +1,16 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
+import { head, link, num, source } from "./evidence-ui.mjs";
+import { limitsStrip, marketStrip } from "./evidence-strips.mjs";
+import { lastAction, poolCards } from "./evidence-cards.mjs";
+import { chartBlock } from "./evidence-chart.mjs";
+import { tradeLog, tradePanel } from "./evidence-log.mjs";
+import { commitCard, settlementCard } from "./evidence-receipts.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
-const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
-const source = (text) => h("p", { class: "small px-source" }, text);
-const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
 const claim = (label, ...kids) => h("div", { class: "px-claim px-c", "data-label": label }, h("p", {}, ...kids), chip(label));
 const claimLine = (label, ...kids) => h("li", { class: "px-line px-c", "data-label": label }, chip(label), h("p", {}, ...kids));
-const head = (cols) => h("thead", {}, h("tr", {}, cols.map((x) => h("th", {}, x))));
 
 function backtest() {
   const b = BACKTEST;
@@ -45,36 +47,15 @@ function keeping() {
     source(k.source)) };
 }
 
-function badWindow(p, w) {
-  if (!w || !w.lines[p.id]) return null;
-  return h("div", { class: "px-c px-bad", "data-label": w.label }, h("b", {}, w.lines[p.id]), " ", chip(w.label),
-    h("p", { class: "small px-source" }, `Source: ${LAST_RUN}, ${w.span}; holds from the run log.`));
-}
-
-function poolCard(p, w) {
-  return h("article", { class: "px-card", "data-pool": p.id },
-    h("h3", {}, p.title), h("p", { class: "small" }, p.role), badWindow(p, w),
-    metric(`Creator result, ${p.basis}`, p.total, true),
-    h("div", { class: "px-parts" }, p.parts.map(([t, m]) => metric(t, m))),
-    h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades)));
-}
-
-const LOG_ROWS = 20;
-
-function tradeLog(trades) {
-  const row = (t) => h("tr", {},
-    h("td", { class: "mono nw" }, t.time), h("td", {}, t.pool), h("td", {}, t.actor), h("td", {}, t.side),
-    h("td", { "data-label": t.label }, num(t.nums[0]), " mUSDC · ", num(t.nums[1]), " → ", num(t.nums[2]), " ", chip(t.label)),
-    h("td", { class: "mono nw" }, link(t.url, `${t.sig} ↗`)));
-  const body = h("tbody", {}, trades.slice(0, LOG_ROWS).map(row));
-  const more = trades.length > LOG_ROWS ? h("button", { class: "btn ghost", type: "button", "aria-expanded": "false", onclick: (e) => {
-    const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
-    body.replaceChildren(...trades.slice(0, open ? trades.length : LOG_ROWS).map(row));
-    e.currentTarget.setAttribute("aria-expanded", String(open));
-    e.currentTarget.textContent = open ? `Show latest ${LOG_ROWS} only` : `Show all ${trades.length}`;
-  } }, `Show all ${trades.length}`) : null;
-  return h("div", { class: "px-block" }, h("h3", {}, "Trade log, latest at the top"),
-    h("div", { class: "px-scroll" }, h("table", { class: "t px-trades" }, head(["Time", "Pool", "Who traded", "Side", "Size, pool price before and after", "Solscan"]), body)), more);
+function partsBlock(m) {
+  const w = m.run2 && m.run2.badWindow;
+  return h("div", { class: "px-block" }, h("h3", {}, "Pool parts, per pool"),
+    h("div", { class: "px-cards" }, m.pools.map((p) => h("article", { class: "px-part", "data-pool": p.id },
+      h("h4", {}, p.title), h("p", { class: "small" }, p.role),
+      metric(`Creator result, ${p.basis}`, p.total, true),
+      h("div", { class: "px-parts" }, p.parts.map(([t, x]) => metric(t, x))),
+      h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades))))),
+    w ? source(`Bad-price window lines, ${w.span}. Source: ${LAST_RUN}; holds from the run log.`) : null);
 }
 
 function holds(m) {
@@ -86,22 +67,6 @@ function controlsBlock(c) {
   return h("div", { class: "px-block" }, h("h3", {}, "Controls"),
     h("p", {}, h("b", {}, c.status), `: ${c.reason} Keeping is ${c.keep}.`),
     h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))), c.note ? h("p", { class: "small px-source" }, c.note) : null);
-}
-
-function settlementBlock(s) {
-  if (s.status === "pending") return h("div", { class: "px-block" }, h("h3", {}, "Settlement"), h("p", {}, s.text));
-  const rows = s.sources.map((x) => h("tr", {},
-    h("td", {}, x.source), h("td", {}, x.kind),
-    h("td", { "data-label": x.value.label }, num(x.value.text), " ", chip(x.value.label)),
-    h("td", x.samples === null ? {} : { "data-label": x.value.label }, x.samples === null ? "" : [num(x.samples), " ", chip(x.value.label)]),
-    h("td", { "data-label": x.value.label }, x.candle ? [num(x.candle.nums[0]), " to ", num(x.candle.nums[1]), " ", link(x.candle.url, "candle ↗"), " ", chip(x.value.label)] : "")));
-  return h("div", { class: "px-block" }, h("h3", {}, "Settlement"),
-    h("p", {}, h("b", {}, s.status === "resolved" ? `Resolved ${s.outcome}` : "Held, not resolved"), `. Resolved by: ${s.resolvedBy || "n/a"}. Method: ${s.method}. Window ${s.window || "n/a"}.`),
-    s.heldReason ? h("p", {}, s.heldReason) : null,
-    h("div", { class: "px-scroll" }, h("table", { class: "t" }, head(["Source", "Kind", "Value", "Samples", "Candle low to high"]), h("tbody", {}, rows))),
-    h("div", { class: "px-parts" }, s.mean ? metric("Mean of the sources", s.mean) : null, metric("Strike", s.strike)),
-    h("p", { class: "small" }, `Rule: ${s.rule}`),
-    s.sigs.length ? h("p", { class: "small" }, "Resolve transactions: ", s.sigs.flatMap((x) => [`${x.pool} `, link(x.url, `${x.sig} ↗`), "  "])) : null);
 }
 
 function run2Block(r) {
@@ -147,28 +112,40 @@ function run2Block(r) {
     source(r.restart.source));
 }
 
-function devnetTop(m) {
+function devnetTop(m, state) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
-  return h("div", { class: "px-cards" }, m.pools.map((p) => poolCard(p, m.run2 && m.run2.badWindow)));
+  const log = tradeLog(m.trades);
+  return [...poolCards(m), lastAction(m), chartBlock(state, (sig) => log.reveal(sig)), h("div", { class: "px-logrow" }, log, tradePanel(state)),
+    h("div", { class: "px-tworow" },
+      h("section", { "aria-label": "Settlement evidence" }, h("h2", { class: "px-rch" }, "Settlement evidence"), settlementCard(state, m)),
+      commitCard(state) ? h("section", { "aria-label": "Commit record" }, h("h2", { class: "px-rch" }, "Commit record"), commitCard(state)) : null)];
+}
+
+function runNotes(m) {
+  if (m.pending) return null;
+  return h("div", { class: "px-notes" }, h("h2", {}, "Run notes"),
+    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
+    m.run2 ? run2Block(m.run2) : null);
 }
 
 function devnetRest(m) {
   if (m.pending) return null;
-  return h("div", { class: "px-block" },
-    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
-    m.run2 ? run2Block(m.run2) : null,
-    tradeLog(m.trades), holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
+  return h("div", { class: "px-block" }, holds(m), controlsBlock(m.controls), source(m.source));
 }
 
 export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
   const m = devnetModel(state, stateSource, run1);
   const parts = [backtest(), guard(), keeping()];
   return h("section", { class: "px-ev" },
-    m.pending ? null : h("p", { class: "px-q" }, m.question),
+    m.pending ? null : marketStrip(state),
+    m.pending ? null : limitsStrip(state),
+    h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
     h("p", { class: "small px-limits" }, LIMITS),
-    h("h2", {}, "Backtest and simulation"), h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
+    h("h2", {}, "Three-pool run on devnet"),
+    devnetTop(m, state),
+    m.pending ? null : partsBlock(m),
+    runNotes(m),
     h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
-    devnetTop(m),
     parts.map((x) => x.more),
     devnetRest(m));
 }

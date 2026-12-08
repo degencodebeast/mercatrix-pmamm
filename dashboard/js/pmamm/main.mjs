@@ -6,6 +6,7 @@ import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./launch.mjs";
 import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
 import { renderEvidence } from "./evidence.mjs";
+import { HEADLINE } from "./evidence-model.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
 import { sentUsdc } from "./trade.mjs";
@@ -31,7 +32,7 @@ const TABS = [
 const HEADLINES = {
   scan: "Devnet markets priced further from our fair price than the band plus the 2% fee.",
   launch: "Launch your prediction market at a fair price. Stop on bad or stale data. Settle from prices anyone can check.",
-  evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
+  evidence: HEADLINE,
 };
 
 const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
