@@ -120,7 +120,9 @@ function validateScan(body) {
     const have = Object.keys(obj).sort().join();
     if (have !== [...keys].sort().join()) bad.push(`${where}: fields ${have}`);
   };
-  exact(body, ["schema", "scannedAt", "feed", "counts", "rows"], "body");
+  exact(body, ["schema", "scannedAt", "feed", "counts", "rows", ...(body && "rpc" in body ? ["rpc"] : [])], "body");
+  if (body && "rpc" in body) exact(body.rpc, ["fallback"], "rpc");
+  if (body && "rpc" in body && typeof body.rpc?.fallback !== "boolean") bad.push("rpc.fallback");
   if (body.schema !== SCHEMA) bad.push("schema");
   if (!is(body.scannedAt, "string") || Number.isNaN(Date.parse(body.scannedAt))) bad.push("scannedAt");
   exact(body.feed, ["spot", "sourcesAgree", "stale"], "feed");
