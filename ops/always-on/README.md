@@ -9,8 +9,22 @@ public record is `status.json` in `/data`, served at `/status` (liveness at `/he
 retried after 5 min (`RETRY_S`, default 300), at most 3 times in a row, then the full hour
 waits again. A run that hangs is killed (SIGTERM, then SIGKILL after 10 s) at interval
 minus 60 s. Two cycles never overlap: a tick during a run is skipped and counted. The
-record survives restarts. `server.cjs` serves `/health` and `/status` with
+record survives restarts. `server.cjs` serves `/health`, `/status` and `/record` with
 `Access-Control-Allow-Origin: *`, so the Vercel page can read them from another origin.
+
+## Interval guard
+
+The supervisor refuses to start (exit 2, one error line) when `INTERVAL_S` is below
+`MIN_INTERVAL_S` (1500). A shorter interval cannot wait for the market and settle in-cycle,
+so every market is held. Production: `INTERVAL_S=3600`.
+
+## Evidence page feed
+
+`GET /record` returns `STATE_DIR/record.json` as the cycle wrote it (totals and markets,
+already redacted), with the same headers as `/status`. It returns 404 `{"error":"no record yet"}`
+before the first cycle and 405 for non-GET. The page fetches `ALWAYS_ON_URL` as is and does
+not append a path, so set `ALWAYS_ON_URL` in `dashboard/js/pmamm/always-on.mjs` to the full
+URL including the path, for example `https://keeper.example.com/record`.
 
 ## The command contract
 

@@ -3,7 +3,9 @@
 // Status server for the always-on keeper. A pure handler plus a thin server,
 // so tests need no timing. The Vercel page reads /status from another origin.
 
+const fs = require("node:fs");
 const http = require("node:http");
+const path = require("node:path");
 
 const BASE_HEADERS = {
   "Content-Type": "application/json",
@@ -45,6 +47,13 @@ function handle(req, ctx) {
   if (path === "/status") {
     return { code: 200, headers: BASE_HEADERS, body: JSON.stringify({ ...ctx.status, stale: !fresh }) };
   }
+  if (path === "/record") {
+    const raw = ctx.readRecord ? ctx.readRecord() : null;
+    if (raw === null || raw === undefined) {
+      return { code: 404, headers: BASE_HEADERS, body: JSON.stringify({ error: "no record yet" }) };
+    }
+    return { code: 200, headers: BASE_HEADERS, body: raw };
+  }
   return { code: 404, headers: BASE_HEADERS, body: JSON.stringify({ error: "not found" }) };
 }
 
@@ -53,10 +62,19 @@ function listen(options) {
   const getStatus = opts.getStatus;
   const now = opts.now || Date.now;
   const intervalMs = opts.intervalMs;
+  const recordFile = opts.stateDir ? path.join(opts.stateDir, "record.json") : null;
+  const readRecord = () => {
+    if (!recordFile) return null;
+    try {
+      return fs.readFileSync(recordFile, "utf8");
+    } catch {
+      return null;
+    }
+  };
   const server = http.createServer((req, res) => {
     const out = handle(
       { method: req.method, path: req.url },
-      { status: getStatus(), nowMs: now(), intervalMs }
+      { status: getStatus(), nowMs: now(), intervalMs, readRecord }
     );
     res.writeHead(out.code, out.headers);
     res.end(out.body);

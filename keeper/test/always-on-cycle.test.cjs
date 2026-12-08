@@ -70,7 +70,7 @@ test("a cycle with no market creates one and prints the cycle line last", async 
   const wantEnd = (T0 + 3600_000 + 270_000 + 300_000) / 1000;
   assert.ok(m.endTs >= wantEnd && m.endTs - wantEnd <= 120, `endTs ${m.endTs} vs ${wantEnd}`);
   assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 1, settledOnTime: 0, held: 0 }));
-  assert.deepEqual(c.record.totals, { created: 1, settledOnTime: 0, held: 0 });
+  assert.deepEqual(c.record.totals, { created: 1, settledOnTime: 0, held: 0, skipped: 0 });
 });
 
 test("a cycle far from the end does nothing and creates no second market", async () => {
@@ -98,7 +98,7 @@ test("a cycle near the end settles and claims, then creates the next market", as
   assert.equal(next.outcome, null);
   assert.ok(next.endTs > first.endTs + 3000);
   assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 1, settledOnTime: 1, held: 0 }));
-  assert.deepEqual(c.record.totals, { created: 2, settledOnTime: 1, held: 0 });
+  assert.deepEqual(c.record.totals, { created: 2, settledOnTime: 1, held: 0, skipped: 0 });
 });
 
 test("a cycle killed right after the create send resumes without a second create", async () => {
@@ -123,11 +123,12 @@ test("a low balance holds: no market is created and the record says why", async 
   assert.equal(c.code, 0);
   assert.equal(r.world.markets.size, 0);
   assert.equal(c.record.markets.length, 1);
-  assert.equal(c.record.markets[0].held, true);
+  assert.equal(c.record.markets[0].held, false);
+  assert.equal(c.record.markets[0].skipped, true);
   assert.match(c.record.markets[0].heldReason, /^low balance/);
   assert.ok(c.lines.some((l) => l.startsWith("held: low balance")));
-  assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 0, settledOnTime: 0, held: 1 }));
-  assert.deepEqual(c.record.totals, { created: 0, settledOnTime: 0, held: 1 });
+  assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 0, settledOnTime: 0, held: 0 }));
+  assert.deepEqual(c.record.totals, { created: 0, settledOnTime: 0, held: 0, skipped: 1 });
 });
 
 test("a missing key file path is an error and prints no cycle line", async () => {
@@ -270,7 +271,7 @@ test("totals count every market ever run, though the record lists only the newes
   r.clock.t += 300 * 60_000;
   const c = await r.cycle();
   assert.equal(c.code, 0, c.errs.join("; "));
-  assert.deepEqual(c.record.totals, { created: 206, settledOnTime: 205, held: 1 });
+  assert.deepEqual(c.record.totals, { created: 206, settledOnTime: 205, held: 0, skipped: 1 });
   assert.equal(c.record.markets.length, 200);
   assert.equal(c.record.markets.some((m) => m.held), false);
 });

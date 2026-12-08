@@ -112,3 +112,43 @@ test("listen serves /status, /health and /nope over real HTTP on port 0", async 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("GET /record serves record.json as written, with the /status headers", () => {
+  const body = JSON.stringify({ schema: "x", totals: { created: 2, settledOnTime: 1, held: 1 }, markets: [] });
+  const res = handle({ method: "GET", path: "/record?x=1" }, { ...ctx({ startedAt: iso(NOW) }), readRecord: () => body });
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.headers, BASE_HEADERS);
+  assert.equal(res.body, body);
+});
+
+test("GET /record is 404 JSON when no record exists", () => {
+  const res = handle({ method: "GET", path: "/record" }, { ...ctx({ startedAt: iso(NOW) }), readRecord: () => null });
+  assert.equal(res.code, 404);
+  assert.deepEqual(JSON.parse(res.body), { error: "no record yet" });
+  assert.deepEqual(res.headers, BASE_HEADERS);
+});
+
+test("POST /record is 405", () => {
+  const res = handle({ method: "POST", path: "/record" }, { ...ctx({ startedAt: iso(NOW) }), readRecord: () => "{}" });
+  assert.equal(res.code, 405);
+});
+
+test("listen serves STATE_DIR/record.json over HTTP", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ao-rec-"));
+  const server = listen({ port: 0, getStatus: () => ({ startedAt: iso(NOW) }), intervalMs: INTERVAL, stateDir: dir });
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/record`)).status, 404);
+    fs.writeFileSync(path.join(dir, "record.json"), '{"totals":{"created":1}}');
+    const res = await fetch(`${base}/record`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("access-control-allow-origin"), "*");
+    assert.deepEqual(await res.json(), { totals: { created: 1 } });
+  } finally {
+    server.close();
+  }
+});
