@@ -2,6 +2,7 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { head, link, num, source } from "./evidence-ui.mjs";
 import { limitsStrip, marketStrip } from "./evidence-strips.mjs";
+import { lastAction, poolCards } from "./evidence-cards.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
@@ -43,18 +44,15 @@ function keeping() {
     source(k.source)) };
 }
 
-function badWindow(p, w) {
-  if (!w || !w.lines[p.id]) return null;
-  return h("div", { class: "px-c px-bad", "data-label": w.label }, h("b", {}, w.lines[p.id]), " ", chip(w.label),
-    h("p", { class: "small px-source" }, `Source: ${LAST_RUN}, ${w.span}; holds from the run log.`));
-}
-
-function poolCard(p, w) {
-  return h("article", { class: "px-card", "data-pool": p.id },
-    h("h3", {}, p.title), h("p", { class: "small" }, p.role), badWindow(p, w),
-    metric(`Creator result, ${p.basis}`, p.total, true),
-    h("div", { class: "px-parts" }, p.parts.map(([t, m]) => metric(t, m))),
-    h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades)));
+function partsBlock(m) {
+  const w = m.run2 && m.run2.badWindow;
+  return h("div", { class: "px-block" }, h("h3", {}, "Pool parts, per pool"),
+    h("div", { class: "px-cards" }, m.pools.map((p) => h("article", { class: "px-part", "data-pool": p.id },
+      h("h4", {}, p.title), h("p", { class: "small" }, p.role),
+      metric(`Creator result, ${p.basis}`, p.total, true),
+      h("div", { class: "px-parts" }, p.parts.map(([t, x]) => metric(t, x))),
+      h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades))))),
+    w ? source(`Bad-price window lines, ${w.span}. Source: ${LAST_RUN}; holds from the run log.`) : null);
 }
 
 const LOG_ROWS = 20;
@@ -147,12 +145,12 @@ function run2Block(r) {
 
 function devnetTop(m) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
-  return h("div", { class: "px-cards" }, m.pools.map((p) => poolCard(p, m.run2 && m.run2.badWindow)));
+  return [...poolCards(m), lastAction(m)];
 }
 
 function devnetRest(m) {
   if (m.pending) return null;
-  return h("div", { class: "px-block" },
+  return h("div", { class: "px-block" }, partsBlock(m),
     m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
     m.run2 ? run2Block(m.run2) : null,
     tradeLog(m.trades), holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));

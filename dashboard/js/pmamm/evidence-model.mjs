@@ -96,6 +96,9 @@ function pool(p) {
     id: p.id, title: p.title, role: p.role, marketPda: p.marketPda,
     basis: settled ? "settled" : "marked to fair, not settled",
     total: metric(p.creator.total, mu(p.creator.total.value, true)),
+    loss: metric(p.creator.total, Math.abs(p.creator.total.value).toFixed(1)),
+    lossValue: -p.creator.total.value,
+    settled,
     parts: [
       ["LP claim", metric(p.creator.lpClaim, mu(p.creator.lpClaim.value, true))],
       ["Keeper wallet", metric(p.creator.keeperWallet, mu(p.creator.keeperWallet.value, true))],
@@ -213,6 +216,8 @@ export function devnetModel(state, source, run1 = null) {
     source: `Source: ${source}, run ${state.run.id}, written ${state.writtenAt}.`,
     question: state.market.question,
     pools: state.pools.map(pool),
+    fair: state.fair?.price ? metric(state.fair.price, pct(state.fair.price.value)) : null,
+    lastAction: state.lastAction ? { time: clock(state.lastAction.at), kind: state.lastAction.kind, reason: state.lastAction.reason, sig: state.lastAction.signature ? shortKey(state.lastAction.signature) : null, url: state.lastAction.signature ? solscanTx(state.lastAction.signature) : null } : null,
     fault: state.fault ? { source: state.fault.source, size: `${(state.fault.size * 100).toFixed(1)}%`, span: `${clock(state.fault.from)} to ${clock(state.fault.to)} UTC`, label: state.fault.label } : null,
     trades: [...state.trades].sort((a, b) => b.at.localeCompare(a.at)).map(trade),
     holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
