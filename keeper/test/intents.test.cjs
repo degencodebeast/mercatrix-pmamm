@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { spawn, spawnSync } = require("child_process");
+const { spawnSync } = require("child_process");
 const { intentId, actionIntentId, createJournal, memoryStore } = require("../src/intents.cjs");
 const { fileStore } = require("../src/node/journal.cjs");
 
@@ -77,10 +77,12 @@ test("file journal: a torn last line does not swallow the next record", () => {
   assert.deepEqual([j2.get("A").status, j2.get("A").signature], ["signed", "S"]);
 });
 
-test("file journal: a second store on the same file throws until the first closes", () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+const tmpJournal = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+
+test("file journal: a second store on a held lock throws naming the file, until the first closes", () => {
+  const file = tmpJournal();
   const first = fileStore(file);
-  assert.throws(() => fileStore(file), /locked by pid/);
+  assert.throws(() => fileStore(file), (e) => e.message.includes(`${file}.lock is held by pid ${process.pid}, which is alive`));
   createJournal(first).add("B", { status: "signed", signature: "X" });
   first.close();
   const second = fileStore(file);
@@ -88,96 +90,125 @@ test("file journal: a second store on the same file throws until the first close
   second.close();
 });
 
-test("file journal: a lock left by a dead process is taken over", () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+test("file journal: a lock left by a dead process is refused, not taken over", () => {
+  const file = tmpJournal();
   const dead = spawnSync(process.execPath, ["-e", ""]).pid;
   fs.writeFileSync(`${file}.lock`, String(dead));
-  const s = fileStore(file);
-  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.pid));
-  s.close();
-  assert.equal(fs.existsSync(`${file}.lock`), false);
+  assert.throws(() => fileStore(file), (e) => e.message.includes(`${file}.lock is held by pid ${dead}, which is not running`)
+    && e.message.includes("if no keeper is running, delete this file and start again"));
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(dead));
 });
 
-test("file journal: a lock file without a pid is refused with the file to remove", () => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+test("file journal: a lock file without a pid is refused with the file to delete", () => {
+  const file = tmpJournal();
   fs.writeFileSync(`${file}.lock`, "");
-  assert.throws(() => fileStore(file), (e) => e.message.includes(`${file}.lock`) && /no pid/.test(e.message));
+  assert.throws(() => fileStore(file), (e) => e.message.includes(`${file}.lock holds no pid`) && /delete this file/.test(e.message));
   assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), "");
 });
 
-// A rival process that tries fileStore(file) when `go` appears, then stays alive (holding the lock if it won).
-async function startRival(file) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-rival-"));
+test("file journal: close() does not remove a lock that holds another pid", () => {
+  const file = tmpJournal();
+  const s = fileStore(file);
+  fs.writeFileSync(`${file}.lock`, String(process.ppid));
+  s.close();
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.ppid));
+});
+
+// A real process that calls fileStore(file) when told to, then stays alive (holding the lock if it got it). It runs
+// orphaned (started by `sh -c "... &"`), so once it exits the system reaps it at once, as for a keeper in production.
+async function startPeer(file) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-peer-"));
   const go = path.join(dir, "go"), out = path.join(dir, "out"), ready = path.join(dir, "ready");
   const store = require.resolve("../src/node/journal.cjs");
-  const child = spawn(process.execPath, ["-e", `
+  const script = `
     const fs = require("fs");
-    fs.writeFileSync(${JSON.stringify(ready)}, "");
+    fs.writeFileSync(${JSON.stringify(ready)}, String(process.pid));
     const t = setInterval(() => {
       if (!fs.existsSync(${JSON.stringify(go)})) return;
       clearInterval(t);
       try { require(${JSON.stringify(store)}).fileStore(${JSON.stringify(file)}); fs.writeFileSync(${JSON.stringify(out)}, "held"); }
       catch (e) { fs.writeFileSync(${JSON.stringify(out)}, "refused: " + e.message); }
-      setInterval(() => {}, 1000);
-    }, 2);`], { stdio: "ignore" });
-  while (!fs.existsSync(ready)) await new Promise((r) => setTimeout(r, 5));
+      setTimeout(() => {}, 30000); // stays alive; ends by itself if a failed test never stops it
+    }, 2);`;
+  const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+  spawnSync("sh", ["-c", `${quote(process.execPath)} -e ${quote(script)} >/dev/null 2>&1 &`]);
+  while (!fs.existsSync(ready) || !fs.readFileSync(ready, "utf8")) await new Promise((r) => setTimeout(r, 5));
+  const pid = Number(fs.readFileSync(ready, "utf8"));
+  const running = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
   return {
-    pid: child.pid,
-    // Runs the rival to completion while this process is paused mid-call.
+    pid,
+    // Runs fileStore in the peer to completion while this process is paused mid-call.
     runNow() {
       fs.writeFileSync(go, "");
-      const wait = new Int32Array(new SharedArrayBuffer(4));
-      for (let i = 0; i < 1000 && !fs.existsSync(out); i++) Atomics.wait(wait, 0, 0, 5);
+      for (let i = 0; i < 1000 && !fs.existsSync(out); i++) pause(5);
       return fs.readFileSync(out, "utf8");
     },
-    stop: () => new Promise((r) => { child.once("exit", r); child.kill("SIGTERM"); }),
+    // SIGTERM, then wait (without yielding) until the process is gone.
+    stopNow() {
+      if (running()) process.kill(pid, "SIGTERM");
+      for (let i = 0; i < 1000 && running(); i++) pause(5);
+      assert.equal(running(), false, `peer ${pid} did not exit`);
+    },
   };
 }
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// Pauses this process at the first `method` call on `target` (before or after it runs) and lets the rival run there.
-async function raceAt(methods, target, when, { stale = true } = {}) {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
-  if (stale) fs.writeFileSync(`${file}.lock`, String(spawnSync(process.execPath, ["-e", ""]).pid)); // left by a hard-killed keeper
-  const rival = await startRival(file);
-  const origs = {};
-  let rivalResult = null;
-  for (const method of methods) {
-    const orig = (origs[method] = fs[method]);
-    fs[method] = function (...args) {
-      const hit = rivalResult === null && args.includes(target(file));
-      if (hit && when === "before") rivalResult = rival.runNow();
-      const r = orig.apply(fs, args);
-      if (hit && when === "after") rivalResult = rival.runNow();
-      return r;
-    };
-  }
+// The reviewer's interleaving: we try fileStore while owner O holds the lock and pause at the first `method` call
+// that names the lock. There, O closes (SIGTERM) and exits, and a third process P3 opens the store; then we continue.
+async function raceWithHandover(method, when) {
+  const file = tmpJournal(), lockFile = `${file}.lock`;
+  const owner = await startPeer(file);
+  assert.equal(owner.runNow(), "held");
+  const p3 = await startPeer(file);
+  const orig = fs[method];
+  let p3Result = null;
+  const handover = () => { owner.stopNow(); p3Result = p3.runNow(); };
+  fs[method] = function (...args) {
+    const hit = p3Result === null && args.includes(lockFile);
+    if (hit && when === "before") handover();
+    const r = orig.apply(fs, args);
+    if (hit && when === "after") handover();
+    return r;
+  };
   let ours = null, oursError = null;
-  try { ours = fileStore(file); } catch (e) { oursError = e; } finally { Object.assign(fs, origs); }
-  rivalResult ??= rival.runNow();
-  const holders = [ours && "us", rivalResult === "held" && "rival"].filter(Boolean);
-  const lockPid = fs.readFileSync(`${file}.lock`, "utf8");
+  try { ours = fileStore(file); } catch (e) { oursError = e; } finally { fs[method] = orig; }
+  const holders = [ours && "us", p3Result === "held" && "p3"].filter(Boolean);
+  const lockPid = fs.readFileSync(lockFile, "utf8");
   ours?.close();
-  await rival.stop();
-  return { holders, lockPid, rivalPid: rival.pid, oursError };
+  p3.stopNow();
+  return { holders, lockPid, p3Pid: p3.pid, oursError, p3Result };
 }
 
-test("file journal: a rival taking over a stale lock right after we read it leaves exactly one holder", async () => {
-  const { holders, lockPid, rivalPid } = await raceAt(["readFileSync"], (f) => `${f}.lock`, "after");
-  assert.equal(holders.length, 1, `holders: ${holders}`);
-  assert.equal(lockPid, String(holders[0] === "us" ? process.pid : rivalPid));
+test("file journal: the owner closing and a third process locking right after we read the lock leaves one holder", async () => {
+  const { holders, lockPid, p3Pid, oursError, p3Result } = await raceWithHandover("readFileSync", "after");
+  assert.deepEqual(holders, ["p3"], `${p3Result} / ${oursError}`);
+  assert.equal(lockPid, String(p3Pid));
+  assert.match(oursError.message, /delete this file and start again/);
 });
 
-test("file journal: a rival taking over a stale lock just before our takeover leaves exactly one holder", async () => {
-  const { holders, lockPid, rivalPid, oursError } = await raceAt(["openSync"], (f) => `${f}.lock.takeover`, "before");
-  assert.deepEqual(holders, ["rival"], String(oursError));
-  assert.equal(lockPid, String(rivalPid));
-  assert.match(oursError.message, new RegExp(`locked by pid ${rivalPid}`));
+test("file journal: the owner closing and a third process locking just before our link leaves one holder", async () => {
+  const { holders, lockPid, p3Pid, oursError, p3Result } = await raceWithHandover("linkSync", "before");
+  assert.deepEqual(holders, ["p3"], `${p3Result} / ${oursError}`);
+  assert.equal(lockPid, String(p3Pid));
+  assert.match(oursError.message, new RegExp(`held by pid ${p3Pid}, which is alive`));
 });
 
-test("file journal: a rival starting the moment our lock file appears is refused", async () => {
-  const { holders, lockPid } = await raceAt(["openSync", "linkSync"], (f) => `${f}.lock`, "after", { stale: false });
-  assert.deepEqual(holders, ["us"]);
-  assert.equal(lockPid, String(process.pid));
+test("file journal: a process starting the moment our lock file appears is refused", async () => {
+  const file = tmpJournal();
+  const peer = await startPeer(file);
+  const orig = fs.linkSync;
+  let peerResult = null;
+  fs.linkSync = function (...args) {
+    const r = orig.apply(fs, args);
+    if (peerResult === null && args.includes(`${file}.lock`)) peerResult = peer.runNow();
+    return r;
+  };
+  let ours;
+  try { ours = fileStore(file); } finally { fs.linkSync = orig; }
+  assert.match(peerResult, new RegExp(`refused: .*held by pid ${process.pid}, which is alive`));
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.pid));
+  ours.close();
+  peer.stopNow();
 });
 
 test("file journal: the lock is removed on normal exit, SIGINT and SIGTERM", () => {

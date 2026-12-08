@@ -1,7 +1,8 @@
 "use strict";
 // Append-only file store for intents.createJournal. Each line is fsynced before the send it records.
 // The store holds `<file>.lock` (our pid) until close(), so two processes cannot both send one intent. close() also
-// runs on process exit and on SIGINT/SIGTERM; only a hard kill leaves a stale lock, which the next store takes over.
+// runs on process exit and on SIGINT/SIGTERM. Only the owner ever removes a lock: Node has no kernel file lock, so
+// any remove-then-create takeover lets two live processes hold it. A hard kill leaves the lock for a human to delete.
 const fs = require("fs");
 const path = require("path");
 
@@ -9,36 +10,30 @@ const alive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
 };
 
-// link() is atomic and fails if the lock exists, and the pid is written before it: a lock is never seen empty.
-const tryLink = (tmp, lockFile) => {
-  try { fs.linkSync(tmp, lockFile); return true; } catch (e) { if (e.code === "EEXIST") return false; throw e; }
+const readLock = (lockFile) => {
+  try { return fs.readFileSync(lockFile, "utf8").trim(); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
 };
 
+const describeHolder = (lockFile) => {
+  const text = readLock(lockFile);
+  if (text === null) return "was released while we checked it";
+  const pid = Number(text);
+  if (!Number.isInteger(pid) || pid <= 0) return "holds no pid";
+  return `is held by pid ${pid}, which is ${alive(pid) ? "alive" : "not running"}`;
+};
+
+// link() is atomic and fails if the lock exists, and the pid is written before it: a lock is never seen empty.
 function lock(lockFile) {
   const tmp = `${lockFile}.${process.pid}`;
   const fd = fs.openSync(tmp, "w");
   try { fs.writeSync(fd, String(process.pid)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   try {
-    if (tryLink(tmp, lockFile)) return;
-    // Takeover only under `<lock>.takeover`, re-reading the lock there: a rival that took over first is alive and wins.
-    const takeover = `${lockFile}.takeover`;
-    let held;
-    try { held = fs.openSync(takeover, "wx"); } catch (e) {
-      if (e.code !== "EEXIST") throw e;
-      throw new Error(`journal: another process is taking over ${lockFile}; if no keeper runs, remove ${takeover}`);
-    }
-    try {
-      let text = null;
-      try { text = fs.readFileSync(lockFile, "utf8").trim(); } catch (e) { if (e.code !== "ENOENT") throw e; }
-      if (text !== null) {
-        const pid = Number(text);
-        if (!Number.isInteger(pid) || pid <= 0) throw new Error(`journal: ${lockFile} holds no pid; if no keeper runs, remove it`);
-        if (alive(pid)) throw new Error(`journal: ${lockFile} is locked by pid ${pid}`);
-        fs.rmSync(lockFile, { force: true }); // its owner is dead
-      }
-      if (!tryLink(tmp, lockFile)) throw new Error(`journal: ${lockFile} is locked by another process`);
-    } finally { fs.closeSync(held); fs.rmSync(takeover, { force: true }); }
+    fs.linkSync(tmp, lockFile);
+    return;
+  } catch (e) {
+    if (e.code !== "EEXIST") throw e;
   } finally { fs.rmSync(tmp, { force: true }); }
+  throw new Error(`journal: ${lockFile} ${describeHolder(lockFile)}; if no keeper is running, delete this file and start again`);
 }
 
 function fileStore(file) {
@@ -52,7 +47,7 @@ function fileStore(file) {
     if (!open) return;
     open = false;
     process.off("exit", close).off("SIGINT", onSignal).off("SIGTERM", onSignal);
-    fs.rmSync(lockFile, { force: true });
+    if (readLock(lockFile) === String(process.pid)) fs.rmSync(lockFile, { force: true });
   }
   process.on("exit", close).on("SIGINT", onSignal).on("SIGTERM", onSignal);
   return {
