@@ -1,14 +1,10 @@
 import { h, s } from "../dom.mjs";
 import { pct } from "./format.mjs";
 
-// "Your pool and fair price": the fair price (dashed step line, live) and the pool price (solid step line, from
-// the chain) for one launched market, from the run's recorded samples and trades. View only.
-
 const W = 1000, X0 = 46, X1 = 800, YT = 16, YB = 196, STRIP = 216, AX = 270;
 const hm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
 
-// Pool price over time: the seed price, then before and after each trade, held until the next change.
 export function poolSeries(r, nowMs) {
   const pts = [[r.startMs, r.seedBps / 10_000]];
   for (const t of [...r.trades].reverse()) { const at = Date.parse(t.at); pts.push([at, t.priceBefore], [at, t.priceAfter]); }
@@ -61,7 +57,6 @@ export function chartCard(r, nowMs) {
   kids.push(txt(X1 + 10, fy2 + 4, `fair ${pct(fEnd)}`, { fill: "var(--fair)", "font-weight": 700 }));
   const tag = `Your pool ${pct(pEnd)}`;
   kids.push(s("rect", { x: X1 + 8, y: py - 9, width: tag.length * 5.6 + 8, height: 18, fill: "var(--ours)" }), txt(X1 + 12, py + 4, tag, { fill: "#fff", "font-weight": 700 }));
-  // re-pricing strip: the keeper's state, the sources, the feeds
   const gap = r.fair.spots && r.fair.spots.length === 2 ? Math.abs(r.fair.spots[0].price / r.fair.spots[1].price - 1) * 100 : null;
   const bad = r.kind === "hold" || r.kind === "stopped" || r.kind === "losslimit";
   const xe = X(now);

@@ -100,7 +100,6 @@ export function clampForm(f) {
   };
 }
 
-// Creator value now, marked at the fair price. The wallet USDC change already holds the deposit paid out and the fee share received.
 export function liveCreatorResult(M, R, b) {
   if (typeof b.lpYes !== "number" || typeof b.lpNo !== "number" || !R.walletStart) return null;
   const price = Math.min(1, Math.max(0, R.fair.F));

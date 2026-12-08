@@ -5,7 +5,6 @@ import { MIN_TRADE_LEFT_S } from "./scan.mjs";
 export const TRADER_KEY = "mercatrix.trader.v1";
 const DONE_KINDS = new Set(["settled", "settled-held", "settling"]);
 
-// open | paused | closed | none, from the run snapshot alone.
 export function tradeWindow(r) {
   if (r.mode === "dry-run") return "none";
   if (!r.pda || ["failed", "creating"].includes(r.kind)) return "none";
@@ -13,7 +12,6 @@ export function tradeWindow(r) {
   return r.secondsLeft < MIN_TRADE_LEFT_S ? "paused" : "open";
 }
 
-// One trade at a time, from a second burner (its own storage key), through the scanner's runTrade.
 export function createLaunchTrader({ deps, onChange = () => {}, run = runTrade, now = () => Date.now() }) {
   let side = "YES";
   let trade = null;
