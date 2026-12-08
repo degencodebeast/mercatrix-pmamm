@@ -30,12 +30,13 @@ export function alwaysOnModel(rec, nowMs) {
     live: age < FRESH_MS,
     age: ageText(age),
     updated: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} UTC`,
-    totals: { created: count("created", (m) => m.pda), settledOnTime: count("settledOnTime", (m) => m.settledOnTime), held: count("held", (m) => m.held) },
+    totals: { created: count("created", (m) => m.pda), settledOnTime: count("settledOnTime", (m) => m.settledOnTime), held: count("held", (m) => m.held && !m.skipped), skipped: count("skipped", (m) => m.skipped) },
     markets: markets.slice(-SHOWN).reverse(),
   };
 }
 
 function outcomeOf(m) {
+  if (m.skipped) return `Skipped: ${String(m.heldReason ?? "no reason recorded")}`;
   if (m.held) return `Held: ${String(m.heldReason ?? "no reason recorded")}`;
   if (m.outcome) return `Resolved ${m.outcome}${m.settledOnTime ? ", on time" : ", late"}`;
   return "Open";
@@ -59,7 +60,7 @@ export function alwaysOnBlock(rec, { url = ALWAYS_ON_URL, nowMs = Date.now(), fa
   return h("section", { class: "px-ao px-c", "aria-label": "Always-on keeper", "data-label": label, "data-state": m.live ? "live" : "stale" },
     head,
     h("p", { class: "px-ao-t" }, chip(label), " ",
-      num(t.created), ` hourly markets created, `, num(t.settledOnTime), ` settled on time, `, num(t.held), " held"),
+      num(t.created), ` hourly markets created, `, num(t.settledOnTime), ` settled on time, `, num(t.held), " held", t.skipped > 0 ? `, ${t.skipped} skipped` : ""),
     h("p", { class: "small px-ao-u" }, `last updated ${m.updated}`, m.live ? "" : `, ${m.age} ago`),
     m.markets.length ? h("ul", { class: "px-ao-list" }, m.markets.map(marketRow)) : h("p", { class: "px-empty", role: "status" }, "No markets yet. The first one is created on the next hour."),
     source("Source: the keeper's record.json, written once an hour by a keeper with keeping off. A market counts as on time when the keeper's recorded resolve time is within 10 minutes after it ends."));

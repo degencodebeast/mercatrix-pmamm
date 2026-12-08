@@ -434,3 +434,27 @@ test("the CLI exits 2 with a clear message when KEEPER_CMD is missing or malform
   assert.equal(notStrings.status, 2);
   assert.match(notStrings.stderr, /KEEPER_CMD/);
 });
+
+test("MIN_INTERVAL_S covers the cycle's worst-case in-cycle settle, recomputed from its constants", () => {
+  const { MIN_INTERVAL_S } = require("../supervisor.cjs");
+  const c = require("../../../keeper/scripts/always-on-cycle.cjs").CONSTANTS;
+  const retryS = 300;
+  const timeToEnd = c.END_MARGIN_S + retryS + c.END_ROUNDING_S;
+  const need = timeToEnd - c.SAMPLE_LEAD_S + c.SETTLE_TAIL_S + c.TIMEOUT_MARGIN_S + 60;
+  assert.ok(MIN_INTERVAL_S >= need, `MIN_INTERVAL_S ${MIN_INTERVAL_S} < needed ${need}`);
+});
+
+test("the supervisor refuses to start when INTERVAL_S is below MIN_INTERVAL_S", () => {
+  const { MIN_INTERVAL_S } = require("../supervisor.cjs");
+  const run = (s) =>
+    spawnSync(NODE, [path.join(__dirname, "..", "supervisor.cjs")], {
+      env: { ...process.env, KEEPER_CMD: JSON.stringify(okCmd()), INTERVAL_S: String(s), STATE_DIR: tmpStateDir("minint"), PORT: "0" },
+      encoding: "utf8",
+      timeout: 1500,
+    });
+  const bad = run(MIN_INTERVAL_S - 1);
+  assert.notEqual(bad.status, 0);
+  assert.notEqual(bad.status, null);
+  assert.match(bad.stderr, /INTERVAL_S.*at least 1500/);
+  assert.equal(bad.stderr.trim().split("\n").length, 1);
+});

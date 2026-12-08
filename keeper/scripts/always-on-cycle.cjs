@@ -3,7 +3,7 @@
 // One cycle of the always-on devnet keeper (KEEPER_CMD for ops/always-on).
 // Record file: <STATE_DIR>/record.json
 //   { schema, updatedAt, markets: [{ id, pda, question, strike, endTs, createdAt, createSig, outcome, settledAt,
-//     settledOnTime, held, heldReason, resolveSig, claimSigs }], totals: { created, settledOnTime, held }, reported }
+//     settledOnTime, held, skipped, heldReason, resolveSig, claimSigs }], totals: { created, settledOnTime, held, skipped }, reported }
 // Each market is one run folder <STATE_DIR>/runs/<id> (run.json, journal.jsonl, samples); a low-balance cycle is one
 // file <STATE_DIR>/skips/<id>.json. The record is rebuilt from those files every cycle, so a killed cycle loses
 // nothing. totals count every market ever run; markets lists the newest KEEP_MARKETS. reported is the totals the last
@@ -42,7 +42,7 @@ const ON_TIME_S = 600;
 const KEEP_MARKETS = 200;
 const POOL = "mercatrix";
 const LATE = "late-start.json";
-const ZERO = Object.freeze({ created: 0, settledOnTime: 0, held: 0 });
+const ZERO = Object.freeze({ created: 0, settledOnTime: 0, held: 0, skipped: 0 });
 
 const iso = (ms) => new Date(ms).toISOString();
 const readJson = (file) => { const t = readText(file); if (t === null) return null; try { return JSON.parse(t); } catch { return null; } };
@@ -80,7 +80,8 @@ function totalsOf(markets) {
   return {
     created: markets.filter((m) => m.pda).length,
     settledOnTime: markets.filter((m) => m.settledOnTime).length,
-    held: markets.filter((m) => m.held).length,
+    held: markets.filter((m) => m.held && !m.skipped).length,
+    skipped: markets.filter((m) => m.skipped).length,
   };
 }
 
@@ -264,7 +265,7 @@ async function runCycle(opts, deps) {
     const at = iso(clock.nowMs());
     const id = `skip-${at.replace(/[-:.]/g, "").slice(0, 15)}`;
     writeAtomic(path.join(out, "skips", `${id}.json`), JSON.stringify({ id, pda: null, question: null, strike: null, endTs: null, createdAt: at, createSig: null,
-      outcome: null, settledAt: null, settledOnTime: false, held: true, heldReason: reason, resolveSig: null, claimSigs: [] }));
+      outcome: null, settledAt: null, settledOnTime: false, held: false, skipped: true, heldReason: reason, resolveSig: null, claimSigs: [] }));
     return finish();
   }
 
@@ -366,4 +367,6 @@ async function main(argv, deps = {}) {
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
 
-module.exports = { runCycle, main, parseArgs, loadRecord, writeRecord, processStamp, SCHEMA };
+const CONSTANTS = { SAMPLE_LEAD_S, SETTLE_TAIL_S, TIMEOUT_MARGIN_S, END_MARGIN_S, END_ROUNDING_S };
+
+module.exports = { CONSTANTS, runCycle, main, parseArgs, loadRecord, writeRecord, processStamp, SCHEMA };

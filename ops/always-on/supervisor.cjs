@@ -9,6 +9,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn: defaultSpawn } = require("node:child_process");
 
+// A cycle waits for its market and settles in-cycle only when
+// (time-to-end - SAMPLE_LEAD_S) + SETTLE_TAIL_S + TIMEOUT_MARGIN_S <= INTERVAL_S - 60.
+// With the cycle's constants and the default retry that is about 1290 s. The test
+// recomputes the bound from the cycle's exported constants so this cannot drift.
+const MIN_INTERVAL_S = 1500;
+
 const SUMMARY_KEYS = ["marketsCreated", "settledOnTime", "held"];
 const RETRY_LIMIT = 3;
 const KILL_GRACE_MS = 10_000;
@@ -387,6 +393,12 @@ function runCli() {
     process.exit(2);
   }
   const intervalS = readSeconds("INTERVAL_S", 3600);
+  if (intervalS < MIN_INTERVAL_S) {
+    console.error(
+      `supervisor: INTERVAL_S must be at least ${MIN_INTERVAL_S} (got ${intervalS}); a shorter interval holds every market`
+    );
+    process.exit(2);
+  }
   const retryS = readSeconds("RETRY_S", 300);
   const stateDir = process.env.STATE_DIR || "/data";
   const port = Number(process.env.PORT || 8080);
@@ -400,7 +412,7 @@ function runCli() {
   });
   // server.cjs is task 2; it is required only after the env is validated.
   const { listen } = require("./server.cjs");
-  const server = listen({ port, getStatus: supervisor.status, intervalMs });
+  const server = listen({ port, getStatus: supervisor.status, intervalMs, stateDir });
 
   let shuttingDown = false;
   const shutdown = () => {
@@ -419,4 +431,4 @@ function runCli() {
 
 if (require.main === module) runCli();
 
-module.exports = { createSupervisor };
+module.exports = { MIN_INTERVAL_S, createSupervisor };

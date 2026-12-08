@@ -38,3 +38,13 @@ test("the source line says settledAt is the keeper's recorded resolve time", asy
   const { text } = await page();
   assert.match(text(record()), /recorded resolve time/);
 });
+
+test("a skip is shown as skipped, never as held", async () => {
+  const { text } = await page();
+  const skip = { ...market, id: "skip-1", pda: null, question: null, outcome: null, settledOnTime: false, held: false, skipped: true, heldReason: "low balance: 0.01 SOL" };
+  const t = text(record({ markets: [skip], totals: { created: 0, settledOnTime: 0, held: 0, skipped: 1 } }));
+  assert.match(t, /0 held/);
+  assert.match(t, /1 skipped/);
+  assert.match(t, /Skipped: low balance/);
+  assert.doesNotMatch(t, /Held: low balance/);
+});
