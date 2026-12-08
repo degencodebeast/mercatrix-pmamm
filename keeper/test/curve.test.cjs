@@ -5,12 +5,13 @@ const { DIRECTIONS, price, seedPool, quoteSwap, sizeTo, marketState } = require(
 
 const NOW = 1_796_700_000;
 const USDC = 1_000_000;
+const BUY_DELAY_S = 3; // the buy is quoted 3 s after the seed, so liquidity decay is part of the check
 const devnetPool = () => seedPool({ price: 0.23, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });
 
 test("devnet fact: 23% pool with 50 mUSDC moves to 33.27% after a 5 mUSDC YES buy", () => {
   const pool = devnetPool();
   assert.ok(Math.abs(price(pool) - 0.23) < 1e-9);
-  const q = quoteSwap(pool, "usdcToYes", 5 * USDC, NOW + 3);
+  const q = quoteSwap(pool, "usdcToYes", 5 * USDC, NOW + BUY_DELAY_S);
   assert.ok(Math.abs(q.priceAfter - 0.3327) <= 0.0005, `priceAfter ${q.priceAfter}`);
   assert.equal(q.fee, 0.1 * USDC);
 });

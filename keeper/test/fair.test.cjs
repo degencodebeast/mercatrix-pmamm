@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { digitalProb, EwmaVol, fairPrice, stepFair, IV_MAX_AGE_MS } = require("../src/fair.cjs");
 const ref = require("./fixtures/model-py-reference.json");
 
-const T0_MS = Date.UTC(2026, 11, 8);
+const MODEL_PY_T0_MS = Date.UTC(2026, 11, 8); // T0 of the model.py fixture generator; reading atS counts from it
 const NOW = 1_796_700_000_000;
 
 function rng(seed) {
@@ -23,7 +23,7 @@ test("EwmaVol matches model.py within 1e-9 after every reading", () => {
   for (const c of ref.ewma) {
     const e = new EwmaVol(c.prior, c.halfLifeS, c.floor);
     c.readings.forEach((r, i) => {
-      e.update(r.price, T0_MS + r.atS * 1000);
+      e.update(r.price, MODEL_PY_T0_MS + r.atS * 1000);
       assert.ok(Math.abs(e.sigma - c.sigmaAfterEach[i]) <= 1e-9, `case ${JSON.stringify(c.readings)} step ${i}: ${e.sigma} vs ${c.sigmaAfterEach[i]}`);
     });
   }

@@ -30,15 +30,19 @@ const xFromY = (y, L) => y - L * solve(base, y / L, true);
 const yFromX = (x, L) => x + L * solve((v) => base(v) - v, x / L, false);
 const phiInv = (p) => solve(capitalPhi, p, true);
 
+const liquidityAt = (pool, tS) => pool.lZero * Math.sqrt(Math.max(pool.endTs - tS, 1));
+const winnerOf = (pool) => (pool.winningSide === 1 ? "yes" : pool.winningSide === 2 ? "no" : null);
+const curvePrice = (x, y, L, winner) => (winner ? (winner === "yes" ? 1 : 0) : L > 0 ? capitalPhi((y - x) / L) : 0.5);
+
 function marketState(pool, nowS) {
   const secondsLeft = Math.max(pool.endTs - nowS, 0);
-  const lEff = pool.lZero * Math.sqrt(Math.max(pool.endTs - nowS, 1));
-  const lLast = pool.lZero * Math.sqrt(Math.max(pool.endTs - pool.lastAccrualTs, 1));
+  const lEff = liquidityAt(pool, nowS);
+  const lLast = liquidityAt(pool, pool.lastAccrualTs);
   const scale = lLast > 0 ? lEff / lLast : 0;
   const x = pool.reserveYes * scale;
   const y = pool.reserveNo * scale;
-  const winner = pool.winningSide === 1 ? "yes" : pool.winningSide === 2 ? "no" : null;
-  const price = winner ? (winner === "yes" ? 1 : 0) : lEff > 0 ? capitalPhi((y - x) / lEff) : 0.5;
+  const winner = winnerOf(pool);
+  const price = curvePrice(x, y, lEff, winner);
   return { x, y, lEff, price, secondsLeft, expired: secondsLeft === 0, winner, resolved: pool.resolved === true || winner !== null };
 }
 
@@ -48,7 +52,7 @@ function assertOpen(s, caller) {
 }
 
 function price(pool) {
-  return marketState(pool, pool.lastAccrualTs).price;
+  return curvePrice(pool.reserveYes, pool.reserveNo, liquidityAt(pool, pool.lastAccrualTs), winnerOf(pool));
 }
 
 // A new pool seeded at YES price `p0` with `depositRaw` collateral: the larger reserve equals the deposit.
@@ -58,15 +62,15 @@ function seedPool({ price: p0, depositRaw, nowS, endTs }) {
   return { reserveYes: k * (base(u) - u), reserveNo: k * base(u), lZero: k / Math.sqrt(endTs - nowS), endTs, lastAccrualTs: nowS, winningSide: 0 };
 }
 
-function curveSwap({ x, y, lEff: L }, dir, dIn) {
+function curveSwap({ x, y, lEff: L }, dir, inAfterFee) {
   const clampZ = (z) => Math.max(-Z_CLAMP, Math.min(Z_CLAMP, z));
   switch (dir) {
-    case "usdcToYes": { const y2 = y + dIn; const x2 = xFromY(y2, L); return { gross: dIn + (x - x2), x: x2, y: y2 }; }
-    case "usdcToNo": { const x2 = x + dIn; const y2 = yFromX(x2, L); return { gross: dIn + (y - y2), x: x2, y: y2 }; }
-    case "yesToUsdc": { const z = clampZ((y - x - dIn) / L); const y2 = L * base(z); return { gross: y - y2, x: y2 - z * L, y: y2 }; }
-    case "noToUsdc": { const z = clampZ((y - x + dIn) / L); const x2 = L * (base(z) - z); return { gross: x - x2, x: x2, y: x2 + z * L }; }
-    case "yesToNo": { const x2 = x + dIn; const y2 = yFromX(x2, L); return { gross: y - y2, x: x2, y: y2 }; }
-    case "noToYes": { const y2 = y + dIn; const x2 = xFromY(y2, L); return { gross: x - x2, x: x2, y: y2 }; }
+    case "usdcToYes": { const y2 = y + inAfterFee; const x2 = xFromY(y2, L); return { gross: inAfterFee + (x - x2), x: x2, y: y2 }; }
+    case "usdcToNo": { const x2 = x + inAfterFee; const y2 = yFromX(x2, L); return { gross: inAfterFee + (y - y2), x: x2, y: y2 }; }
+    case "yesToUsdc": { const z = clampZ((y - x - inAfterFee) / L); const y2 = L * base(z); return { gross: y - y2, x: y2 - z * L, y: y2 }; }
+    case "noToUsdc": { const z = clampZ((y - x + inAfterFee) / L); const x2 = L * (base(z) - z); return { gross: x - x2, x: x2, y: x2 + z * L }; }
+    case "yesToNo": { const x2 = x + inAfterFee; const y2 = yFromX(x2, L); return { gross: y - y2, x: x2, y: y2 }; }
+    case "noToYes": { const y2 = y + inAfterFee; const x2 = xFromY(y2, L); return { gross: x - x2, x: x2, y: y2 }; }
     default: throw new TypeError(`quoteSwap: unknown direction ${dir}`);
   }
 }
