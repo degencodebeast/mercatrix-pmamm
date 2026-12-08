@@ -343,3 +343,28 @@ test("the genesis hash is checked once per instance and before any send", async 
   assert.equal(methods.filter((m) => m === "getGenesisHash").length, 1);
   assert.ok(methods.indexOf("getGenesisHash") < methods.indexOf("sendTransaction"));
 });
+
+const jitter = (f) => {
+  const g = async (url, init) => { await new Promise((r) => setTimeout(r, Math.floor(Math.random() * 25))); return f(url, init); };
+  g.st = f.st;
+  return g;
+};
+
+test("100 concurrent drips send exactly the allowed number: balance floor and hourly cap hold under jitter", async () => {
+  const X = 50_000_000 + 5000, FLOOR = 100_000_000;
+  for (let round = 0; round < 6; round++) {
+    const f = chain({ sponsorBal: FLOOR + 2 * X + 1 });
+    const h = mk(jitter(f));
+    const rs = await Promise.all(Array.from({ length: 100 }, () => drip(h, fresh())));
+    assert.equal(rs.filter((r) => r.status === 200).length, 2);
+    assert.equal(f.st.sent.length, 2);
+    assert.ok(f.st.bal[SP.address] >= FLOOR);
+  }
+  for (let round = 0; round < 6; round++) {
+    const f = chain({ sponsorBal: 50 * SOL });
+    const h = mk(jitter(f));
+    const rs = await Promise.all(Array.from({ length: 100 }, () => drip(h, fresh())));
+    assert.equal(rs.filter((r) => r.status === 200).length, 20);
+    assert.equal(f.st.sent.length, 20);
+  }
+});
