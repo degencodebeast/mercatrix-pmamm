@@ -55,9 +55,15 @@ function createSponsorHandler(opts = {}) {
     } catch { return null; }
   }
   // A provider may answer 200 with a JSON-RPC error (some nodes keep no transaction history), so fall back on that too.
+  // A send goes only to a target that itself returned the devnet genesis hash.
   async function call(method, params) {
     const body = JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params });
-    const j = (up && (await once(up, body))) || (await once(pub, body));
+    const sending = method === "sendTransaction";
+    let j = null;
+    for (const t of [up, pub]) {
+      if (!t || (sending && !(await isDevnet.verified(t)))) continue;
+      if ((j = await once(t, body))) break;
+    }
     if (!j) throw new Refuse("upstream");
     return j.result;
   }

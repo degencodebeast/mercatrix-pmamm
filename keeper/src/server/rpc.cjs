@@ -56,11 +56,14 @@ function createRpcHandler(opts = {}) {
       const body = JSON.stringify(parsed);
       if ((Array.isArray(parsed) ? parsed : [parsed]).some((c) => c.method === "sendTransaction") && !(await isDevnet())) return fail(res, "network");
 
-      let r = up ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
-      let fellBack = !up;
+      const sending = (Array.isArray(parsed) ? parsed : [parsed]).some((c) => c.method === "sendTransaction");
+      const useUp = up && (!sending || (await isDevnet.verified(up)));
+      let r = useUp ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
+      let fellBack = !useUp;
       const jsonRpcError = (x) => { try { return Boolean(JSON.parse(x.text).error); } catch { return false; } };
       if (!r || r.status === 0 || RETRY_STATUS(r.status) || (!Array.isArray(parsed) && r.status === 200 && jsonRpcError(r))) {
         fellBack = true;
+        if (sending && !(await isDevnet.verified(pub))) return fail(res, "network");
         r = await post(fetchFn, pub.url, pub.headers, body, timeoutMs);
       }
       if (r.status !== 200 || leaksKey(r.text, cfg.key)) return fail(res, "upstream");

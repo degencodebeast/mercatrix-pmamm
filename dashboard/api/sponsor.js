@@ -48,7 +48,7 @@ function createSponsorHandler(opts = {}) {
   const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
   const inflight = new Set();
   const funded = new Map();
-  let pending = 0;
+  let lock = Promise.resolve();
   let nextId = 1;
 
   async function once(target, body) {
@@ -60,9 +60,15 @@ function createSponsorHandler(opts = {}) {
     } catch { return null; }
   }
   // A provider may answer 200 with a JSON-RPC error (some nodes keep no transaction history), so fall back on that too.
+  // A send goes only to a target that itself returned the devnet genesis hash.
   async function call(method, params) {
     const body = JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params });
-    const j = (up && (await once(up, body))) || (await once(pub, body));
+    const sending = method === "sendTransaction";
+    let j = null;
+    for (const t of [up, pub]) {
+      if (!t || (sending && !(await isDevnet.verified(t)))) continue;
+      if ((j = await once(t, body))) break;
+    }
     if (!j) throw new Refuse("upstream");
     return j.result;
   }
@@ -86,29 +92,38 @@ function createSponsorHandler(opts = {}) {
     } catch { /* the transaction is already sent; the signature is still the answer */ }
   }
 
+  // One drip at a time per instance, from the chain reads through the confirm, so a stale read never meets a finished send.
+  function exclusive(fn) {
+    const run = lock.then(fn, fn);
+    lock = run.then(() => {}, () => {});
+    return run;
+  }
+
   async function drip(addr, to) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     let devnet;
     try { devnet = await isDevnet(); } catch { throw new Refuse("upstream"); }
     if (!devnet) throw new Refuse("network");
+    return exclusive(() => locked(addr, to));
+  }
+
+  async function locked(addr, to) {
+    if (recentlyFunded(addr)) throw new Refuse("funded");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
-    if (used + pending >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (pending + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
-    pending++;
-    try {
-      const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
-      if (!hash || hash.length !== 32) throw new Refuse("upstream");
-      const tx = transferTx(signer, to, DRIP, hash).toString("base64");
-      const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
-      if (typeof signature !== "string") throw new Refuse("upstream");
-      funded.set(addr, now() + FUNDED_TTL_MS);
-      await confirm(signature);
-      return signature;
-    } finally { pending--; }
+    if (used >= MAX_PER_HOUR) throw new Refuse("cap");
+    if (sponsorBal - (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
+    if (!hash || hash.length !== 32) throw new Refuse("upstream");
+    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+    const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
+    if (typeof signature !== "string") throw new Refuse("upstream");
+    funded.set(addr, now() + FUNDED_TTL_MS);
+    await confirm(signature);
+    return signature;
   }
 
   return async function handler(req, res) {
@@ -200,25 +215,33 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-// Resolves true for devnet, false for any other chain, and throws when no node answers. Only a true answer is cached.
+// Asks each target for its genesis hash. isDevnet() resolves true when the first target that answers is devnet, false when it is
+// another chain, and throws when no target answers. isDevnet.verified(target) resolves true only when that target itself
+// returned the devnet hash. Only a devnet answer is cached, per target; errors and wrong chains are asked again.
 function createDevnetCheck(fetchFn, targets, timeoutMs) {
-  let verified = false;
-  return async function isDevnet() {
-    if (verified) return true;
-    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
+  const good = new Set();
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
+  async function probe(t) {
+    if (good.has(t.url)) return "devnet";
+    const r = await post(fetchFn, t.url, t.headers, body, timeoutMs);
+    if (r.status !== 200) return "unknown";
+    let hash;
+    try { hash = JSON.parse(r.text).result; } catch { return "unknown"; }
+    if (typeof hash !== "string") return "unknown";
+    if (hash !== DEVNET_GENESIS) return "other";
+    good.add(t.url);
+    return "devnet";
+  }
+  async function isDevnet() {
     for (const t of targets) {
       if (!t) continue;
-      const r = await post(fetchFn, t.url, t.headers, body, timeoutMs);
-      if (r.status !== 200) continue;
-      let hash;
-      try { hash = JSON.parse(r.text).result; } catch { continue; }
-      if (typeof hash !== "string") continue;
-      if (hash !== DEVNET_GENESIS) return false;
-      verified = true;
-      return true;
+      const v = await probe(t);
+      if (v !== "unknown") return v === "devnet";
     }
     throw new Error("genesis unavailable");
-  };
+  }
+  isDevnet.verified = async (t) => Boolean(t) && (await probe(t)) === "devnet";
+  return isDevnet;
 }
 
 module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS, leaksKey };
