@@ -288,6 +288,10 @@ export function createLaunch(deps) {
     if (R && R.phase === "creating") await tick({ force: true });
   }
 
+  function sample(nowMs) {
+    R.samples = [...(R.samples || []), { t: nowMs, f: R.fair.F, p: R.poolPrice }].slice(-240);
+  }
+
   function act(kind, reason, atMs, signature = null) {
     const a = { at: iso(atMs), kind, reason, signature };
     R.actions.unshift(a);
@@ -341,6 +345,7 @@ export function createLaunch(deps) {
     if (out.pool) { R.endTs = out.pool.endTs; R.poolPrice = M.curve.price(out.pool); R.question = `BTC above $${fmt(R.strike)} at ${endMinute(R.endTs)} UTC?`; }
     R.phase = "running";
     R.error = null;
+    sample(now());
     act("Launch", `Launched at the fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${endMinute(R.endTs)} UTC.`, now(), R.createSignature);
     save();
   }
@@ -372,6 +377,7 @@ export function createLaunch(deps) {
       try { pool = (await withChain((chain) => chain.readPools([R.pda])))[0]; } catch { pool = null; }
       if (pool) R.poolPrice = M.curve.price(pool);
     }
+    sample(nowMs);
     if (!R.keep) { R.controls = M.controls.step(R.controls, { nowMs, stop: R.stopRequested }); return; }
     if (R.mode === "live" && !R.stopRequested) {
       try { const b = await withChain((chain) => chain.balances(R.pda)); R.holdings = { usdc: b.usdc, yes: b.yes ?? 0, no: b.no ?? 0 }; } catch {}

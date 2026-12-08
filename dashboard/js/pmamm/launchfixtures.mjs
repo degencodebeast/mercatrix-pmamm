@@ -13,10 +13,11 @@ export function fixtureSnapshot(kind, nowMs) {
   const preview = { ok: true, ...fair, mid: 97395.4, endMs: endTs * 1000 };
   const base = {
     v: 1, runId: "3f9a01c2", phase: "running", mode: "live", keep: false, form, startMs: nowMs - 60_000, plannedEndMs: endTs * 1000, endTs, strike: 97425, deposit: 4,
-    name: "BTC above 97,425 at 14:07Z", seedBps: 4200, question: "BTC above $97,425 at 14:07 UTC?", fair, sigmaAtOpen: 0.4,
+    name: "BTC above 97,425 at 14:07Z", seedBps: 4200, question: "BTC above $97,425 at 14:07 UTC?", fair: { ...fair, F: 0.44 }, sigmaAtOpen: 0.4,
     controls: { mode: "live", limits: { maxTrade: 1e6, maxLoss: 2e6, minEdge: 0.01 }, status: "Running", statusReason: "Running.", since: nowMs },
     actions: [], trades: [], pda: PDA, createSignature: SIG("a"), poolPrice: 0.42, holdings: { usdc: 0, yes: 0, no: 0 }, settlement: null, resolveSignature: null, claimSignatures: null,
     creatorResult: null, error: null, fails: 0,
+    samples: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60].map((k, i) => ({ t: nowMs - 60_000 + k * 1000, f: 0.42 + [0, 0.002, 0.004, 0.003, 0.007, 0.01, 0.006, 0.009, 0.013, 0.011, 0.016, 0.019, 0.02][i], p: 0.42 })),
     lastAction: { at: new Date(nowMs).toISOString(), kind: "Launch", reason: "Launched at the fair price, 42.0%, with 4 mUSDC. Re-pricing is off, so the price moves only with trades. Settles at 14:07 UTC.", signature: SIG("a") },
   };
   const live = (o) => ({ ...base, ...o });

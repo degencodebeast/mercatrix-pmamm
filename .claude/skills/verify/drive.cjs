@@ -353,6 +353,7 @@ async function main() {
         }
         await labelCheck(page, `launch ${kind}`);
         await shot(page, `2-launch-${kind}`);
+        await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-${kind}-full.png`), fullPage: true });
         await page.close();
         page = await open({ width: 390, height: 844 }, fx("list"), "#launch");
         await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);

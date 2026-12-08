@@ -3,6 +3,7 @@ import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
 import { SETTLE_RULE } from "./launchrun.mjs";
+import { chartCard } from "./launchchart.mjs";
 
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (n) => `$${fmt(n)}`;
@@ -47,8 +48,8 @@ function failText(r) {
   return `${why} ${r.pda ? "Your market is still on devnet." : "No market was created."}`;
 }
 
-function wordTiles(word) {
-  return h("span", { class: "flap m", role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
+function wordTiles(word, size = "m") {
+  return h("span", { class: `flap ${size}`, role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
 }
 
 function walletCard(s, a) {
@@ -149,13 +150,35 @@ function terminalCard(a) {
     h("p", { class: "small" }, "Devnet only. Run from the repo. This dry run sends nothing; drop --dry-run to launch."), h("pre", { class: "mono" }, cmd));
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayOf = (endTs) => { const d = new Date(endTs * 1000); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+
+function countdown(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, "0"), x = String(sec % 60).padStart(2, "0");
+  return h("span", { class: "flap m px-cd", role: "img", "aria-label": `${m} minutes ${x} seconds` }, [...`${m}:${x}`].map((c) => h("span", { class: c === ":" ? "px-colon" : "tile", "aria-hidden": "true" }, c)));
+}
+
 function stripOf(r) {
   const k = KINDS[r.kind];
   const word = typeof k.word === "function" ? k.word(r) : k.word;
-  return h("div", { class: "px-strip", id: "run-strip", "data-kind": r.kind },
+  const ended = ["settled", "settled-held"].includes(r.kind);
+  const noClock = ["failed", "dry-ended", "creating"].includes(r.kind);
+  const title = `${r.question.replace("?", "")}, ${dayOf(r.endTs)}`;
+  return h("div", { class: "px-strip px-lhead", id: "run-strip", "data-kind": r.kind },
     wordTiles(word),
-    h("div", {}, h("p", { class: "label" }, "Your market"), h("p", { class: "px-q" }, r.question.replace("?", ""), r.pda ? [" · ", link(solscanAccount(r.pda), `market ${shortKey(r.pda)} ↗`)] : r.mode === "dry-run" ? " · market not created (dry run)" : "")));
+    h("div", { class: "px-lmain" }, h("p", { class: "label" }, "Your market"), h("p", { class: "px-q" }, title, r.pda ? [" · ", h("a", { class: "mono small", href: solscanAccount(r.pda), target: "_blank", rel: "noopener" }, `market ${shortKey(r.pda)} ↗`)] : r.mode === "dry-run" ? " · market not created (dry run)" : "")),
+    noClock ? null : h("div", { class: "px-ends", id: "ends-in" }, h("span", { class: "label" }, ended ? "Outcome" : "Ends in"),
+      ended ? wordTiles(r.kind === "settled" ? r.settlement.outcome : "HELD") : countdown(r.secondsLeft ?? 0), r.mode === "dry-run" ? chip("Not sent") : chip(ended ? "Devnet" : "Live")));
 }
+
+function keepBar(r, a) {
+  if (!r.pda || ["settled", "settled-held", "failed", "dry-ended"].includes(r.kind)) return null;
+  return h("p", { class: "px-keepbar", id: "keep-bar", role: "note" }, h("b", {}, "Keep this tab open."),
+    h("span", {}, " Your market and burner key are saved in this browser. If you close this tab, open it again and settlement and the claim continue. Market address: ", h("code", {}, r.pda)),
+    h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(r.pda) }, "Copy"));
+}
+
+const bigStat = (head, text, label, sub) => h("div", { class: "px-c px-st", "data-label": label }, h("span", { class: "label" }, head), h("b", { class: "px-stat" }, num(text)), sub ? h("span", { class: "small" }, sub) : null, chip(label));
 
 function poolCard(r) {
   const dry = r.mode === "dry-run";
@@ -164,36 +187,47 @@ function poolCard(r) {
   const title = dry ? "Your pool, on paper" : "Your pool";
   const sub = dry ? `Would launch at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. Nothing sent.` : `Launched at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. ${r.keep ? "Re-pricing on." : "Re-pricing off."}`;
   const result = r.creatorResult;
+  const known = result !== null && result !== undefined;
   const resolved = Boolean(r.settlement && r.settlement.status === "resolved");
   const k = KINDS[r.kind];
   const status = typeof k.status === "function" ? k.status(r) : k.status;
+  const frac = known ? Math.min(1, Math.abs(result) / r.deposit) : 0;
   return h("section", { class: "px-card px-pool", id: "pool-card" },
-    h("h3", {}, title), h("p", { class: "small" }, sub),
-    result !== null && result !== undefined ? stat("Creator result, final", `${result < 0 ? "−" : "+"}${Math.abs(result).toFixed(2)}`, "Devnet", true) : null,
-    result !== null && result !== undefined ? h("p", { class: "small" }, `${Math.abs(result).toFixed(2)} mUSDC ${result < 0 ? "lost" : "gained"} on a ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`) : null,
+    h("div", {}, h("h3", {}, title), h("p", { class: "small" }, sub)),
+    known ? h("div", { class: "px-res px-c", "data-label": "Devnet" }, h("div", { class: "px-reshead" }, h("span", { class: "label" }, "Creator result, final"), chip("Devnet")),
+      h("p", { class: "px-resnum" }, num(`${result < 0 ? "−" : "+"}${Math.abs(result).toFixed(2)}`), " ", h("span", { class: "unit" }, "mUSDC")),
+      h("div", { class: "px-lossbar", role: "img", "aria-label": `${Math.abs(result).toFixed(2)} of ${r.deposit} mUSDC` }, h("i", { style: `width:${(frac * 100).toFixed(1)}%` })),
+      h("p", { class: "small" }, `${Math.abs(result).toFixed(2)} of your ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`)) : null,
     h("div", { class: "px-parts" }, resolved
-      ? [stat("Pool, close", pct(r.poolPrice), lab), stat("Outcome", r.settlement.outcome, "Devnet")]
-      : [stat("Pool", pct(r.poolPrice), lab), stat("Fair", pct(fairF), "Live"), stat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")]),
-    h("p", { class: "small", id: "pool-status" }, status));
+      ? [bigStat("Pool, close", pct(r.poolPrice), lab), bigStat("Outcome", r.settlement.outcome, "Devnet")]
+      : [bigStat("Pool", pct(r.poolPrice), lab), bigStat("Fair", pct(fairF), "Live", `±${((r.fair.u || 0) * 100).toFixed(1)} pts · EWMA vol, 2 exchanges`), bigStat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")]),
+    h("p", { class: "small px-pstatus", id: "pool-status" }, status));
 }
 
-function guardCard(r) {
+function guardCard(r, s) {
   const lim = r.form.limits;
   const rows = [["Re-pricing", r.mode === "dry-run" ? "on, dry run" : r.kind === "stopped" ? "stopped" : r.keep ? "on" : "off"]];
   if (r.keep) rows.push(["Max trade", `${lim.maxTrade} mUSDC`], ["Max loss", `${lim.maxLoss} mUSDC`], ["Min edge", `${(lim.minEdge * 100).toFixed(1)} pts`]);
   rows.push(["Stale price limit", "10 s"], ["Sources must agree within", "0.2%"], ["Breaker resets after", "3 clean checks"], ["Deposit", `${r.deposit} mUSDC`]);
-  return h("section", { class: "px-card", id: "guard-card" }, h("h3", {}, "Guard and limits"), h("p", { class: "small" }, "set at start · read-only"),
+  return h("section", { class: "px-card", id: "guard-card" }, h("h3", {}, "Guard and limits"), h("p", { class: "small px-aside" }, "set at start · read-only"),
     h("dl", { class: "px-dl" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-    r.keep ? h("p", { class: "small" }, "The keeper does not re-price in the last 10 minutes. A market of 7 minutes never gets a re-price.") : null);
+    r.keep ? h("p", { class: "small" }, "The keeper does not re-price in the last 10 minutes. A market of 7 minutes never gets a re-price.") : null,
+    s.wallet && s.wallet.address ? h("p", { class: "small", id: "creator-wallet" }, "Creator wallet ", h("a", { class: "mono", href: solscanAccount(s.wallet.address), target: "_blank", rel: "noopener" }, shortKey(s.wallet.address)), s.wallet.usdc !== null && s.wallet.usdc !== undefined ? ` · ${(s.wallet.usdc / 1e6).toFixed(1)} mUSDC left after the ${r.deposit} mUSDC deposit` : "") : null);
 }
+
+const ACT_WORD = { Launch: "LAUNCHED", Trade: "TRADE", Hold: "HOLD", Skip: "SKIP", "Dry run: Skip": "DRY RUN" };
 
 function lastAction(r, a) {
   const act = r.lastAction;
   const stopBtn = (r.keep && !["settled", "settled-held", "stopped", "losslimit", "failed", "settling", "dry-ended"].includes(r.kind)) || r.kind === "dryrun";
   const dry = r.mode === "dry-run";
+  const lab = dry ? "NOT SENT" : "Devnet";
   return h("section", { class: "px-last", id: "last-action" },
-    h("p", { class: "label" }, dry ? "Last decision" : "Last action"),
-    act ? h("p", { class: "px-c", "data-label": dry ? "NOT SENT" : "Devnet" }, act.reason, " ", act.signature ? link(solscanTx(act.signature), `tx ${shortKey(act.signature)}, Solscan ↗`) : null, " ", chip(dry ? "Not sent" : "Devnet")) : h("p", {}, "Waiting for the first step."),
+    h("div", { class: "px-lrow" },
+      h("div", {}, h("p", { class: "label" }, dry ? "Last decision" : "Last action"), act ? h("p", { class: "px-lat" }, `${utcT(Date.parse(act.at))} UTC`) : null),
+      act ? wordTiles(ACT_WORD[act.kind] || String(act.kind).toUpperCase().slice(0, 9)) : h("span"),
+      act ? h("p", { class: "px-c px-lsay", "data-label": lab }, h("b", {}, act.reason), " ", act.signature ? link(solscanTx(act.signature), `tx ${shortKey(act.signature)}, Solscan ↗`) : null) : h("p", {}, "Waiting for the first step."),
+      act ? chip(dry ? "Not sent" : "Devnet") : null),
     r.error ? h("p", { class: "px-error", role: "status" }, "The last step failed and will be retried. ", r.fails >= 3 ? "The network may be slow." : "") : null,
     stopBtn ? h("p", {}, h("button", { class: "btn ghost", type: "button", id: "stop-btn", onclick: busyClick(a.stop) }, "Stop"), " ", dry ? "Ends the dry run." : `Stops re-pricing. Settlement still runs at ${endHm(r)} UTC.`) : null);
 }
@@ -236,12 +270,16 @@ function evidence(r) {
 }
 
 function tradeLog(r) {
-  if (!r.trades.length) return null;
-  return h("section", { class: "px-ev", id: "trade-log" }, h("h3", {}, "Trade log, your market"),
-    h("div", { class: "px-scroll" }, h("table", { class: "t" }, h("thead", {}, h("tr", {}, ["Time", "Who", "Side", "Size, price before and after", "Solscan"].map((x) => h("th", {}, x)))),
-      h("tbody", {}, r.trades.map((t) => h("tr", {}, h("td", { class: "mono nw" }, hhmm(t.at)), h("td", {}, "Re-pricing"), h("td", {}, t.side),
-        h("td", { "data-label": "Devnet" }, num(t.usdcIn.toFixed(2)), " mUSDC · ", num(pct(t.priceBefore)), " → ", num(pct(t.priceAfter)), " ", chip("Devnet")),
-        h("td", { class: "mono nw" }, link(solscanTx(t.signature), `${shortKey(t.signature)} ↗`))))))));
+  if (!r.pda && !r.trades.length) return null;
+  const rows = r.trades.map((t) => ({ at: t.at, who: "Your re-pricing keeper", side: `BUY ${t.side}`, size: `${t.usdcIn.toFixed(2)} mUSDC · ${pct(t.priceBefore)} → ${pct(t.priceAfter)}`, sig: t.signature }));
+  if (r.pda && r.createSignature) rows.push({ at: new Date(r.startMs).toISOString(), who: "Launch (you)", side: "LAUNCH", size: `${r.deposit} mUSDC deposit · opened at ${pct(r.seedBps / 10_000)}`, sig: r.createSignature });
+  return h("section", { class: "px-ev px-tlog", id: "trade-log" },
+    h("div", { class: "px-chead" }, h("h3", {}, "Trade log, your market"), h("p", { class: "small" }, "newest first · one line per devnet transaction")),
+    h("div", { class: "px-scroll" }, h("table", { class: "t" }, h("thead", {}, h("tr", {}, ["Time", "Pool", "Who traded", "Side", "Size · price before → after", "Solscan"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, rows.map((t) => h("tr", {}, h("td", { class: "mono nw" }, hhmm(t.at) + ":" + String(t.at).slice(17, 19)), h("td", {}, h("b", {}, "Your pool")), h("td", {}, t.who), h("td", {}, wordTiles(t.side, "xs")),
+        h("td", { class: "px-c", "data-label": "Devnet" }, num(t.size), " ", chip("Devnet")),
+        h("td", { class: "mono nw" }, link(solscanTx(t.sig), `${shortKey(t.sig)} ↗`))))))),
+    h("p", { class: "small" }, `Showing ${rows.length} of ${rows.length} lines.`));
 }
 
 function resultStrip(r) {
@@ -260,13 +298,14 @@ export function renderLaunch(s, a) {
   if (s.run && s.run.kind) {
     const r = s.run;
     const done = ["settled", "settled-held", "failed", "dry-ended"].includes(r.kind);
+    const retry = ["failed", "dry-ended"].includes(r.kind);
     return h("section", { class: "px-launch", id: "launch-root", "data-kind": r.kind },
       r.mode === "dry-run" ? dryBar() : null,
-      stripOf(r),
-      h("div", { class: "px-cards" }, poolCard(r), guardCard(r)),
-      resultStrip(r), lastAction(r, a), evidence(r), tradeLog(r),
+      stripOf(r), keepBar(r, a),
+      h("div", { class: "px-cards" }, poolCard(r), guardCard(r, s)),
+      resultStrip(r), lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
       done ? newRun(a) : null,
-      h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a));
+      retry ? [h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);
   }
   return h("section", { class: "px-launch", id: "launch-root", "data-kind": s.wallet.status === "error" ? "sponsor-error" : s.wallet.status === "ready" ? "wallet" : "setup" },
     h("div", { class: "px-three" }, walletCard(s, a), marketCard(s, a), h("div", {}, launchCard(s, a), terminalCard(a))));
