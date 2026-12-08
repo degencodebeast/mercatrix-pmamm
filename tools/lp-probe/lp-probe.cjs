@@ -16,10 +16,10 @@ const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const CU_HEAVY = 1_400_000;
 const SOLSCAN = (sig) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 
-const USAGE = "usage: node tools/lp-probe/lp-probe.cjs --rpc <url> --market <pda> --keypair <path> --deposit <mUSDC> [--withdraw-pct N] [--claim] [--send] [--json]";
+const USAGE = "usage: node tools/lp-probe/lp-probe.cjs --rpc <url> --market <pda> --keypair <path> --deposit <mUSDC> [--withdraw-pct N] [--claim] [--redeem] [--send] [--json]";
 
 function parseArgs(argv) {
-  const config = { rpc: null, market: null, keypair: null, deposit: null, withdrawPct: null, claim: false, send: false, json: false };
+  const config = { rpc: null, market: null, keypair: null, deposit: null, withdrawPct: null, claim: false, redeem: false, send: false, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -32,6 +32,7 @@ function parseArgs(argv) {
     else if (a === "--deposit") config.deposit = next();
     else if (a === "--withdraw-pct") config.withdrawPct = next();
     else if (a === "--claim") config.claim = true;
+    else if (a === "--redeem") config.redeem = true;
     else if (a === "--send") config.send = true;
     else if (a === "--json") config.json = true;
     else return { error: `unknown argument ${a}` };
@@ -136,6 +137,11 @@ async function runProbe(config, deps) {
   const marketPk = new PublicKey(config.market);
   const marketBefore = await client.fetchMarket(marketPk);
   if (!marketBefore) { log("market: not found"); return 1; }
+  const marketEndTs = Number(marketBefore.endTs.toString());
+  if (marketBefore.resolved || marketEndTs <= nowS()) {
+    log(`guard: refused: market ${config.market} ${marketBefore.resolved ? "is resolved" : `ended at ${marketEndTs}`}; this probe deposits into a live market only`);
+    return 2;
+  }
   const authority = marketBefore.authority.toBase58();
   if (authority === owner.toBase58()) {
     log(`refused: signer ${owner.toBase58()} is the market authority; lp-probe is for a non-creator LP`);
@@ -152,27 +158,36 @@ async function runProbe(config, deps) {
   const balancesBefore = await readBalances(connection, owner, marketBefore, decimals);
   log(`balances before: SOL=${(balancesBefore.sol / 1e9).toFixed(6)} mUSDC=${human(balancesBefore.collateral, decimals)} YES=${human(balancesBefore.yes, decimals)} NO=${human(balancesBefore.no, decimals)}`);
 
+  const positionBefore = await client.fetchLpPosition(marketPk, owner);
   const rawDeposit = BigInt(Math.floor(config.deposit * 10 ** decimals));
   const depositIx = await client.ix.depositLiquidity({ signer: owner, market: marketPk, amount: rawDeposit });
   let depositSig = null;
+  let depositConfirmed = !send;
   if (send) {
     const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: CU_HEAVY }), ...await ataPreIxs(connection, owner, [marketBefore.collateralMint]), depositIx];
     const r = await sendSigned({ connection, keypair, ixs, sleep });
     depositSig = r.signature;
     signatures.push(r.signature);
-    log(`deposit: sent ${r.signature} ${SOLSCAN(r.signature)} (${r.status})`);
+    depositConfirmed = r.status === "confirmed";
+    log(depositConfirmed
+      ? `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} (confirmed)`
+      : `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} ${r.status}: not confirmed; skipping withdraw, claim and redeem`);
   } else {
     log(`deposit: dry-run would send depositLiquidity signer=${owner.toBase58()} amount=${rawDeposit} raw (${config.deposit} mUSDC); not sent`);
   }
-  state.deposit = { human: config.deposit, raw: String(rawDeposit), signature: depositSig };
 
   const position = await client.fetchLpPosition(marketPk, owner);
   const sharesNum = position ? i80f48ToNumber(position.shares) : 0;
+  const sharesBeforeRaw = positionBefore ? BigInt(positionBefore.shares.toString()) : 0n;
+  const sharesAfterRaw = position ? BigInt(position.shares.toString()) : 0n;
+  const sharesThisRunRaw = sharesAfterRaw - sharesBeforeRaw;
+  const sharesThisRun = Number(sharesThisRunRaw) / 2 ** 48;
   log(position
-    ? `lp position: shares=${sharesNum.toFixed(4)} deposited=${i80f48ToNumber(position.collateralDeposited).toFixed(4)} excessYes=${i80f48ToNumber(position.excessYes).toFixed(4)} excessNo=${i80f48ToNumber(position.excessNo).toFixed(4)}`
+    ? `lp position: shares=${sharesNum.toFixed(4)} thisRun=${sharesThisRun.toFixed(4)} cumulative=${i80f48ToNumber(position.collateralDeposited).toFixed(4)} excessYes=${i80f48ToNumber(position.excessYes).toFixed(4)} excessNo=${i80f48ToNumber(position.excessNo).toFixed(4)}`
     : "lp position: none");
+  state.deposit = { human: config.deposit, raw: String(rawDeposit), signature: depositSig, sharesThisRun };
   state.lpPosition = position
-    ? { shares: sharesNum, collateralDeposited: i80f48ToNumber(position.collateralDeposited), excessYes: i80f48ToNumber(position.excessYes), excessNo: i80f48ToNumber(position.excessNo) }
+    ? { shares: sharesNum, sharesThisRun, collateralDeposited: i80f48ToNumber(position.collateralDeposited), excessYes: i80f48ToNumber(position.excessYes), excessNo: i80f48ToNumber(position.excessNo) }
     : null;
 
   const marketAfter = await client.fetchMarket(marketPk);
@@ -181,13 +196,16 @@ async function runProbe(config, deps) {
   state.priceAfter = priceAfter;
   state.priceChange = priceAfter - priceBefore;
 
+  let withdrawRan = false;
   if (config.withdrawPct != null) {
-    if (!position || sharesNum <= 0) {
-      log("withdraw: skipped, no LP shares to burn");
-      state.withdraw = { pct: config.withdrawPct, skipped: "no LP shares" };
+    if (!depositConfirmed) {
+      log("withdraw: skipped, deposit not confirmed");
+      state.withdraw = { pct: config.withdrawPct, skipped: "deposit not confirmed" };
+    } else if (sharesThisRunRaw <= 0n) {
+      log("withdraw: skipped, no shares deposited this run");
+      state.withdraw = { pct: config.withdrawPct, skipped: "no shares deposited this run" };
     } else {
-      const sharesRaw = BigInt(position.shares.toString());
-      const sharesToBurn = sharesRaw * BigInt(config.withdrawPct) / 100n;
+      const sharesToBurn = sharesThisRunRaw * BigInt(config.withdrawPct) / 100n;
       const ix = await client.ix.withdrawLiquidity({ signer: owner, market: marketPk, sharesToBurn });
       let withdrawSig = null;
       if (send) {
@@ -195,16 +213,53 @@ async function runProbe(config, deps) {
         const r = await sendSigned({ connection, keypair, ixs, sleep });
         withdrawSig = r.signature;
         signatures.push(r.signature);
-        log(`withdraw: sent ${r.signature} ${SOLSCAN(r.signature)} (${r.status}) burning ${i80f48ToNumber(sharesToBurn).toFixed(4)} shares (${config.withdrawPct}%)`);
+        log(`withdraw: sent ${r.signature} ${SOLSCAN(r.signature)} (${r.status}) burning ${i80f48ToNumber(sharesToBurn).toFixed(4)} of this run's ${sharesThisRun.toFixed(4)} shares (${config.withdrawPct}%)`);
       } else {
-        log(`withdraw: dry-run would send withdrawLiquidity sharesToBurn=${sharesToBurn} (${i80f48ToNumber(sharesToBurn).toFixed(4)} shares, ${config.withdrawPct}% of position); not sent`);
+        log(`withdraw: dry-run would send withdrawLiquidity sharesToBurn=${sharesToBurn} (${i80f48ToNumber(sharesToBurn).toFixed(4)} of this run's ${sharesThisRun.toFixed(4)} shares, ${config.withdrawPct}%); not sent`);
       }
-      state.withdraw = { pct: config.withdrawPct, sharesToBurn: String(sharesToBurn), signature: withdrawSig };
+      withdrawRan = true;
+      state.withdraw = { pct: config.withdrawPct, ofSharesThisRun: String(sharesThisRunRaw), sharesToBurn: String(sharesToBurn), signature: withdrawSig };
+    }
+  }
+
+  if (config.redeem) {
+    if (config.withdrawPct == null) {
+      log("redeem: skipped, no withdraw step");
+      state.redeem = { skipped: "no withdraw step" };
+    } else if (!depositConfirmed) {
+      log("redeem: skipped, deposit not confirmed");
+      state.redeem = { skipped: "deposit not confirmed" };
+    } else if (!withdrawRan) {
+      log("redeem: skipped, the withdraw did not run");
+      state.redeem = { skipped: "withdraw did not run" };
+    } else {
+      const holdings = await readBalances(connection, owner, marketAfter, decimals);
+      const redeemRaw = BigInt(Math.min(holdings.yes, holdings.no));
+      if (redeemRaw <= 0n) {
+        log("redeem: skipped, no complete pairs held");
+        state.redeem = { skipped: "no complete pairs" };
+      } else {
+        const ix = await client.ix.redeemPair({ signer: owner, market: marketPk, amount: redeemRaw });
+        let redeemSig = null;
+        if (send) {
+          const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: CU_HEAVY }), ...await ataPreIxs(connection, owner, [marketAfter.yesMint, marketAfter.noMint, marketAfter.collateralMint]), ix];
+          const r = await sendSigned({ connection, keypair, ixs, sleep });
+          redeemSig = r.signature;
+          signatures.push(r.signature);
+          log(`redeem: sent ${r.signature} ${SOLSCAN(r.signature)} (${r.status}) returning ${human(redeemRaw, decimals)} mUSDC for ${human(redeemRaw, decimals)} pairs`);
+        } else {
+          log(`redeem: dry-run would send redeemPair amount=${redeemRaw} raw (${human(redeemRaw, decimals)} mUSDC); not sent`);
+        }
+        state.redeem = { amount: String(redeemRaw), mUSDC: Number(redeemRaw) / 10 ** decimals, signature: redeemSig };
+      }
     }
   }
 
   if (config.claim) {
-    if (!marketAfter.resolved) {
+    if (!depositConfirmed) {
+      log("claim: skipped, deposit not confirmed");
+      state.claim = { skipped: "deposit not confirmed" };
+    } else if (!marketAfter.resolved) {
       log("claim: skipped, market not resolved");
       state.claim = { skipped: "market not resolved" };
     } else {
@@ -243,7 +298,7 @@ async function runProbe(config, deps) {
   else for (const s of signatures) log(`sig: ${s} ${SOLSCAN(s)}`);
 
   if (config.json) log(JSON.stringify(state));
-  return 0;
+  return depositConfirmed ? 0 : 1;
 }
 
 async function main(argv, { io = { log: (l) => console.log(l), err: (l) => console.error(l) } } = {}) {
