@@ -12,8 +12,7 @@ const API_KEY_QUERY = /[?&]api[-_]key=[^&\s"']{8,}/i;
 const ARRAY_SHAPE = /\[\s*(?:\d{1,3}\s*,\s*){63}\d{1,3}\s*\]/g;
 const isKeypairShaped = (text) => (text.match(ARRAY_SHAPE) || []).some((m) => m.match(/\d+/g).every((n) => Number(n) <= 255));
 
-// secrets: exact strings (each known keypair in base58 and array form). A shape rule cannot work here:
-// a 64-byte transaction signature has the same base58 shape as a 64-byte secret key.
+// A shape rule cannot work for base58 keys: a 64-byte transaction signature has the same base58 shape as a 64-byte secret key.
 function scanText(text, key, heliusKey, secrets = []) {
   const hits = [];
   if (key && key.length >= 8 && text.includes(key)) hits.push("license key");

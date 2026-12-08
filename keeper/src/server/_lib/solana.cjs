@@ -33,7 +33,6 @@ function parsePubkey(s) {
   return b && b.length === 32 ? b : null;
 }
 
-// JSON array of 64 integers 0-255 (seed then public key). Returns null for anything else.
 function loadSecret(text) {
   let a;
   try { a = JSON.parse(text); } catch { return null; }

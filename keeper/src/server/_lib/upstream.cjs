@@ -39,9 +39,6 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-// Asks each target for its genesis hash. isDevnet() resolves true when the first target that answers is devnet, false when it is
-// another chain, and throws when no target answers. isDevnet.verified(target) resolves true only when that target itself
-// returned the devnet hash. Only a devnet answer is cached, per target; errors and wrong chains are asked again.
 function createDevnetCheck(fetchFn, targets, timeoutMs) {
   const good = new Set();
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });

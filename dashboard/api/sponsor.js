@@ -52,6 +52,7 @@ function createSponsorHandler(opts = {}) {
   let lock = Promise.resolve();
   let nextId = 1;
 
+  // A provider may answer 200 with a JSON-RPC error (some nodes keep no transaction history), so fall back on that too.
   async function once(target, body) {
     const r = await post(fetchFn, target.url, target.headers, body, timeoutMs);
     if (r.status !== 200) return null;
@@ -60,8 +61,6 @@ function createSponsorHandler(opts = {}) {
       return j && !j.error && j.result !== undefined ? j : null;
     } catch { return null; }
   }
-  // A provider may answer 200 with a JSON-RPC error (some nodes keep no transaction history), so fall back on that too.
-  // A send goes only to a target that itself returned the devnet genesis hash.
   async function call(method, params) {
     const body = JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params });
     const sending = method === "sendTransaction";
@@ -90,10 +89,9 @@ function createSponsorHandler(opts = {}) {
         if (st && (st.err || st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return;
         await new Promise((r) => setTimeout(r, pollMs));
       }
-    } catch { /* the transaction is already sent; the signature is still the answer */ }
+    } catch {}
   }
 
-  // One drip at a time per instance, from the chain reads through the confirm, so a stale read never meets a finished send.
   function exclusive(fn) {
     const run = lock.then(fn, fn);
     lock = run.then(() => {}, () => {});
@@ -220,9 +218,6 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-// Asks each target for its genesis hash. isDevnet() resolves true when the first target that answers is devnet, false when it is
-// another chain, and throws when no target answers. isDevnet.verified(target) resolves true only when that target itself
-// returned the devnet hash. Only a devnet answer is cached, per target; errors and wrong chains are asked again.
 function createDevnetCheck(fetchFn, targets, timeoutMs) {
   const good = new Set();
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
@@ -339,7 +334,6 @@ function parsePubkey(s) {
   return b && b.length === 32 ? b : null;
 }
 
-// JSON array of 64 integers 0-255 (seed then public key). Returns null for anything else.
 function loadSecret(text) {
   let a;
   try { a = JSON.parse(text); } catch { return null; }

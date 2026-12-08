@@ -25,7 +25,6 @@ walk(dash, (n) => /\.(js|mjs|json|html|css)$/.test(n));          // everything t
 walk(path.join(keeper, "runs"), (n) => /\.(json|log|txt)$/.test(n)); // run state, run logs, cached data
 
 const seen = new Set(), unique = files.filter((f) => (seen.has(f.path) ? false : seen.add(f.path)));
-// The devnet keypairs on this Mac, as exact strings: base58 and the JSON array text. Held in memory only.
 const secrets = [];
 for (const name of ["pmamm-sponsor-devnet.json", "pmamm-devnet.json"]) {
   const p = path.join(os.homedir(), ".config", "solana", name);

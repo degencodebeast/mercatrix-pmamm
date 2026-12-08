@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Devnet only. Spends 0.05 devnet SOL from the sponsor key. Prints statuses, the signature and the balance only.
 const http = require("http");
 const fs = require("fs");
 const os = require("os");
