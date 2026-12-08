@@ -23,8 +23,8 @@ function disagreement(feed, asset) {
 
 export function staleNote(feed) {
   const worst = [...(feed.spot || [])].sort((x, y) => y.ageS - x.ageS)[0];
-  if (!worst) return "Fair prices and flags are paused, and trading is off until the feed is fresh.";
-  return `${sourceName(worst.source)} last updated ${worst.ageS} s ago (limit ${STALE_LIMIT_S} s). Fair prices and flags are paused, and trading is off until the feed is fresh.`;
+  if (!worst) return "Fair prices and trading are paused until the price feed updates.";
+  return `${sourceName(worst.source)} last updated ${worst.ageS} s ago (limit ${STALE_LIMIT_S} s). Fair prices and trading are paused until it updates.`;
 }
 
 export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
@@ -35,7 +35,7 @@ export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
     return d ? `Sources disagree (${sourceName(d.a.source)} and ${sourceName(d.b.source)} ${(d.diff * 100).toFixed(1)}% apart)` : "Sources disagree";
   }
   if (row.tradable === false && row.blockedReason) { const r = row.blockedReason.replace(/\.$/, ""); return REASON_TEXT[r] || r; }
-  if (sponsorEmpty) return "Paused: sponsor empty";
+  if (sponsorEmpty) return "Paused, sponsor empty";
   return null;
 }
 

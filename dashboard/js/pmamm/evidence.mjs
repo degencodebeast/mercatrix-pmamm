@@ -11,27 +11,28 @@ import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetMode
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
 const claim = (label, ...kids) => h("div", { class: "px-claim px-c", "data-label": label }, h("p", {}, ...kids), chip(label));
 const claimLine = (label, ...kids) => h("li", { class: "px-line px-c", "data-label": label }, chip(label), h("p", {}, ...kids));
+const src = (obj) => source(obj.sourceLink ? { ...obj.sourceLink, details: obj.source } : obj.source);
 
 function backtest() {
   const b = BACKTEST;
   return {
-    line: claimLine(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " against ", num(b.fifty.text),
-      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events."),
+    line: claimLine(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " vs ", num(b.fifty.text),
+      " for a flat 50% launch, across ", num(b.events.text), " one-hour BTC events."),
     more: h("div", { class: "px-block" },
-      claim(b.label, "Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
+      claim(b.label, "Lower is better. Measured over one 30-day window when BTC fell ", num(`${b.fall.text}%`), "."),
       claim(b.label, "Shorter markets, same method: ", ...[7, 30, 60].flatMap((m) => [num(b.horizons[m].events.text), ` ${m}-minute events scored a Brier of `, num(b.horizons[m].ewma.text), " against ", num(b.horizons[m].fifty.text), m === 60 ? ". " : "; "]), "Nearby events overlap, so the error bars are too narrow."),
-      source(b.source)),
+      src(b)),
   };
 }
 
 function guard() {
   const g = SIMULATION.guard;
-  return { line: claimLine(SIMULATION.label, "Under a feed fault on one source, the hold lost ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run less than a one-source cron script, in ", num(g.paths.text), " simulated paths."), more: h("div", { class: "px-block" },
-    claim(SIMULATION.label, "In a simulation of ", num(g.paths.text), " paths with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
-      num(g.mercatrix.text.replace("-", "")), " ± ", num(g.mercatrixSe.text), " mUSDC a run with the hold and ", num(g.naive.text.replace("-", "")), " ± ", num(g.naiveSe.text),
-      " mUSDC with the script. In the same fair rerun a pool seeded at fair and left alone lost ", num(g.seeded.text.replace("-", "")), " ± ", num(g.seededSe.text),
-      " mUSDC, less than either keeper. The hold saved ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run, and did better in ", num(`${g.better.text}%`), " of paths. The informed trader acts before the keeper. Not run on devnet."),
-    source(g.source)) };
+  return { line: claimLine(SIMULATION.label, "Under a one-source feed fault, the hold lost ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC less per run than a one-source script across ", num(g.paths.text), " simulated runs."), more: h("div", { class: "px-block" },
+    claim(SIMULATION.label, "Across ", num(g.paths.text), " simulated runs with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
+      num(g.mercatrix.text.replace("-", "")), " ± ", num(g.mercatrixSe.text), " mUSDC per run with the hold and ", num(g.naive.text.replace("-", "")), " ± ", num(g.naiveSe.text),
+      " mUSDC with the script. A pool seeded at fair price and left alone lost ", num(g.seeded.text.replace("-", "")), " ± ", num(g.seededSe.text),
+      " mUSDC, less than either keeper. The hold saved ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC per run and won ", num(`${g.better.text}%`), " of runs. The informed trader acts before the keeper. Simulation only, not run on devnet."),
+    src(g)) };
 }
 
 function keeping() {
@@ -39,35 +40,35 @@ function keeping() {
   const row = (first, diff, se, better) => h("tr", {},
     h("td", { "data-label": SIMULATION.label }, first, " ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, diff, " ± ", num(se), " mUSDC ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, num(`${better}%`), " of paths ", chip(SIMULATION.label)));
   const rows = k.rows.map((r) => row([num(`${r.share.text}%`), " of orders informed"], num(r.diff.text), r.se.text, r.better.text));
-  rows.push(row("All orders informed (fair rerun, a different keeper)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
-  return { line: claimLine(SIMULATION.label, "Keeping beat a pool seeded at fair and left alone by ", num(k.rows[0].diff.text), " ± ", num(k.rows[0].se.text), " mUSDC a run with no informed orders, and lost by ", num(k.allInformed.diff.text.replace("-", "")), " ± ", num(k.allInformed.se.text), " mUSDC when all were informed. It assumed heavy uninformed flow."), more: h("div", { class: "px-block" },
-    claim(SIMULATION.label, "In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
-      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given the true volatility with 10% error, which the naive script did not get, and real implied volatility did not help in the backtest. So these runs do not show that keeping pays on real pm-AMM flow. A creator cannot know the informed share, so keeping is off by default."),
+  rows.push(row("All orders informed (separate keeper rerun)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
+  return { line: claimLine(SIMULATION.label, "With no informed orders, keeping beat seeding alone by ", num(k.rows[0].diff.text), " ± ", num(k.rows[0].se.text), " mUSDC per run. When all orders were informed, it lost by ", num(k.allInformed.diff.text.replace("-", "")), " ± ", num(k.allInformed.se.text), " mUSDC. That test assumed heavy uninformed flow."), more: h("div", { class: "px-block" },
+    claim(SIMULATION.label, "In 60-minute simulations, keeping beat seeding alone up to 30% informed flow, and lost when all orders were informed. That test assumed ",
+      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above real devnet flow. It also gave the keeper true volatility within 10%, which a live keeper does not have. Real implied volatility did not help in the backtest. Because a creator cannot know how much flow is informed, keeping stays off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
-      head(["Informed share", "Keeping minus seeded only, creator result a run", "Keeping better in"]), h("tbody", {}, rows))),
-    source(k.source)) };
+      head(["Informed share", "Keeping minus seeded only (per run)", "Keeping better in"]), h("tbody", {}, rows))),
+    src(k)) };
 }
 
 function partsBlock(m) {
   const w = m.run2 && m.run2.badWindow;
-  return h("div", { class: "px-block" }, h("h3", {}, "Pool parts, per pool"),
+  return h("div", { class: "px-block" }, h("h3", {}, "Pool breakdown"),
     h("div", { class: "px-cards" }, m.pools.map((p) => h("article", { class: "px-part", "data-pool": p.id },
       h("h4", {}, p.title), h("p", { class: "small" }, p.role),
       metric(`Creator result, ${p.basis}`, p.total, true),
       h("div", { class: "px-parts" }, p.parts.map(([t, x]) => metric(t, x))),
       h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades))))),
-    w ? source(`Bad-price window lines, ${w.span}. Source: ${LAST_RUN}; holds from the run log.`) : null);
+    w ? source({ label: `bad-price window (${w.span})`, path: LAST_RUN, details: `Bad-price window lines, ${w.span}. Source: ${LAST_RUN}; holds from the run log.` }) : null);
 }
 
 function holds(m) {
-  const items = m.holds.length ? m.holds.map((x) => h("li", {}, h("span", { class: "mono" }, x.time), " ", x.reason)) : [h("li", {}, m.run2 ? "None in the latest 50 actions kept in the state file. The fault-window holds are counted from the run log, above." : "No holds in this run.")];
-  return h("div", { class: "px-block" }, h("h3", {}, "Holds, with reasons"), h("ul", { class: "px-list" }, items), h("p", { class: "small" }, m.controls.rule));
+  const items = m.holds.length ? m.holds.map((x) => h("li", {}, h("span", { class: "mono" }, x.time), " ", x.reason)) : [h("li", {}, m.run2 ? "None in the latest 50 saved actions. Fault-window holds are counted above." : "No holds in this run.")];
+  return h("div", { class: "px-block" }, h("h3", {}, "Holds"), h("ul", { class: "px-list" }, items), h("p", { class: "small" }, m.controls.rule));
 }
 
 function controlsBlock(c) {
   return h("div", { class: "px-block" }, h("h3", {}, "Controls"),
-    h("p", {}, h("b", {}, c.status), `: ${c.reason} Keeping is ${c.keep}.`),
-    h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))), c.note ? h("p", { class: "small px-source" }, c.note) : null);
+    h("p", {}, h("b", {}, c.status), `. ${c.reason} Keeping is ${c.keep}.`),
+    h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))), c.note ? source(c.note) : null);
 }
 
 function run2Block(r) {
@@ -81,40 +82,40 @@ function run2Block(r) {
     h("td", { "data-label": x.total.label }, num(x.total.text), " ", chip(x.total.label)), h("td", { "data-label": x.trades.label }, num(x.trades.text), " ", chip(x.trades.label))));
   return h("div", { class: "px-block px-run2" },
     h("h3", {}, "Run 2, as registered"),
-    claim(c.label, "Run 2 is the one evidence run. It is published as registered, and no rule changed during it. Three pools of ", num(c.pool.text), " mUSDC each, for ", num(c.minutes.text), " minutes."),
-    claim(SIMULATION.label, "The simulation used pools of ", num(c.sim.text), " mUSDC. The devnet pools are smaller."),
-    source(c.source),
+    claim(c.label, "Run 2 is the published evidence run. No rule changed during it. Three pools of ", num(c.pool.text), " mUSDC ran for ", num(c.minutes.text), " minutes."),
+    claim(SIMULATION.label, "The simulation used pools of ", num(c.sim.text), " mUSDC. Devnet pools are smaller."),
+    src(c),
     h("h3", {}, "What the naive script did"),
-    claim(c.label, "The naive script re-prices with ", num(b.reprice.text), " mUSDC on every ", num(b.poll.text), "-second poll, so it spent ", num(b.spent.text), " of its ", num(b.budget.text), " mUSDC budget in ", num(b.minutes.text), " minutes."),
-    claim(r.fault.label, "In the fault window it still traded ", num(r.fault.swaps), " times by swapping YES and NO tokens, which the budget rule leaves free."),
-    source(b.source),
+    claim(c.label, "The naive script re-priced ", num(b.reprice.text), " mUSDC every ", num(b.poll.text), " seconds. It spent ", num(b.spent.text), " of its ", num(b.budget.text), " mUSDC budget in ", num(b.minutes.text), " minutes."),
+    claim(r.fault.label, "In the fault window, it still traded ", num(r.fault.swaps), " times by swapping YES and NO tokens, which the budget cap allows."),
+    src(b),
     h("h3", {}, "What the devnet run shows"),
-    claim(r.fault.label, "In the fault window the naive pool made ", num(r.fault.swaps), " swaps. In the same window Mercatrix held ", num(r.fault.holds), " times."),
-    source(r.fault.source),
-    claim(a.label, "The accounting reconciles to the raw unit. The three creator results sum to ", num(a.total.text), " and the wallet's own change over ", num(a.signatures), " transactions is ", num(a.own.text),
-      ", a difference of ", num(a.diffRaw), " raw units. The run recorded a gap of ", num(a.recordedRaw), " raw units before the LP claim formula was fixed."),
-    source(a.source),
-    claim(k.label, k.ahead ? "The naive pool still ended ahead of Mercatrix in this run: " : "The naive pool did not end ahead of Mercatrix in this run: ", num(k.naive.text), " against ", num(k.mercatrix.text),
-      ". Ranking is not what the run tests. This run does not show that the guard beat the naive script on devnet."),
-    source(k.source),
-    h("h3", {}, `Amendment 1: proposed at ${am.proposedAt.text}Z, not applied`),
-    claim(c.label, "Text: each keeper pool gets ", num(am.extra.text), " mUSDC more budget that exists only inside the fault window (cap ", num(am.capOut.text), " outside, ", num(am.capIn.text), " inside). Reason: the naive keeper spent ",
-      num(am.spent.text), " of its ", num(am.budget.text), " mUSDC budget in ", num(am.minutes.text), " minutes, so it would have had no budget in the fault window. This is the run 1 failure again. The code was committed but not loaded, so run 2 ran under the original ",
-      num(am.budget.text), " mUSDC cap. The amendment stays here only as a proposal."),
-    source(am.source),
-    h("h3", {}, "Run 1: invalid"),
-    claim(c.label, "Run 1 (", r1.id, ") is invalid: the naive pool had no budget in the fault window; ", num(r1.gap.text), "-minute gap. Its numbers are shown for the record. After the same accounting fix its walletCheck difference is ",
+    claim(r.fault.label, "In the fault window, the naive pool made ", num(r.fault.swaps), " swaps while Mercatrix held ", num(r.fault.holds), " times."),
+    src(r.fault),
+    claim(a.label, "Every trade matches the wallet. The three creator results sum to ", num(a.total.text), " and the wallet changed by ", num(a.own.text), " over ", num(a.signatures),
+      " transactions, a difference of ", num(a.diffRaw), " raw units. Before a pool-share math fix, the run logged a ", num(a.recordedRaw), " raw-unit gap."),
+    src(a),
+    claim(k.label, k.ahead ? "The naive pool still ended ahead of Mercatrix in this run, at " : "The naive pool did not end ahead of Mercatrix in this run, at ", num(k.naive.text), " vs ", num(k.mercatrix.text),
+      ". This run tests the hold, not ranking. It does not show that the guard beat the naive script on devnet."),
+    src(k),
+    h("h3", {}, `Amendment 1, proposed at ${am.proposedAt.text} UTC and not applied`),
+    claim(c.label, "The proposal added ", num(am.extra.text), " mUSDC of budget inside the fault window only (cap ", num(am.capOut.text), " outside, ", num(am.capIn.text), " inside). The naive script had spent ",
+      num(am.spent.text), " of its ", num(am.budget.text), " mUSDC budget in ", num(am.minutes.text), " minutes, repeating the run 1 issue. The code was never loaded, so run 2 stayed on the original ",
+      num(am.budget.text), " mUSDC cap."),
+    src(am),
+    h("h3", {}, "Run 1 (invalid)"),
+    claim(c.label, "Run 1 is invalid because the naive pool ran out of budget before the fault window, leaving a ", num(r1.gap.text), "-minute gap. Its numbers stay here for the record. After the same math fix, the wallet check differs by ",
       num(r1.diffRaw), " raw units over ", num(r1.signatures), " transactions."),
     h("div", { class: "px-scroll" }, h("table", { class: "t" }, head(["Pool", "Creator result, settled", "Trades"]), h("tbody", {}, rows))),
-    source(r1.source),
+    src(r1),
     h("h3", {}, "Restart during settlement"),
-    claim(c.label, "The keeper process stopped with a fetch error after it resolved the Mercatrix pool at ", num("10:34:17"), "Z and claimed it. The restart wrapper started it again at ", num("10:34:22"),
-      "Z. The restarted process resolved the naive pool at ", num("10:34:33"), "Z and the seeded pool at ", num("10:34:42"), "Z. An earlier restart at ", num("09:48:13"), "Z came before the run started, because the trader wallet was below its funding check."),
-    source(r.restart.source));
+    claim(c.label, "The keeper stopped after a network error right after resolving and claiming Mercatrix at ", num("10:34:17"), " UTC. It restarted at ", num("10:34:22"),
+      " UTC, then resolved the naive pool at ", num("10:34:33"), " UTC and the seeded pool at ", num("10:34:42"), " UTC. An earlier restart at ", num("09:48:13"), " UTC happened before launch because the trader wallet needed funds."),
+    src(r.restart));
 }
 
 function devnetTop(m, state) {
-  if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
+  if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source({ label: "devnet run data (pending)", path: LAST_RUN, details: m.source }));
   const log = tradeLog(m.trades);
   return [...poolCards(m), lastAction(m), chartBlock(state, (sig) => log.reveal(sig)), h("div", { class: "px-logrow" }, log, tradePanel(state)),
     h("div", { class: "px-tworow" },
@@ -124,14 +125,15 @@ function devnetTop(m, state) {
 
 function runNotes(m) {
   if (m.pending) return null;
+  const srcName = m.fault ? m.fault.source[0].toUpperCase() + m.fault.source.slice(1) : "";
   return h("div", { class: "px-notes" }, h("h2", {}, "Run notes"),
-    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
+    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault pushed ${srcName} `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
     m.run2 ? run2Block(m.run2) : null);
 }
 
 function devnetRest(m) {
   if (m.pending) return null;
-  return h("div", { class: "px-block" }, holds(m), controlsBlock(m.controls), source(m.source));
+  return h("div", { class: "px-block" }, holds(m), controlsBlock(m.controls), source({ label: "devnet run data", path: LAST_RUN, details: m.source }));
 }
 
 export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
@@ -146,7 +148,7 @@ export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
     devnetTop(m, state),
     m.pending ? null : partsBlock(m),
     runNotes(m),
-    h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
+    h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet test with test money. The informed trader and feed fault are scripts."),
     parts.map((x) => x.more),
     devnetRest(m));
 }

@@ -1,6 +1,6 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
-import { dayLabel, flap, hms, link, money, num, tsHms } from "./evidence-ui.mjs";
+import { dayLabel, flap, hms, link, money, num, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
 
 const AGREE = 0.002;
@@ -48,9 +48,9 @@ export function settlementCard(state, m) {
   ] : [];
   const sig = s.sigs[0];
   return h("article", { class: "px-rc px-c", "data-label": "Live", "aria-label": "Settlement evidence" },
-    banner("SETTLEMENT EVIDENCE · " + s.method.toUpperCase() + " · DEVNET", state, word, s.at ? `${s.at} UTC` : "", done ? "Resolved by the market creator" : "Held: sources disagree", word, done ? "" : "sub"),
+    banner("SETTLEMENT EVIDENCE · " + s.method.toUpperCase() + " · DEVNET", state, word, s.at ? `${s.at} UTC` : "", done ? "Resolved by the market creator" : "Held, sources disagree", word, done ? "" : "sub"),
     h("p", { class: "px-rc-lead" }, lead),
-    steps.length ? h("div", { class: "px-rc-s" }, h("div", { class: "px-rc-sh" }, h("span", { class: "px-k" }, "STEPS"), h("span", {}, "Checks are fixed code. The market creator signs the resolve.")),
+    steps.length ? h("div", { class: "px-rc-s" }, h("div", { class: "px-rc-sh" }, h("span", { class: "px-k" }, "STEPS"), h("span", {}, "Fixed checks run in code. The market creator signs the resolve, not an oracle.")),
       h("div", { class: "px-pipe" }, steps.map(([n, v, ok, tag]) => h("div", { class: "px-pc" }, h("span", { class: "px-sub" }, n), h("b", {}, v), h("span", { class: ok ? "px-ok" : "px-no" }, cls(ok)), h("span", { class: "px-rc-tag" }, tag))))) : null,
     h("div", { class: "px-rc-b" },
       sec(`60-SECOND AVERAGE OF BTC SPOT, ${s.window ? s.window.replace(" UTC", "").replace(" to ", " TO ") : ""} UTC`),
@@ -62,11 +62,11 @@ export function settlementCard(state, m) {
         h("li", {}, h("span", {}, "✓ Each average lies inside its 1-minute candle"), h("span", {}, d && d.inside.every((x) => x !== false) ? "yes" : "no")),
         h("li", {}, h("span", {}, `✓ Both averages have at least ${MIN_SAMPLES} samples`), h("span", {}, s.sources.map((x) => x.samples).join(" and "))),
         h("li", {}, h("span", {}, "✓ Averages differ by 0.2% or less"), h("span", {}, d ? `${d.diffText}%` : "n/a")),
-        h("li", {}, h("span", {}, "✓ Otherwise: \"Held: sources disagree\""), h("span", {}, done ? "not needed" : "applied"))]),
-      h("p", { class: "small" }, `Rule: ${s.rule}`),
+        h("li", {}, h("span", {}, "✓ Otherwise held because sources disagree"), h("span", {}, done ? "not needed" : "applied"))]),
+      h("p", { class: "small" }, s.rule),
       dl([["Outcome", done ? s.outcome : "Held", done ? `Mean ${d ? money(d.mean) : ""} against the ${strike} strike` : null], ["Resolved by", s.resolvedBy || "n/a", s.at ? `Signed the resolve transaction at ${s.at} UTC.` : null]]),
       s.sigs.length ? [sec("ON SOLANA DEVNET"), h("ul", { class: "px-rc-links" }, s.sigs.map((x) => h("li", {}, "■ ", link(x.url, `${x.pool} resolve tx ${x.sig}, Solscan ↗`))))] : null),
-    h("div", { class: "px-rc-f" }, sig ? link(sig.url, `Resolve tx ${sig.sig}, Solscan`) : null, s.at ? h("span", {}, `resolved ${s.at} UTC`) : null, h("span", {}, "run ", h("span", { class: "mono" }, state.run.id)), h("span", {}, "Devnet")));
+    h("div", { class: "px-rc-f" }, sig ? link(sig.url, `Resolve tx ${sig.sig}, Solscan`) : null, s.at ? h("span", {}, `resolved ${s.at} UTC`) : null, h("span", {}, "Devnet")));
 }
 
 export function commitCard(state) {
@@ -74,8 +74,8 @@ export function commitCard(state) {
   if (!c || !c.record) return null;
   const r = c.record, saved = hms(c.writtenAt);
   const lead = c.beforeCreate
-    ? ["Before the pools were created, Mercatrix saved its forecast: ", num((r.fair * 100).toFixed(1)), "% YES. The saved record has a SHA-256 hash, so a later change would show."]
-    : ["Mercatrix saved its forecast: ", num((r.fair * 100).toFixed(1)), "% YES. The saved record has a SHA-256 hash."];
+    ? ["Mercatrix saved its ", num((r.fair * 100).toFixed(1)), "% YES forecast before creating the pools. A SHA-256 hash locks the record so later edits show."]
+    : ["Mercatrix saved its ", num((r.fair * 100).toFixed(1)), "% YES forecast with a SHA-256 hash."];
   return h("article", { class: "px-rc px-c", "data-label": "Live", "aria-label": "Commit record" },
     banner("COMMIT RECORD · DEVNET", state, `Saved ${saved} UTC`, c.beforeCreate ? "saved before the pools were created" : "", null, "SAVED", ""),
     h("p", { class: "px-rc-lead" }, lead),
@@ -87,6 +87,7 @@ export function commitCard(state) {
         ["Volatility", [num((r.sigmaAnnual * 100).toFixed(1)), "% a year"]],
         ["Spot at save", [`Coinbase `, num(money(r.spot.coinbase)), `, Kraken `, num(money(r.spot.kraken))]],
         ...(c.score ? [["Outcome", c.score.outcome]] : []),
-        ["SHA-256", h("span", { class: "mono hash" }, c.hash.replace("sha256:", "")), "Hash the saved text yourself; it must match."]]),
-      h("p", { class: "small" }, "The memo transaction that carries the hash is not in the published file, so no link is shown. Source: ", LAST_RUN, " commit.")));
+        ["SHA-256", h("span", { class: "mono hash" }, c.hash.replace("sha256:", "")), "Hash the saved text yourself to verify it."]]),
+      h("p", { class: "small" }, "No transaction link is saved in this file."),
+      source({ label: "devnet run commit", path: LAST_RUN, details: `Source: ${LAST_RUN}, commit.` })));
 }

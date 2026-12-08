@@ -66,7 +66,7 @@ test("stale feed blocks every row and names the stale source", async () => {
 test("sponsor empty pauses tradable rows; other collateral stays its own reason", async () => {
   const { prepareScan } = await mod();
   const m = prepareScan(body(), { nowMs: NOW(), sponsorEmpty: true });
-  assert.ok(m.rows.some((r) => r.blockedReason === "Paused: sponsor empty"));
+  assert.ok(m.rows.some((r) => r.blockedReason === "Paused, sponsor empty"));
   assert.ok(m.rows.some((r) => r.blockedReason === "pays in another token, not devnet mUSDC"));
   assert.strictEqual(m.header.sponsorEmpty, true);
 });

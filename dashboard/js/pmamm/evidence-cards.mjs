@@ -1,16 +1,16 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
-import { flap, kicker, link, num } from "./evidence-ui.mjs";
+import { flap, kicker, link, num, source } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
 
 const ORDER = ["seeded", "mercatrix", "naive"];
 const SCALE = 50;
 const COPY = {
-  seeded: { desc: "Opened at fair. Nobody keeps it.", foot: "No keeper." },
-  mercatrix: { desc: "Opened at fair. Trades only when it pays. Holds on bad data.", foot: "Keeper: trades when the gap pays." },
-  naive: { desc: "Opened at fair. A cron script copies one price source every step.", foot: "Script: copies one price source every step." },
+  seeded: { desc: "Opened at fair price. No keeper.", foot: "No keeper." },
+  mercatrix: { desc: "Opened at fair price. Trades when the gap pays. Holds on bad data.", foot: "Trades when the gap pays." },
+  naive: { desc: "Opened at fair price. Copies one price source every step.", foot: "Copies one price source every step." },
 };
-export const CARDS_CAPTION = `Same market, three pools. Bars use one scale: 0 to ${SCALE} mUSDC lost by the pool's creator. Gap: pool price minus fair price, in points. Source: ${LAST_RUN}.`;
+export const CARDS_CAPTION = `Same market, three pools. Bars share one scale, 0 to ${SCALE} mUSDC lost by the creator. Gap is pool price minus fair price, in points.`;
 
 const stat = (head, m, sub) => h("div", { class: "px-stat px-c", "data-label": m.label },
   h("dt", {}, head), h("dd", {}, num(m.text)), sub ? h("span", { class: "px-sub" }, sub) : null, chip(m.label));
@@ -41,7 +41,9 @@ function card(p, m, w) {
 export function poolCards(m) {
   const w = m.run2 && m.run2.badWindow;
   const by = Object.fromEntries(m.pools.map((p) => [p.id, p]));
-  return [h("div", { class: "px-cards3" }, ORDER.filter((id) => by[id]).map((id) => card(by[id], m, w))), h("p", { class: "px-cap" }, CARDS_CAPTION)];
+  return [h("div", { class: "px-cards3" }, ORDER.filter((id) => by[id]).map((id) => card(by[id], m, w))),
+    h("p", { class: "px-cap" }, CARDS_CAPTION),
+    source({ label: "devnet run data", path: LAST_RUN, details: `Source: ${LAST_RUN}` })];
 }
 
 export function lastAction(m) {

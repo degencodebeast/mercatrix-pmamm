@@ -63,9 +63,9 @@ export function chartCard(r, nowMs) {
   kids.push(s("line", { x1: X0, x2: xe, y1: STRIP, y2: STRIP, stroke: bad ? "var(--accent)" : "var(--ink)", "stroke-width": 2.4 }),
     s("line", { x1: X0, x2: xe, y1: STRIP + 14, y2: STRIP + 14, stroke: "var(--rule)", "stroke-width": 2 }),
     s("line", { x1: X0, x2: xe, y1: STRIP + 22, y2: STRIP + 22, stroke: "var(--rule)", "stroke-width": 2 }),
-    txt(X1 + 10, STRIP + 4, `Re-pricing: ${stateWord(r)}`, { fill: "var(--ink)", "font-weight": 700 }),
-    txt(X1 + 10, STRIP + 18, gap === null ? "Sources: one answered" : `Sources: ${gap.toFixed(2)}% apart`, { "font-size": 8.5 }),
-    txt(X1 + 10, STRIP + 30, r.error || r.fair.ok === false ? "Feeds, RPC: not answering" : "Feeds, RPC: answering", { "font-size": 8.5 }),
+    txt(X1 + 10, STRIP + 4, `Re-pricing ${stateWord(r)}`, { fill: "var(--ink)", "font-weight": 700 }),
+    txt(X1 + 10, STRIP + 18, gap === null ? "One source answered" : `Sources ${gap.toFixed(2)}% apart`, { "font-size": 8.5 }),
+    txt(X1 + 10, STRIP + 30, r.error || r.fair.ok === false ? "Feeds and network down" : "Feeds and network up", { "font-size": 8.5 }),
     s("line", { x1: X0, x2: X1, y1: AX - 22, y2: AX - 22, stroke: "var(--ink)" }));
   const mins = Math.max(1, Math.round((endMs - r.startMs) / 60_000));
   const every = Math.max(1, Math.ceil(mins / 7));
@@ -81,5 +81,5 @@ export function chartCard(r, nowMs) {
     h("div", { class: "px-legend" }, h("span", { class: "k-fair" }, "fair price"), h("span", { class: "k-pool" }, "your pool")),
     h("div", { class: "px-chead" }, h("h3", {}, "Your pool and fair price"), h("p", { class: "small" }, `times in UTC · pool ${r.mode === "dry-run" ? "NOT SENT" : "DEVNET"} · fair LIVE`)),
     h("div", { class: "px-chart-box" }, svg),
-    h("p", { class: "small px-ccap" }, r.keep ? "The pool moves when someone trades, and when your keeper re-prices. The line under the chart is re-pricing." : "Re-pricing is off, so the pool moves only when someone trades. The line under the chart is re-pricing."));
+    h("p", { class: "small px-ccap" }, r.keep ? "Pool moves on trades and keeper re-prices. Bottom line shows keeper status." : "Re-pricing is off. Pool moves only on trades."));
 }

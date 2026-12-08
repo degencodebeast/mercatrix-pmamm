@@ -42,7 +42,7 @@ test("the toggle is disabled at 7 minutes with the reason, enabled at 30 and 60 
     assert.equal(sw(m).attrs["aria-checked"], "false");
     const note = v.textOf(v.find(setupView(v, { minutes: m }), "keep-note"));
     assert.match(note, /heavy uninformed flow/);
-    assert.match(note, /Keep this tab open; it never re-prices in the last 10 minutes\./);
+    assert.match(note, /Keep this tab open\. Never re-prices in the last 10 minutes\./);
   }
 });
 

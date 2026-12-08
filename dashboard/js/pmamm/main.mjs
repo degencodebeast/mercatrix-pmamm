@@ -25,7 +25,7 @@ const POLL_MS = 15_000;
 const REDRAW_MS = 5_000;
 
 const TABS = [
-  { id: "scan", title: "Mispriced markets", sub: "Live mispriced devnet pools (manual creator settlement)" },
+  { id: "scan", title: "Mispriced markets", sub: "live devnet pools, creator-settled" },
   { id: "launch", title: "Launch your market", sub: "7, 30 or 60 minutes, from this tab" },
   { id: "evidence", title: "Evidence", sub: "backtest, simulation, devnet run" },
 ];
@@ -50,7 +50,7 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", {}, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
+      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`))));
 }
 
 const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";
@@ -58,10 +58,10 @@ function howToRead() {
   return h("section", { class: "px-read", "aria-labelledby": "read-h" },
     h("h2", { id: "read-h" }, "How to read this"),
     h("ol", {},
-      h("li", {}, "Each pool was opened by a creator, and the creator loses when traders buy from the pool at a wrong price. In the devnet evidence run all three pools lost money; lower loss is better."),
-      h("li", {}, "Evidence: three pools trade the same market. Each step runs in the same order: Mercatrix and the naive script check first, then the scripted trader trades. A keeper never sees that step’s trade before it acts."),
-      h("li", {}, "Our fair price is the chance the asset ends above the strike, from realized volatility (EWMA) and the mean of Coinbase and Kraken. The gap is the distance from the pool price to our fair price, in points. It is not a promise of return."),
-      h("li", {}, "Every pool, fair-price and gap number has a label. ", chip("Devnet"), " pool numbers, read from the chain. ", chip("Live"), " our fair price and the gap, from two exchanges now. ", chip("Simulation"), " and ", chip("Backtest"), " evidence numbers. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry-run line.")));
+      h("li", {}, "A creator funds each pool and loses money when traders buy at a stale price. All three devnet pools lost test money. Lower loss is better."),
+      h("li", {}, "In Evidence, three pools share one market. At each step, Mercatrix and the naive script act before the scripted trader. Neither sees that step's trade ahead of time."),
+      h("li", {}, "Our fair price estimates the chance an asset finishes above the strike, using EWMA (recent volatility) and the Coinbase and Kraken average. Gap is pool price minus fair price, in points. It is not a promise of return."),
+      h("li", {}, "Every number carries a label. ", chip("Devnet"), " comes from Solana devnet. ", chip("Live"), " comes from Coinbase and Kraken now. ", chip("Simulation"), " and ", chip("Backtest"), " are offline tests. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry run.")));
 }
 
 function selectTab(id, focus = false) {
@@ -90,7 +90,7 @@ function tabs() {
 function panel() {
   if (app.tab === "launch") return launchPanel();
   if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1);
-  if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
+  if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading markets...");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   const view = {
     model, feed: app.scan.feed, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
@@ -101,7 +101,7 @@ function panel() {
 }
 
 let launch = null;
-const loading = () => h("p", { class: "px-empty", role: "status" }, "Loading the launch tools…");
+const loading = () => h("p", { class: "px-empty", role: "status" }, "Loading launch form...");
 const launchActions = {
   getWallet: () => launch?.getWallet(),
   launch: () => launch?.start(),
