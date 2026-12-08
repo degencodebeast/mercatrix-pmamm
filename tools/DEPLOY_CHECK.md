@@ -35,7 +35,7 @@ Run it from one machine. It uses about 125 of that IP's 120-per-60 s budget on p
 
 ## The --rpc mode
 
-The key comes only from the env var named by `--key-env` and is sent as the `x-api-key` header. No flag takes a key value. The output prints the host only, never the URL query string or the key. Checks: devnet genesis hash, getSlot, getLatestBlockhash, and getSignaturesForAddress on the vote account with limit 1. A JSON-RPC error -32011 there is a WARN, "no tx history on this node; /api/rpc falls back". A host containing mainnet is refused with exit 2 before any request goes out.
+The key comes only from the env var named by `--key-env` and is sent as the `x-api-key` header. No flag takes a key value. The output prints the host only, never the URL query string or the key. Checks: devnet genesis hash, getSlot, getLatestBlockhash, and getSignaturesForAddress on the vote account with limit 1. A JSON-RPC error -32011 there is a WARN, "no tx history on this node; /api/rpc falls back". A host is allowed only when one dot- or dash-separated label of the host name contains devnet; anything else, including every mainnet-named host, is refused with exit 2 before any request goes out.
 
 ## Copied constants
 

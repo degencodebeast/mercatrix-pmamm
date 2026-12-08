@@ -4,7 +4,7 @@ Draft for the builder. Every number carries its source in brackets. The lead lin
 
 <LEAD LINE: builder picks>
 
-Mercatrix is a bookmaker for short BTC price markets on pm-AMM, on devnet. It prices a market from two exchanges, saves a hashed forecast, opens the market at that price, holds on bad data, and settles from prices anyone can check. [PRODUCT_FRAME.md "One sentence"]
+Mercatrix is a bookmaker for short BTC price markets on pm-AMM, on devnet. It prices a market from two exchanges, saves a hashed forecast, opens the market at that price, holds on bad data, and settles from prices anyone can check, and the creator signs the settlement. [PRODUCT_FRAME.md "One sentence"]
 
 ## What it does
 
@@ -35,7 +35,7 @@ Settlement uses the mean of the 60-second spot averages from Coinbase and Kraken
 - BACKTEST: on 720 one-hour BTC events from 30 days of Coinbase 1-minute candles, EWMA launch prices scored 0.1272 Brier. A 50% launch scored 0.2500. A flat 50% volatility scored 0.1347. [BACKTEST_CALIBRATION.md "Results"]
 - SIMULATION: with one spot source reading 0.5% high for a minute, Mercatrix lost about 45 ± 11 mUSDC less per run than a one-source script that kept the same pool, because it held on the disagreeing sources. [SIM_DANGEROUS_CLAIM.md "Fair rerun"]
 - SIMULATION: against a faster trader who knows the true price, keeping lost about 22 ± 15 mUSDC per run more than seeding at fair and leaving the pool alone. [SIM_DANGEROUS_CLAIM.md "Fair rerun"] That result is why keeping is off by default.
-- SIMULATION: in the final pre-registered run, with at least 70% of orders uninformed, keeping ended 16 to 33 mUSDC per run ahead of seeded. The assumed flow, about 720 mUSDC an hour on a 200 mUSDC pool, is far above real devnet flow, so this is a model result and not a pm-AMM fact. [SIM_DANGEROUS_CLAIM.md "Final simulation: results", "Results that do not flatter us"]
+- SIMULATION: keeping is off by default. In the simulation it helped only with mostly uninformed flow far above real devnet flow, and with an optimistic volatility input. With real devnet flow the effect is near zero. These runs do not show that keeping pays on real pm-AMM flow. [SIM_DANGEROUS_CLAIM.md "Results that do not flatter us", "What this changes for the pitch"]
 - SIMULATION: a pool seeded at fair lost about 26 ± 3 mUSDC per run. A pool seeded at 50% lost about 101 ± 4.9. [SIM_DANGEROUS_CLAIM.md "Results", "Fair rerun"] Fair seeding is not new. A mainnet SOL ladder already seeds near a model price. [PROBE_1C.md "Mainnet"]
 - DEVNET: the pm-AMM devnet program holds 13,460 markets. 6,550 of them, 49%, were seeded at exactly 50%. 1,428 expired without resolution, a median of 80 hours past their end. Open pools sat idle a median of 21 hours. [PROBE_1C.md "Devnet"]
 - DEVNET: the pool math matches the chain. 5 mUSDC into a 50 mUSDC pool at 23% gave 33.25% in the simulator and 33.27% on devnet. [SIM_DANGEROUS_CLAIM.md "Set-up"] One full market cycle used 0.0293 SOL. [PROBE_1C.md "Write path"]

@@ -161,6 +161,19 @@ test("rpc mode: a mainnet host is refused before any call goes out", async () =>
   assert.equal(node.calls.length, 0);
 });
 
+test("rpc mode: a plain host with no devnet label is refused before any call goes out", async () => {
+  const node = makeNode();
+  await assert.rejects(() => runRpcChecks("https://rpc.example.com", { fetch: node.fetch }), UsageError);
+  assert.equal(node.calls.length, 0);
+});
+
+test("rpc mode: devnet.helius-rpc.com is allowed", async () => {
+  const node = makeNode();
+  const r = await runRpcChecks("https://devnet.helius-rpc.com/?api-key=x", { fetch: node.fetch });
+  assert.equal(r.base, "devnet.helius-rpc.com");
+  assert.equal(r.ok, true);
+});
+
 test("rpc mode: key from the env goes out as x-api-key and never appears in the output", async () => {
   const KEY_ENV = "PKT3_FAKE_RPC_KEY";
   const KEY = "fake-key-zz-778899-do-not-print";

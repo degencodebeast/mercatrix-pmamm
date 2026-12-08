@@ -157,7 +157,8 @@ async function runRpcChecks(rawUrl, opts = {}) {
   let u;
   try { u = new URL(String(rawUrl)); } catch { throw new UsageError("not a valid url"); }
   if (!/^https?:$/.test(u.protocol)) throw new UsageError("url must be http(s)");
-  if (/mainnet/i.test(u.hostname)) throw new UsageError("refusing to run against a mainnet host");
+  const labels = u.hostname.toLowerCase().split(/[.-]/);
+  if (!labels.some((l) => l.includes("devnet"))) throw new UsageError("refusing to run against a host with no devnet label");
 
   const fetchFn = opts.fetch || globalThis.fetch;
   let key = null;
