@@ -22,9 +22,8 @@ async function kraken() {
   return { source: "kraken", price: Number(row.c[0]), atMs: Date.now() }; // Kraken gives no ticker time
 }
 
-async function warmEwma(nowMs) {
+function warmEwma(rows, nowMs) {
   const ewma = new EwmaVol(0.7, 3600, 0.05);
-  const rows = await getJson("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60");
   const closed = rows.filter((c) => (c[0] + 60) * 1000 <= nowMs).sort((a, b) => a[0] - b[0]);
   for (const c of closed) ewma.update(c[4], (c[0] + 60) * 1000);
   return { ewma, candles: closed.length };
@@ -36,8 +35,9 @@ function expiryMs(name) {
   return m ? Date.UTC(2000 + Number(m[3]), MONTHS[m[2]], Number(m[1]), 8) : NaN;
 }
 
-async function deribitIv(spot, nowMs) {
+async function deribitIv(spot) {
   const j = await getJson("https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option");
+  const nowMs = Date.now();
   const rows = j.result
     .map((r) => ({ name: r.instrument_name, iv: r.mark_iv, exp: expiryMs(r.instrument_name), strike: Number(r.instrument_name.split("-")[2]), atMs: r.creation_timestamp }))
     .filter((r) => r.exp > nowMs && r.iv > 0);
@@ -49,12 +49,13 @@ async function deribitIv(spot, nowMs) {
 
 async function run() {
   const spots = await Promise.all([coinbase(), kraken()]);
-  const nowMs = Date.now();
-  const { ewma, candles } = await warmEwma(nowMs);
+  const candleRows = await getJson("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60");
   const mid = (spots[0].price + spots[1].price) / 2;
   const lines = [];
   let iv = null;
-  try { iv = await deribitIv(mid, nowMs); } catch (e) { lines.push(`deribit unavailable (${e.message}); u stays at its EWMA value`); }
+  try { iv = await deribitIv(mid); } catch (e) { lines.push(`deribit unavailable (${e.message}); u stays at its EWMA value`); }
+  const nowMs = Date.now();
+  const { ewma, candles } = warmEwma(candleRows, nowMs);
 
   lines.push(`now ${new Date(nowMs).toISOString()}`);
   for (const s of spots) lines.push(`${s.source.padEnd(8)} ${s.price.toFixed(2)}  age ${((nowMs - s.atMs) / 1000).toFixed(1)} s`);
