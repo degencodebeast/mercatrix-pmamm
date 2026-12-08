@@ -71,13 +71,14 @@ test("resolved or expired pools refuse quotes", () => {
   assert.equal(price({ ...devnetPool(), winningSide: 2 }), 0);
 });
 
-test("resolution comes from winningSide only: a separate resolved flag changes nothing", () => {
+test("a resolved pool is closed: quoteSwap and sizeTo throw; price is the settled value once a side won", () => {
   const open = devnetPool();
-  const flagged = { ...open, resolved: true };
-  assert.equal(price(flagged), price(open));
-  const { after: a1, ...q1 } = quoteSwap(flagged, "usdcToYes", USDC, NOW);
-  const { after: a2, ...q2 } = quoteSwap(open, "usdcToYes", USDC, NOW);
-  assert.deepEqual(q1, q2);
-  assert.equal(a1.reserveYes, a2.reserveYes);
-  assert.equal(price({ ...open, resolved: false, winningSide: 1 }), 1);
+  const closed = [{ ...open, resolved: true }, { ...open, resolved: true, winningSide: 1 }, { ...open, winningSide: 1 }, { ...open, winningSide: 2 }];
+  for (const pool of closed) {
+    for (const d of DIRECTIONS) assert.throws(() => quoteSwap(pool, d, USDC, NOW), /resolved/, `${JSON.stringify(pool)} ${d}`);
+    assert.throws(() => sizeTo(pool, 0.5, 50 * USDC, NOW), /resolved/);
+    assert.throws(() => sizeTo(pool, price(pool), 50 * USDC, NOW), /resolved/);
+  }
+  assert.equal(price({ ...open, resolved: true, winningSide: 1 }), 1);
+  assert.equal(price({ ...open, resolved: true, winningSide: 2 }), 0);
 });
