@@ -38,6 +38,7 @@ test("decoder matches the SDK's own decode on every recorded account", () => {
     const mine = decodeMarket(buf);
     assert.equal(mine.authority, sdk.authority.toBase58(), a.pda);
     assert.equal(mine.marketId, sdk.marketId.toString());
+    assert.equal(mine.collateralMint, sdk.collateralMint.toBase58());
     assert.equal(mine.startTs, sdk.startTs.toNumber());
     assert.equal(mine.endTs, sdk.endTs.toNumber());
     assert.equal(mine.lastAccrualTs, sdk.lastAccrualTs.toNumber());
