@@ -15,7 +15,7 @@ export function chartData(state) {
     const tr = state.trades.filter((t) => t.pool === p.id).sort((a, b) => a.at.localeCompare(b.at));
     const pts = [[t0, p.seedPrice.value], ...tr.map((t) => [ms(t.at), t.priceAfter])];
     const last = pts[pts.length - 1];
-    if (Math.abs(last[1] - p.poolPrice.value) > 0.001) { mismatch.push({ id: p.id, logged: last[1], close: p.poolPrice.value }); pts[pts.length - 1] = [last[0], p.poolPrice.value]; }
+    if (Math.abs(last[1] - p.poolPrice.value) > 0.001) { mismatch.push({ id: p.id, logged: last[1], close: p.poolPrice.value }); pts.push([t1, p.poolPrice.value]); }
     series[p.id] = pts;
   }
   const f = state.fault ? [ms(state.fault.from), ms(state.fault.to)] : null;
@@ -74,7 +74,7 @@ export function chartBlock(state, onMark) {
   const { d, svg } = renderChart(state, onMark);
   const win = `${hm(new Date(d.t0).toISOString())} to ${hm(new Date(d.t1).toISOString())} UTC`;
   const leg = (cls, t) => h("span", { class: "px-lg" }, h("i", { class: cls }), t);
-  const note = d.mismatch.map((x) => ` The last logged trade in the ${NAMES[x.id]} pool ended at ${(x.logged * 100).toFixed(1)}%, but the pool read ${(x.close * 100).toFixed(1)}% at the close, so the chart ends at the close price.`).join("");
+  const note = d.mismatch.map((x) => ` The last logged trade in the ${NAMES[x.id]} pool ended at ${(x.logged * 100).toFixed(1)}%, but the pool read ${(x.close * 100).toFixed(1)}% at the close. The chart draws the logged trades, then a step to the close price at the end.`).join("");
   const fairNote = d.fair ? "The run saved one fair price, at the open (the blue dot). It kept no fair price series, so no fair line is drawn." : "The run kept no fair price samples, so no fair line is drawn.";
   return h("section", { class: "px-chart", "aria-label": "Price chart" },
     h("div", { class: "px-legend" }, d.fair ? leg("lg-fair", "fair at open") : null, leg("lg-m", "Mercatrix"), leg("lg-n", "Naive script"), leg("lg-s", "Seeded only"), leg("lg-band", "sources disagree"), leg("lg-hold", "keeper holding")),
