@@ -457,7 +457,7 @@ function createRun(options, deps) {
           run.settlement = {
             status: r.status, outcome: r.outcome, atMs: clock.nowMs(), endMs, averages: r.averages ?? null, mean: r.mean ?? null,
             counts: { coinbase: inWindow("coinbase"), kraken: inWindow("kraken") }, candles, attempts: attempt, rule: r.rule,
-            heldReason: r.heldReason, samplesFile: store.samplesFile, resolveSignatures: {}, claimSignatures: {}, settledValues: {},
+            heldReason: r.heldReason, samplesFile: store.samplesFile, resolveSignatures: {}, resolveAtMs: {}, claimSignatures: {}, settledValues: {},
           };
           break;
         }
@@ -478,6 +478,7 @@ function createRun(options, deps) {
       if (!s.resolveSignatures[p.id]) {
         await clock.sleep(Math.max(0, pool.endTs * 1000 - clock.nowMs()));
         s.resolveSignatures[p.id] = await chain.resolve(pool.pda, s.outcome.toLowerCase(), await actionIntentId(run.runId, "resolve", pool.pda));
+        (s.resolveAtMs ??= {})[p.id] = clock.nowMs();
         if (p.id === keeperPoolId() && run.lastAction?.kind === "Settle") run.lastAction.signature = s.resolveSignatures[p.id];
         save();
       }

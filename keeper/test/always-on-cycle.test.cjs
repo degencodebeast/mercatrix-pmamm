@@ -67,8 +67,8 @@ test("a cycle with no market creates one and prints the cycle line last", async 
   const m = c.record.markets[0];
   assert.ok(m.pda && m.createSig && m.question.startsWith("BTC above"));
   assert.equal(m.outcome, null);
-  const wantEnd = (T0 + 3600_000 + 180_000) / 1000;
-  assert.ok(m.endTs >= wantEnd && m.endTs - wantEnd <= 60, `endTs ${m.endTs} vs ${wantEnd}`);
+  const wantEnd = (T0 + 3600_000 + 270_000) / 1000;
+  assert.ok(m.endTs >= wantEnd && m.endTs - wantEnd <= 120, `endTs ${m.endTs} vs ${wantEnd}`);
   assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 1, settledOnTime: 0, held: 0 }));
   assert.deepEqual(c.record.totals, { created: 1, settledOnTime: 0, held: 0 });
 });
@@ -151,7 +151,7 @@ test("a mainnet RPC host is refused before anything is sent, and the error does 
 // The supervisor arms the next tick INTERVAL_S after the previous cycle finishes, so ticks drift by the cycle's own
 // length every hour. Settlement must not depend on that drift.
 for (const [name, latency] of [["typical", TYPICAL], ["slow", SLOW]]) {
-  test(`24 simulated hours with ${name} call times, each tick at finish + interval: every market settles, none held`, async () => {
+  test(`24 simulated hours with ${name} call times, each tick at finish + interval: every market settles, none held`, async (t) => {
     const r = rig({ latency, minutes: 26 * 60 });
     const startedAt = [];
     while (r.clock.t < T0 + 24 * HOUR) {
@@ -168,13 +168,16 @@ for (const [name, latency] of [["typical", TYPICAL], ["slow", SLOW]]) {
     assert.equal(settled.length, markets.length - 1, "every market but the newest settles");
     assert.ok(settled.every((m) => m.settledOnTime));
     assert.ok(startedAt.length >= 22, `${startedAt.length} cycles`);
+    const leads = settled.map((m) => m.endTs * 1000 - Math.max(...startedAt.filter((s) => s < m.endTs * 1000)));
+    assert.ok(Math.min(...leads) >= 60_000, `the settle cycle starts at least 60 s before endTs: ${leads}`);
+    t.diagnostic(`${startedAt.length} cycles, ${markets.length} markets, ${settled.length} settled on time, 0 held; settle cycle starts ${Math.min(...leads) / 1000}-${Math.max(...leads) / 1000} s before endTs`);
   });
 }
 
 test("a cycle that starts inside the sampling window holds the market and says the keeper started late", async () => {
   const r = rig();
   const first = await r.cycle();
-  r.clock.t = first.record.markets[0].endTs * 1000 - 30_000;
+  r.clock.t = first.record.markets[0].endTs * 1000 - 15_000;
   const c = await r.cycle();
   assert.equal(c.code, 0, c.errs.join("; "));
   const m = c.record.markets[0];

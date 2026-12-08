@@ -21,16 +21,17 @@ export function ageText(ms) {
 export function alwaysOnModel(rec, nowMs) {
   const at = Date.parse(rec?.updatedAt);
   if (!rec || !Array.isArray(rec.markets) || !Number.isFinite(at)) return null;
+  const markets = rec.markets.filter((m) => m !== null && typeof m === "object");
   const age = Math.max(0, nowMs - at);
   const d = new Date(at);
   const t = rec.totals ?? {};
-  const count = (k, f) => (Number.isFinite(t[k]) ? t[k] : rec.markets.filter(f).length);
+  const count = (k, f) => (Number.isFinite(t[k]) ? t[k] : markets.filter(f).length);
   return {
     live: age < FRESH_MS,
     age: ageText(age),
     updated: `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} UTC`,
     totals: { created: count("created", (m) => m.pda), settledOnTime: count("settledOnTime", (m) => m.settledOnTime), held: count("held", (m) => m.held) },
-    markets: rec.markets.slice(-SHOWN).reverse(),
+    markets: markets.slice(-SHOWN).reverse(),
   };
 }
 
@@ -52,7 +53,7 @@ export function alwaysOnBlock(rec, { url = ALWAYS_ON_URL, nowMs = Date.now(), fa
   const head = h("h2", {}, "Always-on keeper on devnet");
   if (!url) return h("section", { class: "px-ao", "aria-label": "Always-on keeper" }, head, h("p", { class: "px-empty", role: "status" }, "Starts after deploy"));
   const m = alwaysOnModel(rec, nowMs);
-  if (!m) return h("section", { class: "px-ao", "aria-label": "Always-on keeper" }, head, h("p", { class: "px-empty", role: "status" }, failed ? "The record could not be read." : "Loading the record…"));
+  if (!m) return h("section", { class: "px-ao", "aria-label": "Always-on keeper" }, head, h("p", { class: "px-empty", role: "status" }, failed || rec != null ? "The record could not be read." : "Loading the record…"));
   const label = m.live ? "Live on devnet" : "Stale";
   const t = m.totals;
   return h("section", { class: "px-ao px-c", "aria-label": "Always-on keeper", "data-label": label, "data-state": m.live ? "live" : "stale" },
@@ -61,5 +62,5 @@ export function alwaysOnBlock(rec, { url = ALWAYS_ON_URL, nowMs = Date.now(), fa
       num(t.created), ` hourly markets created, `, num(t.settledOnTime), ` settled on time, `, num(t.held), " held"),
     h("p", { class: "small px-ao-u" }, `last updated ${m.updated}`, m.live ? "" : `, ${m.age} ago`),
     m.markets.length ? h("ul", { class: "px-ao-list" }, m.markets.map(marketRow)) : h("p", { class: "px-empty", role: "status" }, "No markets yet. The first one is created on the next hour."),
-    source("Source: the keeper's record.json, written once an hour by a keeper with keeping off. A market counts as on time when it resolves within 10 minutes after it ends."));
+    source("Source: the keeper's record.json, written once an hour by a keeper with keeping off. A market counts as on time when the keeper's recorded resolve time is within 10 minutes after it ends."));
 }

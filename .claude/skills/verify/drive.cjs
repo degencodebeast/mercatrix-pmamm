@@ -61,6 +61,7 @@ const aoMarkets = [{ endAgo: 400, outcome: "YES" }, { endAgo: 340, outcome: "NO"
 files["/__v/ao-fresh.json"] = Buffer.from(JSON.stringify(AO(12, aoMarkets)));
 files["/__v/ao-stale.json"] = Buffer.from(JSON.stringify(AO(5 * 60 + 7, aoMarkets.slice(0, 4))));
 files["/__v/ao-empty.json"] = Buffer.from(JSON.stringify(AO(3, [])));
+files["/__v/ao-bad.json"] = Buffer.from(JSON.stringify({ ...AO(3, []), markets: "not a list" }));
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css" };
 function makeServer() {
@@ -471,6 +472,9 @@ async function main() {
         await shot(page, `3-evidence-always-on-${v}`);
         await page.close();
       }
+      page = await open(D, `${fx("list", "state.json")}&ao=/__v/ao-bad.json`, "#evidence");
+      check("always-on malformed record: says it could not be read", (await page.locator(".px-ao").innerText()).replace(/\s+/g, " ").trim() === "Always-on keeper on devnet The record could not be read.");
+      await page.close();
       page = await open(D, fx("list", "state.json"), "#evidence");
       check("always-on without a URL: Starts after deploy and nothing else", (await page.locator(".px-ao").innerText()).replace(/\s+/g, " ").trim() === "Always-on keeper on devnet Starts after deploy");
       await page.close();
