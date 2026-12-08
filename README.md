@@ -147,6 +147,49 @@ To run the tests:
 cd keeper && npm test
 ```
 
+## Why the pm-AMM, and what we did on it
+
+The pm-AMM prices YES with a normal curve of its reserves, `P = Phi((y - x) / L)`. It models the outcome price as a
+Gaussian score, so the loss to arbitrage is the same share of pool value at every price, and the dynamic form
+shrinks liquidity as `L0 * sqrt(T - t)` toward expiry (Moallemi and Robinson, "pm-AMM: A Uniform AMM for
+Prediction Markets", paradigm.xyz/2024/11/pm-amm; `@pm-amm/sdk` llms.txt).
+
+Why it fits a launch tool better than the alternatives:
+
+- Constant-product and LMSR pools lose a large share of value to arbitrage near prices of 0 and 1 (same paper).
+  Short "BTC above K" markets reach those prices near expiry.
+- An order book quotes only while someone posts orders. A creator here makes one deposit and leaves.
+- A parimutuel pool has no price until close. The scanner needs a live price to compare with a fair model.
+  These last two points follow from how those designs work; the pm-AMM sources do not compare them.
+
+What it makes possible for Mercatrix:
+
+- One deposit opens a market at any price from 1% to 99% (predict-pm-amm.dev), so we open at the fair price. In
+  our simulation, seeding at fair cut the creator's loss from 101 to 28.5 mUSDC per run.
+- The pool always quotes, so the scanner can measure each pool's gap to fair.
+- Our simulator matches the chain: 5 mUSDC into a 50 mUSDC pool at 23% gave 33.25% in simulation and 33.27% on
+  devnet.
+- Any wallet can add liquidity. A second wallet added 5 mUSDC to a market it did not create, withdrew and redeemed
+  it on devnet (docs/THIRD_PARTY_LP.md).
+
+One limit: only the market creator resolves, with no oracle or dispute step. That is why Mercatrix publishes its
+settlement inputs and candle links. The 2% fee goes to the DAO and the creator only, so other LPs earn no fee.
+
+On-chain activity on the pm-AMM devnet program, counted on 8 Dec 2026 at 18:09 UTC with
+`node tools/traction/traction.cjs` (public devnet RPC, read-only):
+
+| Measure | Count |
+|---|---|
+| pm-AMM markets created by Mercatrix | 29 (keeper 15, browser launches 8, local test keeper 5, always-on server 1) |
+| Markets resolved by Mercatrix | 24 |
+| Swaps into Mercatrix markets | 198, from 7 wallets |
+| Volume and fees on those swaps | 364.2 mUSDC volume, 7.28 mUSDC fees |
+| Wallets funded by the site's test-token airdrop | 27 |
+
+These are real devnet transactions, almost all from 8 December. They are not outside traction. The 27 airdrop
+wallets are mostly our own tests and checks, a wallet is not a person, and no outside wallet has traded a
+Mercatrix market yet. Volume counts only swaps with a mUSDC leg.
+
 ## Built during this hackathon
 
 All of the pm-AMM work below is new for this hackathon:
