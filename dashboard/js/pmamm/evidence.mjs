@@ -13,7 +13,7 @@ function backtest() {
   const b = BACKTEST;
   return h("div", { class: "px-block" },
     claim(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " against ", num(b.fifty.text),
-      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events. Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
+      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events. Lower is better. Each event averages six strike levels, and our price ran above the outcome at five of the six. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
     source(b.source));
 }
 
@@ -22,7 +22,8 @@ function guard() {
   return h("div", { class: "px-block" },
     claim(SIMULATION.label, "The hold against a one-source cron script, under a feed fault. In a simulation of ", num(g.paths.text), " paths with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
       num(g.mercatrix.text.replace("-", "")), " ± ", num(g.mercatrixSe.text), " mUSDC a run with the hold and ", num(g.naive.text.replace("-", "")), " ± ", num(g.naiveSe.text),
-      " mUSDC with the script. The hold saved ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run, and did better in ", num(`${g.better.text}%`), " of paths. The informed trader acts before the keeper. Not run on devnet."),
+      " mUSDC with the script. In the same fair rerun a pool seeded at fair and left alone lost ", num(g.seeded.text.replace("-", "")), " ± ", num(g.seededSe.text),
+      " mUSDC, less than either keeper. The hold saved ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run, and did better in ", num(`${g.better.text}%`), " of paths. The informed trader acts before the keeper. Not run on devnet."),
     source(g.source));
 }
 
@@ -31,10 +32,10 @@ function keeping() {
   const row = (first, diff, se, better) => h("tr", {},
     h("td", { "data-label": SIMULATION.label }, first, " ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, diff, " ± ", num(se), " mUSDC ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, num(`${better}%`), " of paths ", chip(SIMULATION.label)));
   const rows = k.rows.map((r) => row([num(`${r.share.text}%`), " of orders informed"], num(r.diff.text), r.se.text, r.better.text));
-  rows.push(row("All orders informed", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
+  rows.push(row("All orders informed (fair rerun, a different keeper)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
   return h("div", { class: "px-block" },
     claim(SIMULATION.label, "Keeping helps only with heavy uninformed flow. In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
-      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see. A creator cannot know the informed share, so keeping is off by default."),
+      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given a better volatility input than the real feed. Keeping does not beat seeding for the creator in general. A creator cannot know the informed share, so keeping is off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
       head(["Informed share", "Keeping minus seeded only, creator result a run", "Keeping better in"]), h("tbody", {}, rows))),
     source(k.source));

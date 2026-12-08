@@ -42,6 +42,8 @@ export const SIMULATION = {
     saved: n("45", SIM.md, 81, "+45 ± 11, better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.mean", digits: 0 }),
     savedSe: n("11", SIM.md, 81, "+45 ± 11, better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.se", digits: 0 }),
     better: n("67", SIM.md, 81, "better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.aBetterShare", digits: 0, scale: 100 }),
+    seeded: n("-26", SIM.md, 81, "| -26 ± 3 |", { file: FAIR, path: "cases.1.seeded.creator.mean", digits: 0 }),
+    seededSe: n("3", SIM.md, 81, "| -26 ± 3 |", { file: FAIR, path: "cases.1.seeded.creator.se", digits: 0 }),
     paths: n("300", SIM.md, 62, "300 paths per case", { file: FAIR, path: "n", digits: 0 }),
     fault: n("0.5", SIM.md, 81, "0.5% fault"),
     source: `Source: ${SIM.md} (fair rerun, the 0.5% fault row, line 81), ${FAIR}.`,
@@ -56,7 +58,7 @@ export const SIMULATION = {
     allInformed: { diff: n("-22", SIM.md, 80, "-22 ± 15, better in 19%"), se: n("15", SIM.md, 80, "-22 ± 15, better in 19%"), better: n("19", SIM.md, 80, "better in 19%") },
     flow: n("720", SIM.md, 231, "720 mUSDC an hour"),
     pool: n("200", SIM.md, 231, "200 mUSDC pool"),
-    source: `Source: ${SIM.md} (lines 220 to 223 after the bug fix, line 80, lines 229 to 232), ${FIXED}.`,
+    source: `Source: ${SIM.md} (rows: lines 220 to 223, the pre-registered run after the bug fix, ${FIXED}; last row: line 80, the fair rerun with a different keeper, ${FAIR} cases.0.mercMinusSeeded; limits: lines 229 to 236).`,
   },
 };
 
