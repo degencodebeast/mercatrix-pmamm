@@ -176,6 +176,18 @@ function run1Rows(run1) {
   return run1.pools.map((p) => ({ title: p.title, total: metric(p.creator.total, `${one(p.creator.total.value)} mUSDC`), trades: metric(p.trades, String(p.trades.value)) }));
 }
 
+function ranking(pools) {
+  const byId = Object.fromEntries(pools.map((p) => [p.id, p]));
+  if (!byId.naive || !byId.mercatrix) return null;
+  const f = LAST_RUN;
+  return {
+    label: "Devnet", naive: metric(byId.naive.creator.total, `${one(byId.naive.creator.total.value)} mUSDC`), mercatrix: metric(byId.mercatrix.creator.total, `${one(byId.mercatrix.creator.total.value)} mUSDC`),
+    ahead: byId.naive.creator.total.value > byId.mercatrix.creator.total.value,
+    source: `Source: ${f}, pools.naive.creator.total and pools.mercatrix.creator.total.`,
+    sourceLink: { label: "run 2 pool totals", path: LAST_RUN },
+  };
+}
+
 function run2Model(state, run1) {
   const byId = Object.fromEntries(state.pools.map((p) => [p.id, p]));
   const fault = state.fault;
@@ -212,12 +224,7 @@ function run2Model(state, run1) {
       source: `Source: ${f} settlement.walletCheck; the gap recorded during the run is ${RUN2_DIR}/state.json settlement.walletCheck.diff (0.000038 mUSDC, run folder, not in git). Rebuilt read-only from chain history with ${RECOMPUTE} (per pool: 0, 0 and 0 raw units).`,
       sourceLink: { label: "run 2 settlement check", path: LAST_RUN },
     },
-    ranking: {
-      label: "Devnet", naive: metric(byId.naive.creator.total, `${one(byId.naive.creator.total.value)} mUSDC`), mercatrix: metric(byId.mercatrix.creator.total, `${one(byId.mercatrix.creator.total.value)} mUSDC`),
-      ahead: byId.naive.creator.total.value > byId.mercatrix.creator.total.value,
-      source: `Source: ${f}, pools.naive.creator.total and pools.mercatrix.creator.total.`,
-      sourceLink: { label: "run 2 pool totals", path: LAST_RUN },
-    },
+    ranking: ranking(state.pools),
     amendment: {
       proposedAt: RUN2.proposedAt, extra: RUN2.extra, capOut: RUN2.capOut, capIn: RUN2.capIn, spent: RUN2.spent, budget: RUN2.budget, minutes: RUN2.minutes,
       source: `${RUN2.source} The change is committed on branch unit/a6-run2 as ad80f65 and reverted here.`,
@@ -250,6 +257,8 @@ export function devnetModel(state, source, run1 = null) {
     holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
     controls: controls(state.controls, !!state.settlement),
     settlement: settlement(state.settlement, state.market),
+    ranking: state.pools.every((p) => p.creator.basis === "settled") ? ranking(state.pools) : null,
+    outcome: state.settlement?.outcome ?? null,
     run2: state.run.id === RUN2_ID && state.settlement?.walletCheck && run1 ? run2Model(state, run1) : null,
   };
 }

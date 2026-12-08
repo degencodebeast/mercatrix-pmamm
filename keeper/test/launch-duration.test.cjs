@@ -41,18 +41,28 @@ test("the toggle is disabled at 7 minutes with the reason, enabled at 30 and 60 
     assert.equal(sw(m).attrs.disabled, undefined);
     assert.equal(sw(m).attrs["aria-checked"], "false");
     const note = v.textOf(v.find(setupView(v, { minutes: m }), "keep-note"));
-    assert.match(note, /heavy uninformed flow/);
+    assert.match(note, /casual bets outnumber fast informed traders/);
     assert.match(note, /Keep this tab open\. Never re-prices in the last 10 minutes\./);
   }
 });
 
-test("the duration choice labels each length with its backtest", async () => {
+test("the duration buttons show the length and chip only; one line under them holds the Brier details", async () => {
   const v = await view();
-  const t = (m) => v.textOf(v.find(setupView(v, { minutes: 7 }), `dur-${m}`));
-  assert.match(t(7), /7 min.*Backtested on 6,179 seven-minute BTC events \(Brier 0\.12 vs 0\.25 for a 50% guess\).*BACKTEST/);
-  assert.match(t(30), /30 min.*Backtested on 1,441 thirty-minute BTC events \(Brier 0\.12 vs 0\.25\)/);
-  assert.match(t(60), /Backtested on 720 one-hour BTC events \(Brier 0\.13 vs 0\.25\)/);
-  assert.doesNotMatch(t(7) + t(30), /Not tested/);
+  const root = setupView(v, { minutes: 7 });
+  for (const m of [7, 30, 60]) assert.match(v.textOf(v.find(root, `dur-${m}`)), new RegExp(`^${m} min\\s*BACKTEST$`));
+  assert.match(v.textOf(v.find(root, "dur-brier")), /^Backtested fair price\. Brier 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess\./);
+  assert.match(v.textOf(v.find(root, "dur-limit")), /One 30-day window of BTC/);
+  assert.match(v.textOf(v.find(root, "dur-src")), /Source: backtest/);
+});
+
+test("the launch tab explains the product, the wallet step and the terminal fold", async () => {
+  const v = await view();
+  const root = setupView(v, { minutes: 30 });
+  assert.match(v.textOf(v.find(root, "launch-explain")), /^On pm-AMM, whoever creates a market funds its pool and settles the winner\..*You sign the result; it is not an oracle\.$/);
+  const t = v.textOf(v.find(root, "step-wallet"));
+  assert.match(t, /Get free devnet test funds/);
+  assert.match(t, /A burner is a temporary wallet kept in this browser\. mUSDC is free devnet test money with no real value\./);
+  assert.match(v.textOf(v.find(root, "terminal-fold")), /^Run from your terminal \(devnet CLI\)/);
 });
 
 test("the deposit is capped at 3 when keeping is on, 4 when off", async () => {
