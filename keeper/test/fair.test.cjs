@@ -108,6 +108,15 @@ test("fairPrice throws RangeError on a NaN, non-finite or non-positive mean spot
   }
 });
 
+test("fairPrice throws RangeError on a non-finite endMs, nowMs or spot atMs", () => {
+  for (const bad of [NaN, Infinity, -Infinity, undefined, "1796700000000"]) {
+    assert.throws(() => fairPrice(baseInput({ endMs: bad })), RangeError, `endMs ${String(bad)}`);
+    assert.throws(() => fairPrice(baseInput({ nowMs: bad })), RangeError, `nowMs ${String(bad)}`);
+    const spots = [{ source: "coinbase", price: 47600, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: bad }];
+    assert.throws(() => fairPrice(baseInput({ spots })), RangeError, `atMs ${String(bad)}`);
+  }
+});
+
 function readings(seed, n) {
   const r = rng(seed);
   let s = 47600;
