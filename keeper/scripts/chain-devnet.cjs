@@ -5,6 +5,7 @@
 // Pass: every action has a signature, the restart sends nothing, and the creator's mUSDC change equals minus the
 // DAO half of the USDC-leg fee and the accounting.cjs total, each within 0.00001.
 // Usage: node --env-file=.env scripts/chain-devnet.cjs. Prints statuses, signatures and deltas only.
+const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -83,8 +84,11 @@ async function main() {
   const held = await chain.balances(created.pda);
   const amountB = Math.floor(held.yes / 2);
   const idB = await intentId(runId, created.pda, 2, "yesToNo", amountB);
-  close(); // the child takes the journal lock; its SIGKILL leaves a stale lock the restart takes over
+  close(); // the child takes the journal lock; its SIGKILL leaves the lock behind
   const killed = await runChild([journalFile, created.pda, String(amountB), idB]);
+  // The child has exited, so its lock is stale. The journal never takes over a lock, so remove it here.
+  fs.rmSync(`${journalFile}.lock`, { force: true });
+  say({ step: "removed the killed child's journal lock", file: `${path.basename(journalFile)}.lock` });
   const restart = makeChain(journalFile);
   const recB = restart.journal.get(idB);
   say({ step: "swap yesToNo (child killed after send)", exit: killed.code, signal: killed.signal, journal: recB?.status ?? null, signature: recB?.signature ?? null, err: killed.err || undefined });
