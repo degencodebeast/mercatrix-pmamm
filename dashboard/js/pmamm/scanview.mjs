@@ -1,6 +1,6 @@
 import { h, flap } from "../dom.mjs";
 import { chip } from "./chip.mjs";
-import { DEFAULT_ROWS, whyAfterTrade } from "./scan.mjs";
+import { DEFAULT_ROWS, reasonSentence, whyAfterTrade } from "./scan.mjs";
 import { idleAgo, pct, pctFloor, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, STATE_WORD, doneMessage, sentUsdc, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
@@ -32,7 +32,7 @@ export function tradePanel(row, trade, view) {
         ? h("p", {}, slippageMessage(e))
         : ERROR_COPY[e.kind]
         ? h("p", {}, ERROR_COPY[e.kind], e.kind === "unknown" && e.signature ? [" ", h("a", { href: solscanTx(e.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(e.signature)}, Solscan ↗`)] : null)
-        : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " and paste your address: ", h("span", { class: "mono" }, e.address || ""), "."),
+        : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " for address ", h("span", { class: "mono" }, e.address || ""), "."),
       h("button", { class: "btn ghost", type: "button", id: `retry-${row.pda}`, onclick: () => view.onRetry(row.pda) }, "Try again")));
   }
   return h("div", { class: "px-trade", "data-pda": row.pda }, ...out);
@@ -40,7 +40,7 @@ export function tradePanel(row, trade, view) {
 
 export function action(row, trade, view) {
   if (!row.tradable) {
-    return h("div", { class: "px-c px-act", "data-h": "" }, h("span", { class: "px-blocked" }, h("span", {}, h("b", {}, "Can’t trade:"), " ", row.blockedReason)));
+    return h("div", { class: "px-c px-act", "data-h": "" }, h("span", { class: "px-blocked" }, h("span", {}, h("b", {}, "Can't trade."), " ", reasonSentence(row.blockedReason))));
   }
   const busy = trade && trade.status === "running";
   // aria-disabled, not disabled: the button keeps keyboard focus and a redraw can restore it.
@@ -53,8 +53,8 @@ function rowView(row, view) {
   const trade = view.trades.get(row.pda);
   const urgent = row.secondsLeft < 120;
   const tag = row.tested
-    ? h("span", { class: "px-tested", title: "One-hour BTC market: the kind our fair price was tested on (720 events)." }, "TESTED")
-    : h("span", { class: "px-untested", title: "Our fair price was not backtested on this kind of market." }, "Model price, not backtested");
+    ? h("span", { class: "px-tested", title: "One-hour BTC market, tested on 720 events." }, "TESTED")
+    : h("span", { class: "px-untested", title: "Not tested on this market type." }, "Model price, not backtested");
   const live = afterPriceUntilNewerScan(trade, view.scannedMs);
   const why = (live ? whyAfterTrade(row, live.after) : row.why).split(/(?<=\.) (?=[A-Z])/);
   return h("li", { class: "px-row", "data-pda": row.pda },
@@ -88,13 +88,13 @@ export function renderScan(view) {
     h("span", {}, h("b", { class: "px-flagged" }, num(header.flagged)), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged"),
     header.unparsed > 0 ? h("span", { class: "small" }, num(header.unparsed.toLocaleString("en-US")), " ", unparsedNote(header.unparsed)) : null,
     h("span", { class: "tag solid" }, "DEVNET, TEST MONEY"),
-    header.rpcFallback ? h("span", { class: "tag hot" }, "PUBLIC RPC") : null,
-    header.rpcFallback ? h("span", { class: "small" }, "Our RPC is not answering; using the public one. Updates may be slower.") : null));
+    header.rpcFallback ? h("span", { class: "tag hot" }, "PUBLIC NODE") : null,
+    header.rpcFallback ? h("span", { class: "small" }, "Our Solana connection is down. Using the public node, so updates may be slower.") : null));
 
   if (header.stale) root.append(banner("stale", "STALE FEED", header.staleNote));
-  if (header.sponsorEmpty) root.append(banner("sponsor", "SPONSOR EMPTY", "One-tap trades are paused: the sponsor that funds burner wallets is empty or busy. Get devnet SOL at faucet.solana.com and paste your address, or try again later."));
+  if (header.sponsorEmpty) root.append(banner("sponsor", "SPONSOR EMPTY", "One-tap trades are paused. The sponsor wallet is empty or busy. Get devnet SOL at faucet.solana.com, or try again later."));
 
-  root.append(h("p", { class: "px-intro" }, "Live pm-AMM strike markets on devnet (BTC, SOL, ETH). A market is flagged when its pool price is further from our fair price than the fair price’s band plus the 2% fee. Sorted by gap to our fair price, tested markets first."));
+  root.append(h("p", { class: "px-intro" }, "Live BTC, SOL, and ETH markets on devnet. Sorted by gap to fair price, with tested markets at the top."));
 
   if (header.flagged === 0 || rows.length === 0) {
     root.append(h("div", { class: "px-empty", "data-label": "Devnet" }, h("b", {}, "No market is further from fair than its band plus the fee."),
@@ -109,6 +109,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” marks one-hour BTC markets, the length the scanner checks against our backtest (720 events). Sizes move the pool half way to our fair price, up to 10 mUSDC. Markets whose fair price is under 0.1% sort last, because their gap is just the pool price. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC and the size shown is what it sends."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using a sponsored devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. “Tested” marks one-hour BTC markets, the length the scanner checks against our backtest (720 events). Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
   return root;
 }

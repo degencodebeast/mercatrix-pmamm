@@ -1,9 +1,16 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 
+const GH = "https://github.com/degencodebeast/mercatrix-pmamm/blob/main/";
 export const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
-export const source = (text) => h("p", { class: "small px-source" }, text);
 export const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+export const source = (item) => {
+  if (typeof item === "string") return h("p", { class: "small px-source" }, item);
+  return h("div", { class: "small px-source" },
+    "Source: ",
+    item.path ? link(`${GH}${item.path}`, `${item.label} ↗`) : item.label,
+    item.details ? h("details", { class: "px-src-d" }, h("summary", {}, "Details"), h("span", {}, item.details)) : null);
+};
 export const head = (cols) => h("thead", {}, h("tr", {}, cols.map((x) => h("th", {}, x))));
 export const cell = (label, ...kids) => h("span", { class: "px-c px-in", "data-label": label }, ...kids, " ", chip(label));
 export const kicker = (text, cls = "") => h("span", { class: `px-k ${cls}`.trim() }, text);

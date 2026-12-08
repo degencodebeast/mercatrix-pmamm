@@ -1,5 +1,5 @@
 import { h, s } from "../dom.mjs";
-import { hm, tsHms } from "./evidence-ui.mjs";
+import { hm, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
 
 const W = 1200, X0 = 56, X1 = 930, Y0 = 44, Y1 = 270, KY = 296, AX = 330;
@@ -60,7 +60,7 @@ export function renderChart(state, onMark) {
   if (d.fault && d.holds) kids.push(s("text", { x: X(d.fault[0]) + 4, y: Y1 - 8, class: "bandl" }, `${d.holds} HOLDS, NO TRADES`));
   const ends = spread(["naive", "seeded", "mercatrix"].map((id) => ({ id, y: Y(d.series[id].at(-1)[1]) + 4, v: d.series[id].at(-1)[1] })), 16);
   for (const e of ends) kids.push(s("text", { x: X1 + 10, y: e.y, class: `end e-${e.id}` }, `${NAMES[e.id]} ${(e.v * 100).toFixed(1)}%`));
-  kids.push(s("text", { x: X1 + 10, y: KY + 4, class: "end" }, `Mercatrix keeper: ${d.done ? "market ended" : "running"}`));
+  kids.push(s("text", { x: X1 + 10, y: KY + 4, class: "end" }, `Mercatrix keeper, ${d.done ? "ended" : "running"}`));
   kids.push(s("line", { x1: X0, x2: X1, y1: AX - 12, y2: AX - 12, class: "kl" }));
   const span = (d.t1 - d.t0) / 60000, tick = span > 30 ? 10 : 5;
   const first = Math.ceil(d.t0 / (tick * 60000)) * tick * 60000;
@@ -74,11 +74,12 @@ export function chartBlock(state, onMark) {
   const { d, svg } = renderChart(state, onMark);
   const win = `${hm(new Date(d.t0).toISOString())} to ${hm(new Date(d.t1).toISOString())} UTC`;
   const leg = (cls, t) => h("span", { class: "px-lg" }, h("i", { class: cls }), t);
-  const note = d.mismatch.map((x) => ` The last logged trade in the ${NAMES[x.id]} pool ended at ${(x.logged * 100).toFixed(1)}%, but the pool read ${(x.close * 100).toFixed(1)}% at the close. The chart draws the logged trades, then a step to the close price at the end.`).join("");
-  const fairNote = d.fair ? "The run saved one fair price, at the open (the blue dot). It kept no fair price series, so no fair line is drawn." : "The run kept no fair price samples, so no fair line is drawn.";
+  const note = d.mismatch.map((x) => ` ${NAMES[x.id]} last logged trade was ${(x.logged * 100).toFixed(1)}%, closing at ${(x.close * 100).toFixed(1)}%.`).join("");
+  const fairNote = d.fair ? "Only the opening fair price (blue dot) was saved." : "No fair price samples were saved.";
   return h("section", { class: "px-chart", "aria-label": "Price chart" },
     h("div", { class: "px-legend" }, d.fair ? leg("lg-fair", "fair at open") : null, leg("lg-m", "Mercatrix"), leg("lg-n", "Naive script"), leg("lg-s", "Seeded only"), leg("lg-band", "sources disagree"), leg("lg-hold", "keeper holding")),
     h("div", { class: "px-ch-head" }, h("h2", {}, "Pool prices and fair price"), h("span", { class: "small" }, `times in UTC · ${win} · pools DEVNET`)),
     h("div", { class: "px-scroll" }, svg),
-    h("p", { class: "px-cap" }, `Click a T to find that trade in the trade log. T: Mercatrix traded. The shaded band is the scripted fault window, ${hm(new Date(d.fault ? d.fault[0] : d.t0).toISOString())} to ${hm(new Date(d.fault ? d.fault[1] : d.t0).toISOString())}, when Coinbase and Kraken disagreed. The keeper holding bar sits under the chart. The individual holds are not time stamped in the published file, so they are shown as a count, not as H markers. ${fairNote} Window ${win}.${note} Source: ${LAST_RUN}, trades and fault.`));
+    h("p", { class: "px-cap" }, `Click any T to jump to that Mercatrix trade in the log. The shaded band marks the scripted fault (${hm(new Date(d.fault ? d.fault[0] : d.t0).toISOString())} to ${hm(new Date(d.fault ? d.fault[1] : d.t0).toISOString())} UTC), when Coinbase and Kraken disagreed. Holds show as a count because individual hold times were not saved. ${fairNote}${note}`),
+    source({ label: "devnet run trades", path: LAST_RUN, details: `Source: ${LAST_RUN}, trades and fault.` }));
 }
