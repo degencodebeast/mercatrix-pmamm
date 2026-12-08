@@ -235,7 +235,7 @@ export function createLaunch(deps) {
   }
 
   async function refreshFair() {
-    if (R) return;
+    if (R && !FINAL_PHASES.has(R.phase)) return;
     const nowMs = now();
     try {
       const [spots, w] = await Promise.all([feed.spots(nowMs), buildEwma(nowMs)]);
@@ -475,6 +475,7 @@ export function createLaunch(deps) {
       busy = false;
       changed();
     }
+    if (R && R.phase === "failed" && R.mode === "live") readWallet().then(changed, () => {});
   }
 
   function snapshot() {

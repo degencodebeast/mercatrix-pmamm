@@ -52,7 +52,7 @@ function wordTiles(word, size = "m") {
   return h("span", { class: `flap ${size}`, role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
 }
 
-function walletCard(s, a) {
+function walletCard(s, a, retry = false) {
   const w = s.wallet;
   const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "1"), "Get a devnet burner wallet")];
   if (w.status === "ready" || (w.status === "error" && w.address)) {
@@ -70,7 +70,8 @@ function walletCard(s, a) {
     kids.push(h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance again"));
   } else if (w.status === "ready") {
     kids.push(h("p", { class: "small" }, "0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit. The key stays in this browser."),
-      h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save the keypair file"));
+      h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save the keypair file"),
+      retry ? h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance and top up") : null);
   } else {
     kids.push(h("p", { class: "small" }, "A new keypair is made in this browser. The Mercatrix sponsor sends it 0.05 devnet SOL for fees and 5 test mUSDC. It is the market's creator and pays for its pool."),
       h("button", { class: "btn ghost", type: "button", id: "wallet-btn", disabled: w.status === "asking" || null, onclick: a.getWallet }, w.status === "asking" ? "Asking the sponsor…" : "Get a devnet burner wallet"));
@@ -84,7 +85,7 @@ function field(id, label, value, unit, attrs, onchange, locked) {
 }
 
 function fairCard(s) {
-  const p = s.run ? { ...s.run.fair, endMs: s.run.endTs * 1000, strike: s.run.strike, minutes: s.run.form.minutes } : s.preview && { ...s.preview, strike: s.form.strike, minutes: s.form.minutes };
+  const p = s.preview && { ...s.preview, strike: s.form.strike, minutes: s.form.minutes };
   const head = "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT";
   if (!p || p.F === undefined) return h("div", { class: "px-fairbox", id: "fair-card" }, h("p", { class: "label" }, head), h("p", { class: "px-empty", role: "status" }, p && p.reason ? p.reason : "Reading BTC prices from Coinbase and Kraken…"));
   const lo = Math.max(0, p.F - p.u);
@@ -117,8 +118,8 @@ function fairCard(s) {
 }
 
 function marketCard(s, a) {
-  const locked = Boolean(s.run);
-  const f = s.run ? s.run.form : s.form;
+  const locked = false;
+  const f = s.form;
   const lim = f.limits;
   return h("section", { class: "px-step-card", id: "step-market" },
     h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "2"), "Set your market"),
@@ -335,7 +336,7 @@ export function renderLaunch(s, a) {
       h("div", { class: "px-cards" }, poolCard(r), guardCard(r, s)),
       resultStrip(r) || lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
       done ? newRun(a) : null,
-      retry ? [h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);
+      retry ? [walletCard(s, a, true), h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);
   }
   return h("section", { class: "px-launch", id: "launch-root", "data-kind": s.wallet.status === "error" ? "sponsor-error" : s.wallet.status === "ready" ? "wallet" : "setup" },
     h("div", { class: "px-three" }, walletCard(s, a), marketCard(s, a), h("div", {}, launchCard(s, a), terminalCard(a))));

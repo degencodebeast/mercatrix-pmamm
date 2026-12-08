@@ -310,3 +310,22 @@ test("A stop from another tab during a slow step is not lost", async () => {
   assert.equal(a.c.snapshot().run.controls.status, "Stopped by creator");
   assert.equal(a.calls.swap.length, trades);
 });
+
+test("A run that failed for a short burner reads the balance, and the retry view refreshes the fair preview", async () => {
+  const s = setup();
+  const c = await s.ctl;
+  s.storage.setItem("mercatrix.burner.v1", "[]");
+  c.load();
+  c.setForm({ strike: 97_400, minutes: 7, deposit: 4 });
+  s.chainState.usdc = 1_000_000;
+  await c.start();
+  assert.equal(c.snapshot().run.kind, "failed");
+  assert.equal(c.snapshot().run.error, "usdc");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(c.snapshot().wallet.usdc, 1_000_000);
+  c.setForm({ deposit: 1 });
+  assert.equal(c.snapshot().form.deposit, 1);
+  await c.refreshFair();
+  assert.equal(c.snapshot().preview.ok, true);
+  assert.ok(c.snapshot().preview.F > 0);
+});
