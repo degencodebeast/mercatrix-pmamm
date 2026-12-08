@@ -9,7 +9,7 @@ const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 const { createChain } = require("../src/chain.cjs");
-const { createJournal, intentId } = require("../src/intents.cjs");
+const { createJournal, intentId, actionIntentId } = require("../src/intents.cjs");
 const { fileStore } = require("../src/node/journal.cjs");
 const { loadKeypairSigner } = require("../src/node/keypair.cjs");
 const { connectionFromEnv } = require("../src/node/connection.cjs");
@@ -68,7 +68,9 @@ async function main() {
   if (sol0 < MIN_SOL || b0.usdc / USDC < MIN_USDC) { say({ step: "stop", reason: `need ${MIN_SOL} SOL and ${MIN_USDC} mUSDC` }); process.exit(1); }
 
   const sigs = {};
-  const created = await chain.createMarket({ name: `mercatrix chain ${runId.slice(0, 16)}`, durationSecs: 420, seedBps: 3000, depositUsdc: DEPOSIT });
+  const name = `mercatrix chain ${runId.slice(0, 16)}`;
+  const idCreate = await actionIntentId(runId, "createMarket", name, Math.floor(Date.now() / 1000) + 420);
+  const created = await chain.createMarket({ name, durationSecs: 420, seedBps: 3000, depositUsdc: DEPOSIT, intentId: idCreate });
   sigs.create = created.signature;
   say({ step: "create", status: "confirmed", pda: created.pda, signature: created.signature });
   const startS = Math.floor(Date.now() / 1000) - 30;
@@ -104,7 +106,7 @@ async function main() {
   say({ step: "waiting", secs: Math.round(wait / 1000) });
   await sleep(Math.max(wait, 0));
 
-  sigs.resolve = await restart.chain.resolve(created.pda, "no");
+  sigs.resolve = await restart.chain.resolve(created.pda, "no", await actionIntentId(runId, "resolve", created.pda));
   say({ step: "resolve no", status: "confirmed", signature: sigs.resolve });
 
   const pre = await restart.chain.balances(created.pda);
@@ -115,7 +117,7 @@ async function main() {
     wallet: { yes: pre.yes / USDC, no: pre.no / USDC }, keeperUsdcNet: -BUY_RAW / USDC, feeShare: creatorFeeRaw / USDC, yesPrice: 0,
   });
 
-  sigs.claims = await restart.chain.claimAll(created.pda);
+  sigs.claims = await restart.chain.claimAll(created.pda, await actionIntentId(runId, "claimAll", created.pda));
   say({ step: "claimAll", status: "confirmed", signatures: sigs.claims });
 
   const b1 = await restart.chain.balances(created.pda);

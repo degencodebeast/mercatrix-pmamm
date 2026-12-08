@@ -13,11 +13,15 @@
 const STATUSES = Object.freeze(["signed", "sent", "confirmed", "failed", "expired"]);
 const FINAL = new Set(["confirmed", "failed", "expired"]);
 
-async function intentId(runId, pool, step, side, usdcIn) {
-  const text = JSON.stringify([String(runId), String(pool), Number(step), String(side), Number(usdcIn)]);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+async function sha256Hex(fields) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(fields)));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+const intentId = (runId, pool, step, side, usdcIn) => sha256Hex([String(runId), String(pool), Number(step), String(side), Number(usdcIn)]);
+
+// Non-swap writes: createMarket from (runId, name, planned endTs); resolve and claimAll from (runId, pda).
+const actionIntentId = (runId, action, ...fields) => sha256Hex([String(runId), String(action), ...fields.map(String)]);
 
 function createJournal(store) {
   const latest = new Map();
@@ -48,4 +52,4 @@ function memoryStore(lines = []) {
   return { lines, load: () => lines.slice(), append: (line) => { lines.push(line); } };
 }
 
-module.exports = { STATUSES, FINAL, intentId, createJournal, memoryStore };
+module.exports = { STATUSES, FINAL, intentId, actionIntentId, createJournal, memoryStore };

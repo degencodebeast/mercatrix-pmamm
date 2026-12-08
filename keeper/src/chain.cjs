@@ -49,6 +49,13 @@ function keypairSigner(keypair) {
   };
 }
 
+function requireIntent(id, action) {
+  if (typeof id !== "string" || !id) throw new ChainError(`chain: ${action} needs an intentId`);
+}
+
+// initializeMarket is the first program instruction of createMarket; its accounts start authority, market.
+const signedMarketPda = (ixs) => ({ pda: ixs.find((ix) => ix.programId.equals(PROGRAM_ID))?.keys[1]?.pubkey.toBase58() ?? null });
+
 function requireSignature(sig, action) {
   if (typeof sig !== "string" || sig.length < 64) throw new ChainError(`chain: ${action} returned no signature`);
   return sig;
@@ -162,7 +169,7 @@ function createChain({
     if (!raw) throw new ChainError("chain: signer returned no signature; nothing sent");
     const signature = utils.bytes.bs58.encode(raw);
     const wire = signed.serialize();
-    await call.onSigned?.({ signature, lastValidBlockHeight });
+    await call.onSigned?.({ signature, lastValidBlockHeight, ixs });
     let sent = true;
     try {
       await connection.sendRawTransaction(wire, { preflightCommitment: "confirmed" });
@@ -184,8 +191,8 @@ function createChain({
   }
   sdk.sendIxs = (ixs) => sendSigned(ixs);
 
-  const journalHooks = (id) => ({
-    onSigned: ({ signature, lastValidBlockHeight }) => journal.add(id, { status: "signed", signature, lastValidBlockHeight }),
+  const journalHooks = (id, extra) => ({
+    onSigned: ({ signature, lastValidBlockHeight, ixs }) => journal.add(id, { status: "signed", signature, lastValidBlockHeight, ...extra?.(ixs) }),
     onSent: () => journal.add(id, { status: "sent" }),
     onFinal: (r) => journal.add(id, r),
   });
@@ -200,6 +207,13 @@ function createChain({
     if (status !== "confirmed") throw new ChainError(`chain: intent ${id} is ${status}; not resent`, { signature: rec.signature, status });
     return { signature: rec.signature, status, sent: false };
   }
+
+  // One write per intent id: a journaled id is settled by its signature, never sent again. `fn` sends at most once
+  // and returns { signature, ... } (or null when there is nothing to send).
+  const journaled = (id, fn, extra) => exclusive(async () => {
+    const prev = journal.get(id);
+    return prev ? resumeIntent(id, prev) : fn();
+  }, journalHooks(id, extra));
 
   async function readPools(pdas) {
     await ensureDevnet();
@@ -231,19 +245,24 @@ function createChain({
       };
     },
 
-    createMarket: ({ name, durationSecs, seedBps, depositUsdc }) => exclusive(async () => {
+    // intentId from intents.actionIntentId(runId, "createMarket", name, endTs). On a resume `id` is null.
+    createMarket: async ({ name, durationSecs, seedBps, depositUsdc, intentId }) => {
+      requireIntent(intentId, "createMarket");
       if (!(durationSecs >= MIN_DURATION_SECS)) throw new ChainError(`chain: durationSecs must be at least ${MIN_DURATION_SECS}`);
-      const r = await sdk.send.createMarket({ name, durationSecs, initialPriceBps: seedBps, depositUsdc });
-      return { pda: r?.marketPda, id: String(r?.marketId), signature: requireSignature(r?.signature, "createMarket") };
-    }),
+      const r = await journaled(intentId, async () => {
+        const made = await sdk.send.createMarket({ name, durationSecs, initialPriceBps: seedBps, depositUsdc });
+        const signature = requireSignature(made?.signature, "createMarket");
+        if (journal.get(intentId)?.pda !== made.marketPda) throw new ChainError("chain: journaled market pda does not match the SDK's", { signature, status: "confirmed" });
+        return { pda: made.marketPda, id: String(made.marketId), signature, sent: true };
+      }, signedMarketPda);
+      return r.sent ? r : { pda: journal.get(intentId).pda, id: null, signature: r.signature, sent: false };
+    },
 
     swap: async ({ pda, direction, amountIn, minOut, intentId }) => {
       if (!SWAP_DIRECTIONS.includes(direction)) throw new ChainError(`chain: unknown swap direction ${direction}`);
-      if (typeof intentId !== "string" || !intentId) throw new ChainError("chain: swap needs an intentId");
+      requireIntent(intentId, "swap");
       if (!Number.isInteger(amountIn) || amountIn <= 0) throw new ChainError("chain: amountIn must be a positive integer (raw units)");
-      return exclusive(async () => {
-        const prev = journal.get(intentId);
-        if (prev) return resumeIntent(intentId, prev);
+      return journaled(intentId, async () => {
         let quotedOut = null;
         if (minOut == null) {
           const [pool] = await readPools([pda]);
@@ -252,28 +271,38 @@ function createChain({
         }
         const sig = await sdk.send.swap(new PublicKey(pda), direction, amountIn, minOut);
         return { signature: requireSignature(sig, "swap"), status: "confirmed", sent: true, minOut, quotedOut };
-      }, journalHooks(intentId));
+      });
     },
 
-    resolve: (pda, side) => exclusive(async () => {
+    // intentId from intents.actionIntentId(runId, "resolve", pda).
+    resolve: async (pda, side, intentId) => {
       if (side !== "yes" && side !== "no") throw new ChainError("chain: side must be yes or no");
-      return requireSignature(await sdk.send.resolveMarket(new PublicKey(pda), side), "resolve");
-    }),
+      requireIntent(intentId, "resolve");
+      const r = await journaled(intentId, async () => ({ signature: requireSignature(await sdk.send.resolveMarket(new PublicKey(pda), side), "resolve") }));
+      return r.signature;
+    },
 
     // claimLpResiduals pays the LP its sets as YES + NO tokens; claimWinnings then redeems the winning side.
-    claimAll: (pda) => exclusive(async () => {
+    // intentId from intents.actionIntentId(runId, "claimAll", pda); each claim is journaled under `${intentId}:lp|win`.
+    claimAll: async (pda, intentId) => {
+      requireIntent(intentId, "claimAll");
       const market = new PublicKey(pda);
-      const sigs = [];
-      const lp = await sdk.fetchLpPosition(market, signer.publicKey);
-      if (lp && i80f48ToNumber(lp.shares) > 0) sigs.push(requireSignature(await sdk.send.claimLpResiduals(market), "claimLpResiduals"));
-      const m = await sdk.fetchMarket(market);
-      if (!m?.resolved) throw new ChainError("chain: market is not resolved");
-      const winMint = m.winningSide === 1 ? sdk.yesMint(market) : sdk.noMint(market);
-      const ata = utils.token.associatedAddress({ mint: winMint, owner: signer.publicKey });
-      const bal = await connection.getTokenAccountBalance(ata, "confirmed").then((r) => Number(r.value.amount), () => 0);
-      if (bal > 0) sigs.push(requireSignature(await sdk.send.claimWinnings(market), "claimWinnings"));
-      return sigs;
-    }),
+      const lp = await journaled(`${intentId}:lp`, async () => {
+        const pos = await sdk.fetchLpPosition(market, signer.publicKey);
+        if (!pos || !(i80f48ToNumber(pos.shares) > 0)) return null;
+        return { signature: requireSignature(await sdk.send.claimLpResiduals(market), "claimLpResiduals") };
+      });
+      const win = await journaled(`${intentId}:win`, async () => {
+        const m = await sdk.fetchMarket(market);
+        if (!m?.resolved) throw new ChainError("chain: market is not resolved");
+        const winMint = m.winningSide === 1 ? sdk.yesMint(market) : sdk.noMint(market);
+        const ata = utils.token.associatedAddress({ mint: winMint, owner: signer.publicKey });
+        const bal = await connection.getTokenAccountBalance(ata, "confirmed").then((r) => Number(r.value.amount), () => 0);
+        if (!(bal > 0)) return null;
+        return { signature: requireSignature(await sdk.send.claimWinnings(market), "claimWinnings") };
+      });
+      return [lp, win].filter(Boolean).map((r) => r.signature);
+    },
 
     // Signatures on the market since `sinceS` (unix s), oldest first, with the fee payer as signer.
     async recentSignatures(pda, sinceS) {
