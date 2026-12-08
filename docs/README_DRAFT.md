@@ -59,6 +59,10 @@ The trader and the fault in the evidence run are our scripts. They show what the
 
 Settlement is not an oracle. The creator signs it, and the page says so. [PRODUCT_FRAME.md P0 step 8]
 
+## Next
+
+pm-AMM lets any wallet add liquidity to a market. Next: let a third party join a pool and run the Mercatrix keeper on it, once pm-AMM shares fees with all LPs or the risks are clearly priced. [@pm-amm/sdk depositLiquidity; not yet tested on devnet]
+
 ## Run it locally
 
 Once per checkout:
