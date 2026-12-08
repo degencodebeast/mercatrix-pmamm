@@ -160,8 +160,14 @@ function run2Model(state, run1) {
   const wc = state.settlement.walletCheck;
   const diffRaw = Math.round(wc.diff * 1e6);
   const f = LAST_RUN;
+  const mercFault = state.trades.filter((t) => t.pool === "mercatrix" && inFault(t)).length;
   return {
     id: state.run.id,
+    badWindow: {
+      label: "Devnet",
+      span: `${clock(fault.from).slice(0, 5)} to ${clock(fault.to).slice(0, 5)} UTC`,
+      lines: { mercatrix: `Bad-price window: ${mercFault} trades, 55 holds`, naive: `Bad-price window: ${naiveFault.length} swaps on the bad price`, seeded: "Never re-priced" },
+    },
     config: { label: "Devnet", pool: RUN2.pool, minutes: n("45", PRE, 12, "45 minutes"), sim: RUN2.sim, source: `${RUN2.source} ${f}, run.notes.` },
     budget: {
       spent: RUN2.spent, budget: RUN2.budget, reprice: RUN2.reprice, poll: RUN2.poll, minutes: RUN2.minutes,

@@ -18,6 +18,7 @@ export function endLabel(endTs, nowS) {
   return endTs - nowS > 86400 ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${hm}` : hm;
 }
 
+export const endMinute = (endTs) => new Date(Math.ceil(endTs / 60) * 60_000).toISOString().slice(11, 16);
 export const marketTitle = (row, nowS) => `${row.asset} above $${Number(row.strike).toLocaleString("en-US")} at ${endLabel(row.endTs, nowS)}`;
 export const shortKey = (k) => (k.length > 9 ? `${k.slice(0, 4)}…${k.slice(-4)}` : k);
 export const solscanAccount = (k) => `https://solscan.io/account/${k}?cluster=devnet`;

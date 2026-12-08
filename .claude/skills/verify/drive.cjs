@@ -363,6 +363,30 @@ async function main() {
         if (["setup", "settled", "settled-held", "dryrun"].includes(kind)) await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-${kind}-390.png`), fullPage: true });
         await page.close();
       }
+      {
+        const dark = await browser.newPage({ viewport: D, colorScheme: "dark" });
+        await dark.goto(`${origin}/pmamm.html${fx("list")}#launch`);
+        await dark.waitForSelector("html[data-ready]", { timeout: 30000 });
+        await dark.evaluate(() => window.mxFixture.setLaunch("wallet"));
+        await dark.waitForSelector("#f-strike", { timeout: 5000 });
+        const ratios = await dark.evaluate(() => {
+          const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+          const over = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 });
+          const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+          const bg = (el) => { const chain = []; for (let e = el; e; e = e.parentElement) chain.push(rgba(getComputedStyle(e).backgroundColor)); let c = { r: 0, g: 0, b: 0, a: 1 }; for (const l of chain.reverse()) c = over(l, c); return c; };
+          return ["#f-strike", "#f-minutes", "#f-deposit", "#keep-switch b", "#keep-switch .tag"].map((sel) => {
+            const el = document.querySelector(sel);
+            const a = lum(rgba(getComputedStyle(el).color)); const b = lum(bg(el));
+            return [sel, Number(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(1))];
+          });
+        });
+        for (const [sel, ratio] of ratios) check(`launch dark mode: ${sel} contrast at least 4.5`, ratio >= 4.5, String(ratio));
+        await dark.screenshot({ path: path.join(OUT, `${mode}-2-launch-wallet-dark.png`), fullPage: true });
+        await dark.evaluate(() => window.mxFixture.setLaunch("settled"));
+        await dark.waitForSelector('#launch-root[data-kind="settled"]', { timeout: 5000 });
+        await dark.screenshot({ path: path.join(OUT, `${mode}-2-launch-settled-dark.png`), fullPage: true });
+        await dark.close();
+      }
       const { BACKTEST, SIMULATION } = await import(path.join(DASH, "js", "pmamm", "evidence-model.mjs"));
       const claimTexts = [];
       const walk = (o) => { if (o && typeof o === "object") { if ("snippet" in o) claimTexts.push(o.text.replace(/^-/, "")); else Object.values(o).forEach(walk); } };
@@ -392,7 +416,19 @@ async function main() {
         }
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
         check("tab 3 run 2 data: the 17 fault-window swaps and 55 holds carry Scripted fault", fault.includes("17") && fault.includes("55"), fault.join(","));
+        check("tab 3 run 2 data: each pool card has its DEVNET-labelled bad-price line", await page.evaluate(() => [...document.querySelectorAll(".px-card .px-bad")].map((e) => e.textContent).join("|").includes("Bad-price window: 0 trades, 55 holds") && document.querySelectorAll(".px-card .px-bad .px-chip").length === 3));
+        check("tab 3 run 2 data: trade log shows 20 rows, Show all N reveals the rest", await (async () => {
+          const rows = () => page.locator(".px-trades tbody tr").count();
+          const btn = page.getByRole("button", { name: /^Show all \d+$/ });
+          const first = await rows();
+          const n = Number((await btn.textContent()).replace(/\D/g, ""));
+          await btn.click();
+          const all = await rows();
+          await page.getByRole("button", { name: /^Show latest 20 only$/ }).click();
+          return first === 20 && all === n && n > 20 && (await rows()) === 20;
+        })());
         await labelCheck(page, "tab 3 run 2 data");
+        await page.evaluate(() => window.scrollTo(0, 0));
         await shot(page, "3-evidence-run2");
         await page.screenshot({ path: path.join(OUT, "3-evidence-run2-full.png"), fullPage: true });
         await page.close();

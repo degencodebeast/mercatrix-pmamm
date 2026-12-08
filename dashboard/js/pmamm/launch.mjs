@@ -1,5 +1,5 @@
 import { h } from "../dom.mjs";
-import { pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
+import { endMinute, pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
 import { SETTLE_RULE } from "./launchrun.mjs";
 
@@ -33,7 +33,7 @@ const KINDS = {
   "settled-held": { word: "HELD", status: () => "Held: sources disagree. Nobody resolved the market." },
   failed: { word: "FAILED", status: (r) => failText(r) },
 };
-const endHm = (r) => hhmm(new Date(r.endTs * 1000).toISOString());
+const endHm = (r) => endMinute(r.endTs);
 
 function settlingText(r) {
   const s = r.settlement;
@@ -96,7 +96,7 @@ function fairCard(s) {
   return h("div", { class: "px-fairbox", id: "fair-card" },
     h("p", { class: "label" }, head),
     h("div", { class: "px-fairrow" }, h("div", { class: "px-c", "data-label": "Live" }, h("b", { class: "px-fair px-huge" }, num(pct(p.F))), " YES ", chip("Live")),
-      h("div", { class: "px-c", "data-label": "Live" }, h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band ", chip("Live"))),
+      h("div", { class: "px-c", "data-label": "Live" }, p.u < 0.001 ? [h("b", {}, num("under 0.1 pts")), " uncertainty band at launch; the keeper widens it for old prices "] : [h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band at launch; the keeper widens it for old prices "], chip("Live"))),
     mid !== null ? h("p", { class: "px-c", "data-label": "Live" }, "BTC, two exchanges ", num(usd(mid)), `: mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
     h("p", { class: "px-c", "data-label": "Live" }, "Realized volatility ", num(pct(p.sigma)), " a year: EWMA of 1-minute closes ", chip("Live")),
     h("p", {}, `Strike, time ${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`),
@@ -144,8 +144,9 @@ function launchCard(s, a) {
 }
 
 function terminalCard(a) {
-  const cmd = "npx mercatrix-keeper create --asset BTC --strike <K> --minutes 60 --deposit 200 --keypair <path>";
-  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")), h("pre", { class: "mono" }, cmd));
+  const cmd = "git clone <repo URL> && cd mercatrix-pmamm/keeper && npm ci && node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your devnet keypair> --dry-run";
+  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")),
+    h("p", { class: "small" }, "Devnet only. Run from the repo. This dry run sends nothing; drop --dry-run to launch."), h("pre", { class: "mono" }, cmd));
 }
 
 function stripOf(r) {
@@ -163,13 +164,16 @@ function poolCard(r) {
   const title = dry ? "Your pool, on paper" : "Your pool";
   const sub = dry ? `Would launch at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. Nothing sent.` : `Launched at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. ${r.keep ? "Re-pricing on." : "Re-pricing off."}`;
   const result = r.creatorResult;
+  const resolved = Boolean(r.settlement && r.settlement.status === "resolved");
   const k = KINDS[r.kind];
   const status = typeof k.status === "function" ? k.status(r) : k.status;
   return h("section", { class: "px-card px-pool", id: "pool-card" },
     h("h3", {}, title), h("p", { class: "small" }, sub),
     result !== null && result !== undefined ? stat("Creator result, final", `${result < 0 ? "−" : "+"}${Math.abs(result).toFixed(2)}`, "Devnet", true) : null,
     result !== null && result !== undefined ? h("p", { class: "small" }, `${Math.abs(result).toFixed(2)} mUSDC ${result < 0 ? "lost" : "gained"} on a ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`) : null,
-    h("div", { class: "px-parts" }, stat(r.settlement && r.settlement.status === "resolved" ? "Pool, close" : "Pool", pct(r.poolPrice), lab), stat("Fair", pct(fairF), "Live"), stat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")),
+    h("div", { class: "px-parts" }, resolved
+      ? [stat("Pool, close", pct(r.poolPrice), lab), stat("Outcome", r.settlement.outcome, "Devnet")]
+      : [stat("Pool", pct(r.poolPrice), lab), stat("Fair", pct(fairF), "Live"), stat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")]),
     h("p", { class: "small", id: "pool-status" }, status));
 }
 
@@ -227,7 +231,7 @@ function evidence(r) {
     h("p", { class: "px-c", "data-label": "Live" }, "Strike ", num(usd(r.strike)), " ", chip("Live")),
     h("p", { class: "small" }, `Rule: ${SETTLE_RULE}`),
     resolved && r.resolveSignature ? h("p", { class: "px-c", "data-label": label }, "On Solana devnet: ", link(solscanTx(r.resolveSignature), `Resolve transaction ${shortKey(r.resolveSignature)}, Solscan ↗`), " signed by your burner. ", chip(label)) : null,
-    r.claimSignatures && r.claimSignatures.length ? h("p", { class: "small", id: "claims" }, "Claim: ", r.claimSignatures.map((x) => [link(solscanTx(x), `${shortKey(x)} ↗`), " "])) : null,
+    r.claimSignatures && r.claimSignatures.length ? h("p", { class: "small", id: "claims" }, "Claim: ", r.claimSignatures.flatMap((x) => [link(solscanTx(x), `${shortKey(x)} ↗`), " "])) : null,
     resolved ? h("p", {}, h("b", {}, "Resolved by you, the creator."), " This is settlement from public prices, not an oracle: your burner signed it.") : null);
 }
 

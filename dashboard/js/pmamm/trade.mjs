@@ -1,12 +1,14 @@
 import { pct, usdc } from "./format.mjs";
 
 export const SLIPPAGE = 0.01;
+export const FIRST_TRADE_CAP = 5;
+export const sentUsdc = (row) => Math.min(row.suggestedUsdc.value, FIRST_TRADE_CAP);
 
-export function stepList(row, sentUsdc = null) {
+export function stepList(row, sent = null) {
   return [
     { n: 1, title: "Creating wallet", note: "burner made in this tab" },
     { n: 2, title: "Funding", note: "0.05 SOL and 5 mUSDC from the sponsor" },
-    { n: 3, title: "Trading", note: `buy ${row.side} for ${usdc(sentUsdc ?? row.suggestedUsdc.value)}, max 1% worse than quoted` },
+    { n: 3, title: "Trading", note: `buy ${row.side} for ${usdc(sent ?? sentUsdc(row))}, max 1% worse than quoted` },
     { n: 4, title: "Done", note: "confirmed on devnet" },
   ];
 }

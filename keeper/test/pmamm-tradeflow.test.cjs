@@ -55,9 +55,9 @@ test("a fresh burner is funded, then buys NO with minOut at 0.99 of the click-ti
   await s.run();
   assert.deepEqual(s.calls.fetch, ["api/sponsor", "api/faucet"]);
   const [sw] = s.calls.swap;
-  const quote = curve.quoteSwap(POOL, "usdcToNo", 10_000_000, NOW / 1000).out;
+  const quote = curve.quoteSwap(POOL, "usdcToNo", 5_000_000, NOW / 1000).out;
   assert.equal(sw.direction, "usdcToNo");
-  assert.equal(sw.amountIn, 10_000_000);
+  assert.equal(sw.amountIn, 5_000_000);
   assert.equal(sw.minOut, Math.floor(quote * 0.99));
   assert.match(sw.intentId, /^[0-9a-f]{64}$/);
   const t = s.last();
@@ -241,7 +241,7 @@ test("sponsor that sends mUSDC with the SOL skips the faucet", async () => {
   const s = setup({ sponsorMusdc: 10, balances: [{ lamports: 0, usdc: 0 }, { lamports: 50_000_000, usdc: 10_000_000 }] });
   await s.run();
   assert.deepEqual(s.calls.fetch, ["api/sponsor"]);
-  assert.equal(s.calls.swap[0].amountIn, 10_000_000);
+  assert.equal(s.calls.swap[0].amountIn, 5_000_000);
   assert.equal(s.last().status, "done");
 });
 

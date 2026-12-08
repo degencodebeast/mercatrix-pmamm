@@ -492,7 +492,7 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
 .px-n { font-variant-numeric: tabular-nums; }
 .px-big { font-size: 22px; line-height: 1.2; font-weight: 600; }
 .px-fair { color: var(--fair); }
-.px-band { color: var(--fair); font-size: 12.5px; font-weight: 600; }
+.px-band { color: var(--fair); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .px-head, .px-main { display: grid; grid-template-columns: minmax(200px, 2.2fr) 1.45fr 0.9fr 1.2fr 1fr 0.7fr 1.2fr minmax(180px, 2fr) 1.2fr; gap: 0 14px; align-items: start; }
 .px-head { padding: 0 0 8px; border-bottom: 2px solid var(--ink); }
 .px-rows { list-style: none; margin: 0; padding: 0; }
@@ -525,7 +525,7 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
 .px-ph h2 { font-size: 24px; margin: 4px 0 12px; }
 .px-q { font-weight: 600; margin-bottom: 12px; }
 .px-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.px-card { border: 1px solid var(--ink); background: var(--paper); padding: 12px 14px; display: grid; gap: 8px; }
+.px-card { border: 1px solid var(--ink); background: var(--paper); padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
 @media (max-width: 1100px) {
   .px-head { display: none; }
   .px-c > .px-chip-col { display: table !important; }
@@ -557,15 +557,15 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
 .px-line p { margin: 0; font-weight: 600; }
 
 .px-three { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.px-step-card { border: 1px solid var(--ink); background: var(--paper); padding: 14px 16px; display: grid; gap: 10px; min-width: 0; margin-bottom: 14px; }
+.px-step-card { border: 1px solid var(--ink); background: var(--paper); padding: 14px 16px; display: grid; gap: 10px; align-content: start; min-width: 0; margin-bottom: 14px; }
 .px-step-h { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0; }
 .px-fields { display: grid; gap: 10px; }
 .px-field { display: grid; gap: 4px; }
 .px-input { display: flex; border: 1px solid var(--ink); background: var(--band); }
-.px-input input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 18px; font-weight: 600; padding: 8px 10px; }
+.px-input input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 18px; font-weight: 600; padding: 8px 10px; }
 .px-input .unit { padding: 8px 10px; border-left: 1px solid var(--ink); font-weight: 600; }
 .px-keep { border: 1px solid var(--rule); background: var(--band); padding: 10px 12px; display: grid; gap: 6px; }
-.px-switch { display: flex; align-items: center; gap: 10px; font: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; flex-wrap: wrap; }
+.px-switch { color: var(--ink); display: flex; align-items: center; gap: 10px; font: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; flex-wrap: wrap; }
 .px-switch .knob { width: 40px; height: 22px; border: 2px solid var(--ink); display: inline-block; background: var(--paper); }
 .px-switch[aria-checked="true"] .knob { background: var(--ink); }
 .px-switch .tag { border: 1px solid var(--ink); font-size: 11px; font-weight: 700; padding: 1px 6px; }

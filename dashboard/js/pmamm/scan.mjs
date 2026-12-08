@@ -47,6 +47,10 @@ export function whyFlagged(row) {
   return `Pool ${pct(row.poolPrice.value)} is ${pts(gap)} ${gap > 0 ? "above" : "below"} our fair price. Band ${(band * 100).toFixed(1)} + fee ${(FEE * 100).toFixed(1)} = ${((band + FEE) * 100).toFixed(1)} pts.`;
 }
 
+export function whyAfterTrade(row, after) {
+  return `After your trade. ${whyFlagged({ ...row, poolPrice: { value: after }, gap: { value: after - row.fair.value } })}`;
+}
+
 export function orderRows(rows) {
   return [...rows].sort((a, b) =>
     Number(b.tested) - Number(a.tested) ||

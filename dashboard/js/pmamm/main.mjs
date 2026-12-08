@@ -6,6 +6,7 @@ import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
 import { renderEvidence } from "./evidence.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
+import { sentUsdc } from "./trade.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -141,7 +142,7 @@ async function fixtureTrade({ row, report }) {
   const e = FIXTURE_ERRORS[app.outcome];
   if (e) return report({ status: "failed", step: FIXTURE_STEP[app.outcome], error: e });
   const after = row.priceAfter.value;
-  report({ status: "done", step: 4, done: { side: row.side, usdc: row.suggestedUsdc.value, before: row.poolPrice.value, after, gapNow: Math.abs(after - row.fair.value), signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
+  report({ status: "done", step: 4, done: { side: row.side, usdc: sentUsdc(row), before: row.poolPrice.value, after, gapNow: Math.abs(after - row.fair.value), signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
 }
 
 function startTrade(row) {
