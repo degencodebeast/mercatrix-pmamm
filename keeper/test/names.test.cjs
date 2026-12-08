@@ -147,6 +147,7 @@ test("a below or negating word anywhere, even after the time, is refused", () =>
     "BTC above 50000 at 5 or lower", "BTC >= 50000 by Dec 5 or less", "BTC > 50000 at 5 and falls",
     "BTC > 50000 on Dec 5 (down)", "NOT BTC > 50000 at 19:00", "BTC > 50000 at 5 not above",
     "BTC > 50000 at 5 ≦ x", "BTC > 50000 at 5 ⩽ x", "BTC > 50000 at 5 ≯ x", "BTC won't be above 50000 at 5",
+    "BTC > 50000 at 5 ≱ x", "BTC > 50000 at 5, doesn't hold", "BTC above 50000 at 5? No", "BTC > 50000 at 5, won’t hold",
   ]) assert.equal(parseName(n), null, n);
   assert.deepEqual(parseName("AEGIS: BTC above $57,000 at Dec 8 21:00 UTC?"), { asset: "BTC", strike: 57000 });
 });

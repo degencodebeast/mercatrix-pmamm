@@ -1041,7 +1041,7 @@ const NAME_RE = new RegExp(
 );
 
 const ASSET_TOKEN_RE = /(?<![A-Za-z0-9])\$?(?:BTC|SOL|ETH)(?![A-Za-z0-9])/gu;
-const BELOW_RE = /[<≤≦﹤⩽＜≯]|(?<![A-Za-z])(?:below|under|lower|less|down|falls?|drops?|not|never|unless|fails?|won'?t|isn'?t)(?![A-Za-z])/iu;
+const BELOW_RE = /[<≤≦﹤⩽＜≯≱]|(?<![A-Za-z])(?:below|under|lower|less|down|falls?|drops?|not|no|never|unless|fails?|won['’]?t|isn['’]?t|doesn['’]?t)(?![A-Za-z])/iu;
 const PAIR_RE = /\/\s*\$?(?:BTC|SOL|ETH)(?![A-Za-z0-9])|(?<![A-Za-z0-9])\$?(?:BTC|SOL|ETH)\s*\//u;
 const AMBIGUOUS_STRIKE_RE = /^\d{1,3}\.\d{3}$/;
 
