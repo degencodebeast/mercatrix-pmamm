@@ -55,7 +55,11 @@ function requireSignature(sig, action) {
 }
 
 const isNoHistory = (e) => e?.code === -32011 || /-32011/.test(String(e?.message));
-const isPreflightRefusal = (e) => e?.name === "SendTransactionError" || /simulation failed|blockhash not found/i.test(String(e?.message));
+// web3.js wraps every JSON-RPC error from sendTransaction as "Simulation failed", so read the RPC's own message.
+const isPreflightRefusal = (e) => {
+  const msg = String(e?.transactionMessage ?? e?.message);
+  return /simulation failed|blockhash not found/i.test(msg) && !/already been processed/i.test(msg);
+};
 
 function toPool(pda, m) {
   return {
@@ -121,15 +125,20 @@ function createChain({
     }
   };
 
+  const lookupStatus = async (signature) => {
+    const { value: [st] } = await withHistory((c) => c.getSignatureStatuses([signature], { searchTransactionHistory: true }));
+    return st ?? null;
+  };
+
   // Final status of a signature, polling until it lands or its blockhash expires.
   async function settle(signature, lastValidBlockHeight) {
     for (let i = 0; i < SETTLE_MAX_POLLS; i++) {
-      const { value: [st] } = await withHistory((c) => c.getSignatureStatuses([signature], { searchTransactionHistory: true }));
+      const st = await lookupStatus(signature);
       if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
         return st.err ? { status: "failed", error: JSON.stringify(st.err) } : { status: "confirmed" };
       }
       if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-        const { value: [again] } = await withHistory((c) => c.getSignatureStatuses([signature], { searchTransactionHistory: true }));
+        const again = await lookupStatus(signature);
         if (!again) return { status: "expired" };
       }
       await sleep(SETTLE_POLL_MS);
@@ -150,18 +159,21 @@ function createChain({
     const signature = utils.bytes.bs58.encode(raw);
     const wire = signed.serialize();
     await call.onSigned?.({ signature, lastValidBlockHeight });
+    let sent = true;
     try {
       await connection.sendRawTransaction(wire, { preflightCommitment: "confirmed" });
     } catch (e) {
-      if (isPreflightRefusal(e)) {
+      // A proxy can time out after the upstream forwarded the tx, so "failed" needs a refusal and no status on chain.
+      const st = await lookupStatus(signature).catch(() => undefined);
+      if (st === null && isPreflightRefusal(e)) {
         await call.onFinal?.({ status: "failed", error: "refused in preflight" });
-        throw new ChainError(`chain: RPC refused the transaction: ${String(e.message).split("\n")[0].slice(0, 200)}`, { signature, status: "failed" });
+        throw new ChainError(`chain: RPC refused the transaction: ${String(e.transactionMessage ?? e.message).split("\n")[0].slice(0, 200)}`, { signature, status: "failed" });
       }
-      throw new ChainError("chain: send outcome unknown; the journal keeps the signature", { signature, status: "signed" });
+      sent = false; // outcome unknown: the journal stays "signed" and polling settles it
     }
-    await call.onSent?.();
+    if (sent) await call.onSent?.();
     const result = await settle(signature, lastValidBlockHeight); // polling: no websocket (keyed RPCs and /api/rpc have none)
-    if (result.status === "unknown") throw new ChainError("chain: confirmation unknown; the journal keeps the signature", { signature, status: "sent" });
+    if (result.status === "unknown") throw new ChainError("chain: confirmation unknown; the journal keeps the signature", { signature, status: sent ? "sent" : "signed" });
     await call.onFinal?.(result);
     if (result.status !== "confirmed") throw new ChainError(`chain: transaction ${result.status}`, { signature, status: result.status });
     return signature;
