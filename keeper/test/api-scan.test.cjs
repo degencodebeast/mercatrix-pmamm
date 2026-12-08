@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { PublicKey } = require("@solana/web3.js");
 const os = require("node:os");
 const path = require("node:path");
 const { createScanHandler } = require("../src/server/scan.cjs");
@@ -22,7 +23,7 @@ const USDC = 1_000_000;
 const TEMPLATE = Buffer.from(fixtures.accounts[0].dataBase64, "base64");
 const seen = [];
 
-function account({ name, endTs, p, depositRaw = 50 * USDC, resolved = false, winningSide = 0, lastAccrualTs = NOW_S - 600 }) {
+function account({ name, endTs, p, depositRaw = 50 * USDC, resolved = false, winningSide = 0, lastAccrualTs = NOW_S - 600, collateral, empty = false }) {
   const b = Buffer.from(TEMPLATE);
   const pool = seedPool({ price: p, depositRaw, nowS: lastAccrualTs, endTs });
   const i80 = (at, v) => { const raw = BigInt(Math.round(v * 2 ** 48)); b.writeBigUInt64LE(raw & 0xffffffffffffffffn, at); b.writeBigUInt64LE(raw >> 64n, at + 8); };
@@ -33,6 +34,8 @@ function account({ name, endTs, p, depositRaw = 50 * USDC, resolved = false, win
   i80(OFFSET.l_zero, pool.lZero);
   i80(OFFSET.reserve_yes, pool.reserveYes);
   i80(OFFSET.reserve_no, pool.reserveNo);
+  if (empty) { i80(OFFSET.l_zero, 0); i80(OFFSET.reserve_yes, 0); i80(OFFSET.reserve_no, 0); }
+  if (collateral) Buffer.from(new PublicKey(collateral).toBytes()).copy(b, OFFSET.collateral_mint);
   b[OFFSET.resolved] = resolved ? 1 : 0;
   b[OFFSET.winning_side] = winningSide;
   b.fill(0, OFFSET.group, OFFSET.group + 32);
@@ -374,4 +377,27 @@ test("a cache hit sends the seconds left in the cache, not 60", async () => {
   const b = await call(h);
   assert.equal(b.headers["x-scan-cache"], "hit");
   assert.equal(b.headers["cache-control"], "s-maxage=40");
+});
+
+test("a zero-reserve pool is never a flagged row; it counts as unparsed", async () => {
+  const w = world({ gpa: [flaggedMarket(), entry(account({ name: "BTC > $50000 at 21:00 UTC", endTs: HOUR, p: 0.9, empty: true }))] });
+  const body = JSON.parse((await call(mk(w))).body);
+  assert.equal(body.rows.length, 1);
+  assert.equal(body.counts.open, 2);
+  assert.equal(body.counts.parsed, 1);
+  assert.equal(body.counts.unparsed, 1);
+  assert.deepEqual(validateScan(body), []);
+});
+
+test("a pool on another collateral mint stays flagged but is not tradable", async () => {
+  const other = "So11111111111111111111111111111111111111112";
+  const w = world({ gpa: [flaggedMarket(), entry(account({ name: "BTC > $50000 at 21:00 UTC", endTs: HOUR, p: 0.9, collateral: other }))] });
+  const body = JSON.parse((await call(mk(w))).body);
+  assert.equal(body.rows.length, 2);
+  const tradable = body.rows.filter((r) => r.tradable);
+  const blocked = body.rows.filter((r) => !r.tradable);
+  assert.equal(tradable.length, 1);
+  assert.equal(blocked.length, 1);
+  assert.equal(blocked[0].blockedReason, "Other collateral");
+  assert.deepEqual(validateScan(body), []);
 });
