@@ -2,7 +2,6 @@ import { h, s } from "../dom.mjs";
 import { pct } from "./format.mjs";
 
 const W = 1000, X0 = 46, X1 = 800, YT = 16, YB = 196, STRIP = 216, AX = 270;
-// The "HH:MM open" label is about 53 units wide from X0; the centred "HH:MM:SS now" label reaches 33 units left of the now line.
 const NOW_CLEAR = 95;
 const hm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
