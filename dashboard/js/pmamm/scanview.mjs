@@ -1,7 +1,7 @@
 // Tab 1: "Mispriced markets". DOM only; the numbers come from scan.mjs.
 import { h, flap } from "../dom.mjs";
 import { DEFAULT_ROWS } from "./scan.mjs";
-import { pct, shortKey, solscanAccount, solscanTx, timeLeft } from "./format.mjs";
+import { idleAgo, pct, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
 import { STATE_WORD, doneMessage, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
@@ -27,7 +27,7 @@ function tradePanel(row, trade, view) {
       e.kind === "slippage"
         ? h("p", {}, slippageMessage(e))
         : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " and paste your address: ", h("span", { class: "mono" }, e.address || ""), "."),
-      h("button", { class: "btn ghost", type: "button", onclick: () => view.onRetry(row.pda) }, "Try again")));
+      h("button", { class: "btn ghost", type: "button", id: `retry-${row.pda}`, onclick: () => view.onRetry(row.pda) }, "Try again")));
   }
   return h("div", { class: "px-trade", "data-pda": row.pda }, ...out);
 }
@@ -38,8 +38,11 @@ function action(row, trade, view) {
   }
   const busy = trade && trade.status === "running";
   const ready = view.tradeReady;
+  // aria-disabled, not disabled: the button keeps keyboard focus and a redraw can restore it.
+  const off = busy || !ready;
   return h("div", { class: "px-c", "data-h": "" },
-    h("button", { class: "btn px-trade-btn", type: "button", disabled: busy || !ready, title: ready ? null : "One-tap trading arrives with the chain adapter", onclick: () => view.onTrade(row) }, `Trade ${row.side}`));
+    h("button", { class: "btn px-trade-btn", type: "button", id: `trade-${row.pda}`, "aria-disabled": off ? "true" : null, title: ready ? null : "One-tap trading arrives with the chain adapter", onclick: () => { if (!off) view.onTrade(row); } },
+      ready ? `Trade ${row.side}` : "Trade opens soon"));
 }
 
 function rowView(row, view) {
@@ -48,12 +51,12 @@ function rowView(row, view) {
   const tag = row.tested
     ? h("span", { class: "px-tested", title: "One-hour BTC market: the kind our fair price was tested on (720 events)." }, "TESTED")
     : h("span", { class: "small" }, "Model price, not backtested");
-  const idle = h("div", { class: "small px-idle" }, "last trade ", num(row.idleMin), " min ago");
+  const idle = h("div", { class: "small px-idle" }, "last trade ", num(idleAgo(row.idleMin)), " ago");
   return h("li", { class: "px-row", "data-pda": row.pda },
     h("div", { class: "px-main" },
       h("div", { class: "px-c px-market", "data-h": "Market" },
         h("b", { class: "px-title" }, row.title),
-        h("div", { class: "px-sub" }, h("a", { class: "mono", href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag),
+        h("div", { class: "px-sub" }, h("a", { class: "mono", id: `acct-${row.pda}`, href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag),
         row.name ? h("div", { class: "small px-raw" }, row.name) : null),
       cell("Time left", "Live", h("b", { class: urgent ? "accent" : "" }, num(timeLeft(row.secondsLeft))), idle),
       cell("Pool", "Devnet", h("b", { class: "px-big" }, num(pct(row.poolPrice.value)))),
@@ -80,7 +83,7 @@ export function renderScan(view) {
     h("span", { class: `px-pulse${header.stale ? " stale" : ""}`, "aria-hidden": "true" }),
     h("b", {}, "updated ", num(header.ageS), " s ago"),
     h("span", {}, h("b", { class: "px-flagged" }, num(header.flagged)), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged"),
-    header.unparsed > 0 ? h("span", { class: "small" }, num(header.unparsed.toLocaleString("en-US")), header.unparsed === 1 ? " market could not be read" : " markets could not be read") : null,
+    header.unparsed > 0 ? h("span", { class: "small" }, num(header.unparsed.toLocaleString("en-US")), " ", unparsedNote(header.unparsed)) : null,
     h("span", { class: "tag solid" }, "DEVNET, TEST MONEY"),
     header.rpcFallback ? h("span", { class: "tag hot" }, "PUBLIC RPC") : null,
     header.rpcFallback ? h("span", { class: "small" }, "Our RPC is not answering; using the public one. Updates may be slower.") : null));
@@ -97,7 +100,7 @@ export function renderScan(view) {
     root.append(h("div", { class: "px-head", "aria-hidden": "true" }, ["Market", "Time left", "Pool", "Our fair ± band", "Gap", "Cheap side", "Size → price after", "Why flagged", ""].map((t) => h("span", { class: "label" }, t))));
     root.append(h("ul", { class: "px-rows" }, shown.map((r) => rowView(r, view))));
     if (rows.length > DEFAULT_ROWS) {
-      root.append(h("button", { class: "btn ghost px-more", type: "button", "aria-expanded": String(view.expanded), onclick: view.onToggle },
+      root.append(h("button", { class: "btn ghost px-more", type: "button", id: "px-more", "aria-expanded": String(view.expanded), onclick: view.onToggle },
         view.expanded ? `Show top ${DEFAULT_ROWS} only` : `Show all ${rows.length} flagged`));
     }
   }

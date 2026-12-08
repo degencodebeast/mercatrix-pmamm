@@ -28,11 +28,13 @@ Read-only. `lsof -i :8101 -i :8102 -i :8097` prints nothing. `ls keeper/node_mod
 
 ## Drive
 
-Stable handles: `.px-tab` (aria-selected), `#px-panel`, `.px-row[data-pda]`, `.px-tested`, `.px-blocked`, `.px-more` (Show all), `.px-trade[data-pda]` (the four steps), `.px-banner.stale|.sponsor`, `.px-empty`, `.px-card` (evidence pools). Number elements carry `data-num`; each sits inside a `[data-label]` cell that also shows a `.px-chip` with that label (DEVNET, LIVE, SIMULATION, BACKTEST, SCRIPTED TRADER, SCRIPTED FAULT).
+Stable handles: `.px-tab` (aria-selected), `[role=tabpanel]` (id `panel-<tab>`), `.px-row[data-pda]`, `.px-tested`, `.px-blocked`, `.px-more` (Show all), `.px-trade[data-pda]` (the four steps), `.px-banner.stale|.sponsor`, `.px-empty`, `.px-card` (evidence pools). Number elements carry `data-num`; each sits inside a `[data-label]` cell that also shows a `.px-chip` with that label (DEVNET, LIVE, SIMULATION, BACKTEST, SCRIPTED TRADER, SCRIPTED FAULT).
 
 Scan states are made from the recorded scan: list, stale (Kraken 19 s), empty, blocked (under 2 minutes, sources disagree, other collateral), rpc (`rpc.fallback`), sponsor (`sponsor.empty`). Trade states (trading, done, slippage, sponsor error) are set through `window.mxFixture.setTrade(pda, state)`; a trade state is `{status, step, error?, done?}` as in `dashboard/js/pmamm/trade.mjs`.
 
-Checks the driver makes: tab 1 selected first; header "N of M open markets flagged" equals counts; default rows all fit the first screen at 1440x900; "Show all N flagged"; tested rows first; not-tradable below tradable in each group; each state's copy; label check on every tab and state; no console or page errors; `check:secrets`.
+Checks the driver makes: tab 1 selected first; header "N of M open markets flagged" equals counts; default rows all fit the first screen at 1440x900; "Show all N flagged"; tested rows first; not-tradable below tradable in each group; each state's copy; label check on every tab and state; tabs (roving tabindex, arrow keys, Home/End, panel labelled by its tab); disabled Trade button text; focus stays on a Trade button across redraws (`mxFixture.advance(ms)` moves the clock, `mxFixture.draws` counts redraws); crafted `?scan=`/`?state=` values are ignored (both modes); no console or page errors; `check:secrets`.
+
+The page reads `?scan`, `?state` and `?now` only on localhost, 127.0.0.1 or *.localhost, and only same-origin paths under `/tests/` or `/__v/`.
 
 ## Evidence
 

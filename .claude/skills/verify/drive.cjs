@@ -104,8 +104,9 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const shot = async (page, name) => { const f = path.join(OUT, `${mode}-${name}.png`); await page.screenshot({ path: f }); check(`screenshot ${name}`, fs.statSync(f).size > 5000); };
-  const open = async (viewport, query, hash = "") => {
+  const open = async (viewport, query, hash = "", quiet = false) => {
     const page = await browser.newPage({ viewport });
+    if (quiet) { await page.goto(`${origin}/pmamm.html${query}${hash}`); await page.waitForSelector("html[data-ready]", { timeout: 30000 }); return page; }
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
     // dashboard/data/last-run.json does not exist until the evidence run (A6) writes it: that 404 is expected in devnet mode.
     let lastRun404 = false;
@@ -131,6 +132,28 @@ async function main() {
       check("tested rows first", order.every((r, i) => i === 0 || !(r.tested && !order[i - 1].tested)));
       await labelCheck(page, "scan list");
       await shot(page, "1-scan-list");
+      const txt0 = await text();
+      check("unparsed note names what the other markets are", /other open markets? (is|are) not (a )?BTC, SOL or ETH above-strike markets?/.test(txt0) && !txt0.includes("could not be read"));
+      check("last trade age is minutes, hours or days", await page.evaluate(() => [...document.querySelectorAll(".px-idle")].every((e) => /^last trade \d+ (min|h|d) ago$/.test(e.textContent))));
+      check("disabled Trade button shows visible text", await page.evaluate(() => { const b = [...document.querySelectorAll(".px-trade-btn")]; return b.length > 0 && b.every((x) => x.textContent === "Trade opens soon" && x.getAttribute("aria-disabled") === "true"); }));
+      // Tabs: roving tabindex, arrow keys, panel labelled by its tab.
+      check("tabs: only the selected tab is in the tab order; panel labelled by its tab", await page.evaluate(() => { const t = [...document.querySelectorAll(".px-tab")]; const p = document.querySelector("[role=tabpanel]"); return t.map((x) => x.tabIndex).join() === "0,-1,-1" && p.getAttribute("aria-labelledby") === "tab-scan" && document.getElementById("tab-scan").getAttribute("aria-controls") === p.id; }));
+      await page.focus("#tab-scan");
+      await page.keyboard.press("ArrowRight");
+      check("tabs: ArrowRight selects and focuses the next tab", await page.evaluate(() => document.activeElement.id === "tab-launch" && document.activeElement.getAttribute("aria-selected") === "true" && document.querySelector("[role=tabpanel]").getAttribute("aria-labelledby") === "tab-launch"));
+      await page.keyboard.press("End");
+      check("tabs: End goes to the last tab; ArrowRight wraps", (await page.evaluate(() => document.activeElement.id)) === "tab-evidence" && (await page.keyboard.press("ArrowRight"), await page.evaluate(() => document.activeElement.id)) === "tab-scan");
+      // Redraw keeps focus: focus a Trade button, move the clock, wait two redraw ticks.
+      await page.focus(".px-trade-btn");
+      const focusedBefore = await page.evaluate(() => document.activeElement.id);
+      const drawsBefore = await page.evaluate(() => window.mxFixture.draws);
+      await page.evaluate(() => window.mxFixture.advance(5000));
+      await page.waitForTimeout(11000);
+      const after = await page.evaluate(() => ({ id: document.activeElement.id, draws: window.mxFixture.draws }));
+      check("redraw happens when the clock text changes and focus stays on the Trade button", after.draws > drawsBefore && focusedBefore.startsWith("trade-") && after.id === focusedBefore, `draws ${drawsBefore} to ${after.draws}`);
+      const drawsIdle = await page.evaluate(() => window.mxFixture.draws);
+      await page.waitForTimeout(11000);
+      check("no redraw when nothing changed", (await page.evaluate(() => window.mxFixture.draws)) === drawsIdle);
       await page.evaluate(() => window.mxFixture.setExpanded(true));
       check("Show all lists every flagged row", (await page.evaluate(() => document.querySelectorAll(".px-row").length)) === base.rows.length);
       await labelCheck(page, "scan all rows");
@@ -150,7 +173,7 @@ async function main() {
       page = await open(D, fx("blocked"));
       await page.evaluate(() => window.mxFixture.setExpanded(true));
       const t = await page.evaluate(() => document.body.innerText);
-      check("blocked rows: under 2 minutes, sources disagree, other collateral", ["Under 2 minutes left", "Sources disagree (", "Other collateral"].every((s) => t.includes(s)));
+      check("blocked rows: under 2 minutes, sources disagree, other collateral", ["Under 2 minutes left", "Sources disagree (", "pays in another token, not devnet mUSDC"].every((s) => t.includes(s)));
       const gaps = await page.evaluate(() => [...document.querySelectorAll(".px-row")].map((r) => ({ tested: !!r.querySelector(".px-tested"), blocked: !!r.querySelector(".px-blocked") })));
       let seenBlocked = false, ok = true, lastTested = true;
       for (const g of gaps) { if (g.tested !== lastTested) { seenBlocked = false; lastTested = g.tested; } if (g.blocked) seenBlocked = true; else if (seenBlocked) ok = false; }
@@ -190,7 +213,17 @@ async function main() {
       page = await open({ width: 390, height: 844 }, fx("list"));
       await shot(page, "1-scan-390");
       await page.close();
+      for (const bad of ["?scan=https://evil.test/scan.json", "?scan=/api/rpc&state=/data/x.json", "?scan=/tests/../api/rpc"]) {
+        page = await open(D, bad, "", true);
+        check(`crafted param ${bad} is ignored`, await page.evaluate(() => !window.mxFixture && !document.body.innerText.includes("RECORDED DATA")));
+        await page.close();
+      }
     } else {
+      for (const bad of ["?scan=https://evil.test/scan.json&state=//evil.test/s.json", "?scan=/api/rpc", "?scan=/tests/../api/rpc"]) {
+        const bp = await open(D, bad);
+        check(`devnet: crafted param ${bad} is ignored, live scan loads`, (await bp.evaluate(() => document.querySelectorAll(".px-row").length)) > 0 && !(await bp.evaluate(() => document.body.innerText)).includes("RECORDED DATA"));
+        await bp.close();
+      }
       const page = await open(D, "");
       const rows = await page.evaluate(() => document.querySelectorAll(".px-row").length);
       check("devnet: live /api/scan drew rows", rows > 0, `${rows} rows`);

@@ -4,13 +4,18 @@ import { h } from "../dom.mjs";
 import { prepareScan } from "./scan.mjs";
 import { renderScan } from "./scanview.mjs";
 import { renderEvidence, renderLaunch } from "./placeholders.mjs";
+import { fixturePath, isLocalHost } from "./fixture.mjs";
 
 const q = new URLSearchParams(location.search);
-const FIXTURE = q.has("scan") || q.has("state");
-const SCAN_URL = q.get("scan") || "/api/scan";
-const STATE_URL = q.get("state") || "/data/last-run.json";
-const FIXED_NOW = q.get("now") ? Date.parse(q.get("now")) || Number(q.get("now")) : null;
-const clock = () => (FIXED_NOW !== null ? FIXED_NOW : Date.now());
+// The three params are read only on a local host, and ?scan and ?state only as same-origin /tests/ or /__v/ paths.
+const LOCAL = isLocalHost(location);
+const SCAN_FILE = fixturePath(q.get("scan"), location);
+const STATE_FILE = fixturePath(q.get("state"), location);
+const FIXTURE = SCAN_FILE !== null || STATE_FILE !== null;
+const SCAN_URL = SCAN_FILE || "/api/scan";
+const STATE_URL = STATE_FILE || "/data/last-run.json";
+let fixedNow = LOCAL && q.get("now") ? Date.parse(q.get("now")) || Number(q.get("now")) || null : null;
+const clock = () => (fixedNow !== null ? fixedNow : Date.now());
 const POLL_MS = 15_000;
 const REDRAW_MS = 5_000;
 
@@ -25,9 +30,10 @@ const HEADLINES = {
   evidence: "Same market, three ways. The guard stops the losses a naive keeper takes on bad data.",
 };
 
-const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, rpcFallback: false, sponsorEmpty: false, expanded: false, trades: new Map(), tradeReady: false };
+const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), tradeReady: false };
 // Fixture mode only: lets the verify skill put a row into a trade state. Never present on the live page.
-if (FIXTURE) window.mxFixture = { setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
+let draws = 0;
+if (FIXTURE) window.mxFixture = { get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
 const root = document.getElementById("app");
 
@@ -42,9 +48,25 @@ function header() {
       h("span", { class: "px-hdr-r small" }, "pm-AMM pools on Solana devnet · ", h("b", {}, `${hms} UTC`), app.state ? [" · run ", h("span", { class: "mono" }, app.state.run.id)] : null)));
 }
 
+function selectTab(id, focus = false) {
+  app.tab = id;
+  history.replaceState(null, "", `#${id}`);
+  draw();
+  if (focus) document.getElementById(`tab-${id}`)?.focus();
+}
+
+// Arrow keys move between tabs, Home and End jump to the ends; only the selected tab is in the tab order.
+function tabKey(e) {
+  const i = TABS.findIndex((t) => t.id === app.tab);
+  const to = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i + TABS.length - 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  selectTab(TABS[to].id, true);
+}
+
 function tabs() {
-  return h("div", { class: "px-tabs", role: "tablist" }, TABS.map((t) =>
-    h("button", { class: "px-tab", type: "button", role: "tab", id: `tab-${t.id}`, "aria-selected": String(app.tab === t.id), "aria-controls": "px-panel", onclick: () => { app.tab = t.id; history.replaceState(null, "", `#${t.id}`); draw(); } },
+  return h("div", { class: "px-tabs", role: "tablist", onkeydown: tabKey }, TABS.map((t) =>
+    h("button", { class: "px-tab", type: "button", role: "tab", id: `tab-${t.id}`, tabindex: app.tab === t.id ? "0" : "-1", "aria-selected": String(app.tab === t.id), "aria-controls": `panel-${t.id}`, onclick: () => selectTab(t.id) },
       h("b", {}, t.title), h("span", { class: "small" }, t.sub))));
 }
 
@@ -52,7 +74,7 @@ function panel() {
   if (app.tab === "launch") return renderLaunch(app.state);
   if (app.tab === "evidence") return renderEvidence(app.state);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
-  const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty, rpcFallback: app.rpcFallback });
+  const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   return renderScan({
     model, expanded: app.expanded, trades: app.trades, tradeReady: app.tradeReady,
     onToggle: () => { app.expanded = !app.expanded; draw(); },
@@ -60,18 +82,27 @@ function panel() {
   });
 }
 
+let shown = null;
+// Build the page off screen and swap it in only when its markup differs from what is on screen. A swap
+// replaces every node, so the focused element is put back by id.
 function draw() {
-  const y = window.scrollY;
-  root.replaceChildren(header(),
-    h("main", { class: "wrap" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs(), h("div", { id: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()),
+  const next = document.createElement("div");
+  next.append(header(),
+    h("main", { class: "wrap" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs(), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()),
       h("footer", { class: "site" }, h("span", {}, "Built on Solana devnet · pm-AMM pools · test money"))));
+  if (next.innerHTML === shown) return;
+  shown = next.innerHTML;
+  draws++;
+  const y = window.scrollY;
+  const focusId = root.contains(document.activeElement) ? document.activeElement.id : "";
+  root.replaceChildren(...next.childNodes);
+  if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   window.scrollTo(0, y);
 }
 
 async function getJson(url) {
   const r = await fetch(url, { headers: { accept: "application/json" } });
   if (!r.ok) throw new Error(String(r.status));
-  if (r.headers.get("x-rpc-fallback")) app.rpcFallback = true;
   return r.json();
 }
 

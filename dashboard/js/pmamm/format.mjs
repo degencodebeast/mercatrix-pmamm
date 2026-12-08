@@ -22,3 +22,13 @@ export const marketTitle = (row, nowS) => `${row.asset} above $${Number(row.stri
 export const shortKey = (k) => (k.length > 9 ? `${k.slice(0, 4)}…${k.slice(-4)}` : k);
 export const solscanAccount = (k) => `https://solscan.io/account/${k}?cluster=devnet`;
 export const solscanTx = (s) => `https://solscan.io/tx/${s}?cluster=devnet`;
+
+// Age of the last trade, from minutes: minutes up to 120, hours up to 48 h, then days.
+export function idleAgo(min) {
+  if (min <= 120) return `${min} min`;
+  if (min <= 2880) return `${Math.floor(min / 60)} h`;
+  return `${Math.floor(min / 1440)} d`;
+}
+
+// Text after the count of open markets the scanner skipped (not a BTC, SOL or ETH above-strike market).
+export const unparsedNote = (n) => (n === 1 ? "other open market is not a BTC, SOL or ETH above-strike market" : "other open markets are not BTC, SOL or ETH above-strike markets");

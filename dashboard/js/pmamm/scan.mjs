@@ -37,10 +37,13 @@ export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
   if (d || /disagree/i.test(row.blockedReason || "")) {
     return d ? `Sources disagree (${sourceName(d.a.source)} and ${sourceName(d.b.source)} ${(d.diff * 100).toFixed(1)}% apart)` : "Sources disagree";
   }
-  if (row.tradable === false && row.blockedReason) return row.blockedReason.replace(/\.$/, "");
+  if (row.tradable === false && row.blockedReason) { const r = row.blockedReason.replace(/\.$/, ""); return REASON_TEXT[r] || r; }
   if (sponsorEmpty) return "Paused: sponsor empty";
   return null;
 }
+
+// The scanner's reason strings, as the page says them. The data keeps the scanner's value.
+const REASON_TEXT = { "Other collateral": "pays in another token, not devnet mUSDC" };
 
 export function whyFlagged(row) {
   const gap = row.gap.value;

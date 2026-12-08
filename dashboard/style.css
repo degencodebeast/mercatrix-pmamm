@@ -506,6 +506,7 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
 .px-tested { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; padding: 1px 6px; border: 1px solid var(--fair); color: var(--fair); }
 .px-blocked { border-left: 3px solid var(--ink2); padding-left: 8px; font-size: 13px; }
 .px-trade-btn { width: 100%; }
+.px-trade-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .px-grey .px-rows, .px-grey .px-head { opacity: 0.5; }
 .px-more { margin: 14px 0; }
 .px-trade { margin-top: 10px; border: 1px solid var(--ink); background: var(--paper); padding: 10px 12px; }
