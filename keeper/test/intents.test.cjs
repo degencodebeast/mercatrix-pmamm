@@ -97,3 +97,22 @@ test("file journal: a lock left by a dead process is taken over", () => {
   s.close();
   assert.equal(fs.existsSync(`${file}.lock`), false);
 });
+
+test("file journal: an empty lock file (crash before the pid write) is taken over", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+  fs.writeFileSync(`${file}.lock`, "");
+  const s = fileStore(file);
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.pid));
+  s.close();
+});
+
+test("file journal: the lock is removed on normal exit, SIGINT and SIGTERM", () => {
+  const store = require.resolve("../src/node/journal.cjs");
+  for (const how of ["exit", "SIGINT", "SIGTERM"]) {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+    const end = how === "exit" ? "" : `process.kill(process.pid, ${JSON.stringify(how)}); setTimeout(() => process.exit(9), 5000);`;
+    const r = spawnSync(process.execPath, ["-e", `require(${JSON.stringify(store)}).fileStore(${JSON.stringify(file)}); ${end}`]);
+    assert.equal(r.status === 0 ? "exit" : r.signal, how, String(r.stderr));
+    assert.equal(fs.existsSync(`${file}.lock`), false, how);
+  }
+});

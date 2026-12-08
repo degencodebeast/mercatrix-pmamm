@@ -1,6 +1,7 @@
 "use strict";
 // Append-only file store for intents.createJournal. Each line is fsynced before the send it records.
-// The store holds `<file>.lock` (our pid) until close(), so two processes cannot both send one intent.
+// The store holds `<file>.lock` (our pid) until close(), so two processes cannot both send one intent. close() also
+// runs on process exit and on SIGINT/SIGTERM; only a hard kill leaves a stale lock, which the next store takes over.
 const fs = require("fs");
 const path = require("path");
 
@@ -17,8 +18,9 @@ function lock(lockFile) {
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
     }
-    const pid = Number(fs.readFileSync(lockFile, "utf8"));
-    if (attempt > 0 || !Number.isInteger(pid) || pid <= 0 || alive(pid)) {
+    const text = fs.readFileSync(lockFile, "utf8").trim(); // empty: its owner crashed before writing the pid
+    const pid = Number(text);
+    if (attempt > 0 || (text !== "" && (!Number.isInteger(pid) || pid <= 0 || alive(pid)))) {
       throw new Error(`journal: ${lockFile} is locked by pid ${pid || "unknown"}`);
     }
     fs.rmSync(lockFile, { force: true }); // its owner is dead
@@ -30,6 +32,15 @@ function fileStore(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   lock(lockFile);
   let open = true;
+  // Close, then let the signal do its default (end the process) unless someone else handles it.
+  const onSignal = (sig) => { close(); if (process.listenerCount(sig) === 0) process.kill(process.pid, sig); };
+  function close() {
+    if (!open) return;
+    open = false;
+    process.off("exit", close).off("SIGINT", onSignal).off("SIGTERM", onSignal);
+    fs.rmSync(lockFile, { force: true });
+  }
+  process.on("exit", close).on("SIGINT", onSignal).on("SIGTERM", onSignal);
   return {
     load: () => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n").filter((l) => l.trim()) : []),
     append(line) {
@@ -44,11 +55,7 @@ function fileStore(file) {
         fs.fsyncSync(fd);
       } finally { fs.closeSync(fd); }
     },
-    close() {
-      if (!open) return;
-      open = false;
-      fs.rmSync(lockFile, { force: true });
-    },
+    close,
   };
 }
 
