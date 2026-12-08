@@ -1,9 +1,11 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
-import { endMinute, pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
+import { endMinute, pct, shortKey, solscanAccount, solscanTx, usdc } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
 import { SETTLE_RULE } from "./launchrun.mjs";
 import { chartCard } from "./launchchart.mjs";
+import { ERROR_COPY, FIRST_TRADE_CAP, slippageMessage } from "./trade.mjs";
+import { tradeWindow } from "./launchtrade.mjs";
 
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (n) => `$${fmt(n)}`;
@@ -193,6 +195,15 @@ function keepBar(r, a) {
 
 const bigStat = (head, text, label, sub) => h("div", { class: "px-c px-st", "data-label": label }, h("span", { class: "label" }, head), h("b", { class: "px-stat" }, num(text)), sub ? h("span", { class: "small" }, sub) : null, chip(label));
 
+function resultBlock(head, result, deposit, note, digits) {
+  const frac = result < 0 ? Math.min(1, -result / deposit) : 0;
+  const abs = Math.abs(result).toFixed(digits);
+  return h("div", { class: "px-res px-c", "data-label": "Devnet" }, h("div", { class: "px-reshead" }, h("span", { class: "label" }, head), chip("Devnet")),
+    h("p", { class: "px-resnum" }, num(`${result < 0 ? "−" : "+"}${abs}`), " ", h("span", { class: "unit" }, "mUSDC")),
+    h("div", { class: "px-lossbar", role: "img", "aria-label": `${abs} of ${deposit} mUSDC` }, h("i", { style: `width:${(frac * 100).toFixed(1)}%` })),
+    h("p", { class: "small" }, note));
+}
+
 function poolCard(r) {
   const dry = r.mode === "dry-run";
   const lab = dry ? "NOT SENT" : "Devnet";
@@ -201,20 +212,49 @@ function poolCard(r) {
   const sub = dry ? `Would launch at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. Nothing sent.` : `Launched at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. ${r.keep ? "Re-pricing on." : "Re-pricing off."}`;
   const result = r.creatorResult;
   const known = result !== null && result !== undefined;
+  const live = !known && r.mode === "live" && typeof r.liveResult === "number";
   const resolved = Boolean(r.settlement && r.settlement.status === "resolved");
   const k = KINDS[r.kind];
   const status = typeof k.status === "function" ? k.status(r) : k.status;
-  const frac = known ? Math.min(1, Math.abs(result) / r.deposit) : 0;
   return h("section", { class: "px-card px-pool", id: "pool-card" },
     h("div", {}, h("h3", {}, title), h("p", { class: "small" }, sub)),
-    known ? h("div", { class: "px-res px-c", "data-label": "Devnet" }, h("div", { class: "px-reshead" }, h("span", { class: "label" }, "Creator result, final"), chip("Devnet")),
-      h("p", { class: "px-resnum" }, num(`${result < 0 ? "−" : "+"}${Math.abs(result).toFixed(2)}`), " ", h("span", { class: "unit" }, "mUSDC")),
-      h("div", { class: "px-lossbar", role: "img", "aria-label": `${Math.abs(result).toFixed(2)} of ${r.deposit} mUSDC` }, h("i", { style: `width:${(frac * 100).toFixed(1)}%` })),
-      h("p", { class: "small" }, `${Math.abs(result).toFixed(2)} of your ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`)) : null,
+    known ? resultBlock("Creator result, final", result, r.deposit, `${Math.abs(result).toFixed(2)} of your ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`, 2)
+      : live ? resultBlock("Creator result", r.liveResult, r.deposit, r.liveResult < 0 ? `${Math.abs(r.liveResult).toFixed(1)} of your ${r.deposit} mUSDC deposit` : `Up ${r.liveResult.toFixed(1)} mUSDC on your ${r.deposit} mUSDC deposit`, 1) : null,
     h("div", { class: "px-parts" }, resolved
       ? [bigStat("Pool, close", pct(r.poolPrice), lab), bigStat("Outcome", r.settlement.outcome, "Devnet")]
       : [bigStat("Pool", pct(r.poolPrice), lab), bigStat("Fair", pct(fairF), "Live", `±${((r.fair.u || 0) * 100).toFixed(1)} pts · EWMA vol, 2 exchanges`), bigStat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")]),
     h("p", { class: "small px-pstatus", id: "pool-status" }, status));
+}
+
+function tradeErr(e) {
+  if (e.kind === "slippage") return slippageMessage(e);
+  if (e.kind === "sponsor") return "The sponsor that funds the second burner is empty or busy. Try again later.";
+  return ERROR_COPY[e.kind] || ERROR_COPY.failed;
+}
+
+function tradeCard(r, s, a) {
+  const win = tradeWindow(r);
+  if (win === "none" && r.mode !== "dry-run") return null;
+  const { side, trade } = s.trade;
+  const running = trade && trade.status === "running";
+  const sides = h("div", { class: "px-sides", role: "group", "aria-label": "Side to buy" }, ["YES", "NO"].map((x) =>
+    h("button", { class: "btn ghost", type: "button", "aria-pressed": String(side === x), disabled: running || null, onclick: () => a.tradeSide(x) }, `Buy ${x}`)));
+  const body = r.mode === "dry-run" ? h("p", { class: "px-tclosed" }, "No market to trade in a dry run.")
+    : win === "closed" ? h("p", { class: "px-tclosed" }, `Trading closed at ${endMinute(r.endTs)} UTC.`)
+    : [h("div", { class: "px-trow2" }, sides, h("span", {}, "Size ", h("b", {}, usdc(FIRST_TRADE_CAP)))),
+      win === "paused" ? h("p", { class: "small" }, "Trading is paused: under 2 minutes left.") : null,
+      h("button", { class: "btn primary", type: "button", id: "trade-btn", "aria-busy": running ? "true" : null, "aria-disabled": String(win !== "open" || Boolean(running)), onclick: () => a.trade(r) }, running ? "Sending…" : "Trade this market")];
+  const d = trade && trade.status === "done" ? trade.done : null;
+  const receipt = win === "closed" || r.mode === "dry-run" ? null : d ? h("div", { class: "px-receipt", id: "trade-receipt", role: "status" },
+    h("div", { class: "px-reshead" }, h("span", { class: "label" }, `YOUR TRADE · ${utcT(trade.doneAtMs)} UTC`), chip("Devnet")),
+    h("b", {}, `Bought ${d.side} for ${usdc(d.usdc)} in your pool.`),
+    h("span", {}, d.after === null || d.after === undefined ? "Pool price updates on the next read. " : `Pool ${d.before === null || d.before === undefined ? "" : `${pct(d.before)} → `}${pct(d.after)} · `, d.signature ? link(solscanTx(d.signature), `tx ${shortKey(d.signature)}, Solscan ↗`) : null),
+    h("span", { class: "small" }, r.keep && !["stopped", "losslimit"].includes(r.kind) ? "Re-pricing checks the new gap at its next step." : "Re-pricing is not running, so the pool keeps this price until the next trade."))
+    : trade && trade.status === "failed" ? h("p", { class: "px-error", role: "alert", id: "trade-error" }, tradeErr(trade.error)) : null;
+  return h("section", { class: "px-card px-trade", id: "trade-card" },
+    h("div", { class: "px-chead" }, h("h3", {}, "Trade this market"), h("span", { class: "small" }, "your own live market")),
+    h("p", {}, "Trades from a second burner, so your trade hits the pool like anyone else’s. Then watch the price, and the re-pricing if it is on."),
+    body, receipt);
 }
 
 function guardCard(r, s) {
@@ -333,7 +373,7 @@ export function renderLaunch(s, a) {
     return h("section", { class: "px-launch", id: "launch-root", "data-kind": r.kind },
       r.mode === "dry-run" ? dryBar() : null,
       stripOf(r), keepBar(r, a),
-      h("div", { class: "px-cards" }, poolCard(r), guardCard(r, s)),
+      h("div", { class: "px-cards" }, poolCard(r), tradeCard(r, s, a), guardCard(r, s)),
       resultStrip(r) || lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
       done ? newRun(a) : null,
       retry ? [walletCard(s, a, true), h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);

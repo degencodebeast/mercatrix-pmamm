@@ -8,6 +8,7 @@ const curve = require("../curve.cjs");
 const fair = require("../fair.cjs");
 const policy = require("../policy.cjs");
 const controls = require("../controls.cjs");
+const accounting = require("../accounting.cjs");
 const { loadOrCreateBurner, forgetBurner, burnerWallet } = require("./burner.cjs");
 const intents = require("../intents.cjs");
 const { createChain, keypairSigner } = require("../chain.cjs");
@@ -15,7 +16,7 @@ const { createJournal, createIntentStore, withSendLock } = require("./journal.cj
 const { createConnection, DEVNET_WS } = require("./connection.cjs");
 
 module.exports = {
-  curve, fair, policy, controls, sdkMath,
+  curve, fair, policy, controls, sdkMath, accounting,
   loadOrCreateBurner, forgetBurner, burnerWallet, createJournal, createIntentStore, withSendLock, intents, createChain, keypairSigner, createConnection, DEVNET_WS,
   web3, anchor, sdk, splToken,
 };
