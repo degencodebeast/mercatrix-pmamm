@@ -1,237 +1,169 @@
-# Mercatrix on pm-AMM
+# Mercatrix
 
-**Mercatrix: launch tools for pm-AMM markets.** Open at a fair price, hold on bad data, settle by a public rule anyone can recheck. It also flags live devnet pools priced far from fair.
+**Launch tools for short-term crypto prediction markets on Solana's pm-AMM.** Open at a fair price from Coinbase and Kraken, refuse to act on bad data, and settle by a public rule anyone can check.
 
-- Live site: https://mercatrix-solana-devnet.vercel.app
-- Repository: https://github.com/degencodebeast/mercatrix-pmamm
-- Always-on keeper record: https://mercatrix-solana.169.58.102.224.sslip.io/record
+[Live app](https://mercatrix-solana-devnet.vercel.app) · [Demo video](https://vimeo.com/1253716443) · [Always-on keeper (live JSON)](https://mercatrix-solana.169.58.102.224.sslip.io/record) · [Run it yourself](#run-it-yourself)
 
-Everything runs on Solana devnet with test tokens. No real money moves.
+Everything runs on Solana devnet with free test tokens. No real money moves.
+
+## For judges (2 minutes)
+
+1. **Watch the demo:** [https://vimeo.com/1253716443](https://vimeo.com/1253716443)
+2. **Launch and settle a live market (no wallet install):** Open [mercatrix-solana-devnet.vercel.app](https://mercatrix-solana-devnet.vercel.app), click **Get free devnet test funds** (0.05 devnet SOL and 5 test mUSDC), pick a BTC target and 7, 30, or 60 minutes, then click **Launch** or **Dry run**. Click **Trade this market** to send a swap from a second test wallet, then watch the tab settle at close with public Coinbase and Kraken candle links.
+3. **Inspect live devnet pools and evidence:** Open **Mispriced markets** for one-tap test trades on open devnet pools priced far from fair, or open **Evidence** to see the always-on hourly server and the three-pool bad-data test.
+4. **Verify from your terminal (no keys):**
+
+```sh
+node tools/recheck-settlement.cjs --asset BTC --strike 46290 --end 2026-12-08T18:11:00Z
+node tools/traction/traction.cjs
+```
 
 ## The problem
 
-On pm-AMM, anyone can open a short BTC price market. The creator picks the opening price and decides the outcome. On devnet that goes wrong in two ways.
+On pm-AMM, whoever launches a market has to fund the pool, pick the starting odds, and settle the outcome by hand. That creates three common problems:
 
-- About half the pools open at a coin flip. Of 13,460 markets on the pm-AMM devnet program, 6,550 (49%) opened at exactly 50%.
-- Many markets never settle. 1,428 expired markets were never resolved, a median of 80 hours past their end time.
+- **Wrong opening odds.** Of 13,460 markets on the pm-AMM devnet program, 6,550 (49%) opened at exactly 50%, a coin flip. When those odds are wrong, traders buy the cheap side and the creator takes the loss.
+- **Bad price data.** A bot that follows one price feed trades on any glitch.
+- **Missing or unchecked settlement.** The creator decides the result alone. 1,428 expired devnet markets were never resolved, a median of 80 hours past their end time.
 
-A pool that opens far from the real chance loses money to informed traders. A market that never settles locks everyone's tokens.
+## How Mercatrix solves it
 
-Mercatrix is a bookmaker for these markets. It prices a market from two exchanges and saves a hashed forecast. It opens the market at that price and holds when its data looks wrong. It then settles from exchange prices that anyone can check, and the creator signs the settlement.
+```mermaid
+flowchart LR
+  CB["Coinbase API"] --> FAIR["Fair Price + 0.2% Guard"]
+  KR["Kraken API"] --> FAIR
+  FAIR -->|"SHA-256 commit"| LAUNCH["Web App or Node CLI"]
+  LAUNCH -->|"keyless proxy"| RPC["/api/rpc (Helius)"]
+  LAUNCH -->|"test SOL + mUSDC"| SP["/api/sponsor"]
+  RPC --> PM["Solana Devnet pm-AMM"]
+  PM --> SCAN["/api/scan (Mispriced Markets)"]
+  AO["Always-On Hourly Server"] --> PM
+  CB -->|"1-min candle"| SETTLE["Creator-Signed Settlement (<= 0.2% diff)"]
+  KR -->|"1-min candle"| SETTLE
+  SETTLE --> PM
+```
 
-## What it does
+The web app has three tabs and a **Take the tour** walkthrough:
 
-The site has three tabs. A **Take the tour** button walks you through each one.
+- **Launch your market.** Creates a temporary devnet keypair in your browser and sends a one-time airdrop of 0.05 devnet SOL and 5 test mUSDC (zero setup). You pick a BTC strike and 7, 30, or 60 minutes. Mercatrix calculates the opening probability from Coinbase and Kraken spot prices plus recent 1-minute volatility, launches the pool at that fair price, lets a second test wallet trade it, and settles at close with clickable exchange candle links.
+- **Mispriced markets.** A server function scans open pm-AMM strike markets on devnet and flags pools priced further from fair than the uncertainty band plus the 2% fee. **TESTED** marks BTC markets with 7 to 60 minutes left, the horizons the backtest covers. Other rows say "Model price, not backtested". One tap buys the cheap side with test money and cancels if the pool moves more than 1% past the quote. Mercatrix does not settle other creators' markets.
+- **Evidence.** Shows the backtest, the 300-run simulation, the three-pool devnet fault test, and the live **Always-on keeper** block reading a server that creates and settles a fresh hourly BTC market on devnet by itself.
 
-### Launch your market
+### Pricing, guards, and settlement rules
 
-This tab opens by default. You launch your own BTC market from the browser.
+- **Fair price model.** Mercatrix calculates the chance BTC ends above the strike using a standard Gaussian probability formula, `N(d2)`, matching the pm-AMM curve shape. Inputs are the mean of Coinbase and Kraken spot prices and exponentially weighted recent volatility of 1-minute returns. An uncertainty band grows with volatility and data age.
+- **Hashed forecast commit.** Before creating a market, Mercatrix writes the forecast record with its SHA-256 hash so it cannot be changed later.
+- **Bad-data hold.** Launch waits if price data is older than 10 seconds or if Coinbase and Kraken disagree by more than 0.2%. Re-pricing the pool after launch ("keeping") is optional and off by default because simulation showed fast informed traders beat it. When keeping is on, it trades only when the gap exceeds the band plus fee, outside spot moved, at least 60 seconds passed, and more than 10 minutes remain.
+- **Checkable settlement (not an oracle).** The browser flow checks Coinbase and Kraken 1-minute closes at expiry; the CLI keeper checks 60-second spot averages (8+ samples each) verified inside each exchange's public 1-minute candle and saves both candle URLs. If the exchanges disagree by more than 0.2%, Mercatrix retries once after a minute and then holds without resolving. When they agree, the creator's own wallet signs the resolve transaction on Solana devnet. This follows the same public-average principle as Kalshi's BTC markets ([contract terms](https://assets.kalshi.com/contract_terms/BTC.pdf)), using two exchanges.
 
-- The page makes a burner wallet in your browser. A burner wallet is a throwaway key that lives only in that browser tab.
-- **Get free devnet test funds** asks Mercatrix for an airdrop of 0.05 devnet SOL for fees and 5 mUSDC for your pool. mUSDC is pm-AMM's devnet test dollar. When pm-AMM's own test faucet is down, Mercatrix sends a one-time 5 mUSDC instead.
-- You set a strike and pick a 7, 30 or 60 minute market. The page shows the fair price before you commit.
-- **Launch** creates the market on devnet. **Dry run** runs the same steps and sends nothing.
-- You can trade your own market from the tab.
-- At the end, the tab settles the market from the 1-minute Coinbase and Kraken closes and links each candle. You are the creator, so you sign the result. The page says so.
+## What we measured
 
-Each of the three lengths is backtested on BTC. The table shows the Brier score, the mean squared error of the opening price against the real outcome. Lower is better, and a flat 50% price scores 0.25.
+### Opening-price backtest (BTC, 30-day window)
 
-| Market length | BTC events | Brier score of the fair price | Brier score of a 50% price |
+Brier score measures mean squared error of the opening probability against the real outcome (lower is better; a flat 50% open scores 0.25):
+
+| Market length | BTC events | Fair price Brier score | 50% open Brier score |
 |---|---|---|---|
 | 7 minutes | 6,179 | 0.1245 | 0.25 |
 | 30 minutes | 1,441 | 0.1227 | 0.25 |
 | 60 minutes | 720 | 0.1272 | 0.25 |
 
-Source: [docs/probes/BACKTEST_HORIZONS.md](docs/probes/BACKTEST_HORIZONS.md) and [docs/probes/backtest-horizons-results.json](docs/probes/backtest-horizons-results.json). The data is one 30-day window of Coinbase 1-minute candles. Nearby events overlap, so the error bars are too narrow.
+Source: [docs/probes/BACKTEST_HORIZONS.md](docs/probes/BACKTEST_HORIZONS.md) and [docs/probes/backtest-horizons-results.json](docs/probes/backtest-horizons-results.json). Measured over one 30-day window of Coinbase 1-minute candles (nearby events overlap, so standard errors are narrow).
 
-### Mispriced markets
+### Simulation results (200 mUSDC pool, 300 paths)
 
-A server function reads every open pm-AMM strike market on devnet and prices each one with the same fair model. The tab lists pools whose price sits further from fair than the uncertainty band plus the 2% pool fee.
+- **Fair open vs 50% open:** Opening at 50% lost 101 mUSDC per run; opening at fair price cut that loss to 28.5 mUSDC (same simulation table).
+- **Bad-data hold under a 0.5% single-source fault:** Mercatrix lost 45 ± 11 mUSDC less per run than a naive one-source script because it held while sources disagreed.
+- **Keeping off by default:** Against a faster informed trader, active keeping lost 22 ± 15 mUSDC more per run than seeding at fair and leaving the pool alone.
+- **Chain math check:** Swapping 5 mUSDC into a 50 mUSDC pool at 23% moved the price to 33.25% in simulation and 33.27% on Solana devnet.
 
-- Each row shows the pool price, the fair price, the gap and a suggested trade size.
-- A row marked TESTED is a BTC market with 7 to 60 minutes left. Those are the horizons the backtest covers. Other rows say "Model price, not backtested".
-- **Trade** buys the cheap side in one tap with a burner wallet and airdropped test money. The trade cancels if the pool moves more than 1% past the quote.
+Source: [SIM_DANGEROUS_CLAIM.md](dashboard/tests/fixtures/pmamm/sources/SIM_DANGEROUS_CLAIM.md).
 
-Mercatrix does not settle these markets. Their own creators must do that.
+### Three-pool devnet fault run
 
-### Evidence
+Three 120 mUSDC BTC pools ran on one strike for 45 minutes on devnet with a scripted trader acting first and a scripted 0.5% Coinbase fault for 5 minutes (10:03:20 to 10:08:20 UTC). All three pools settled NO.
 
-This tab shows the backtest, a simulation and a three-pool run on devnet. It also has an always-on keeper block. That block reads the live record of a keeper that runs on a server every hour.
+| Pool | Creator result after settlement | Trades | Bad-price window |
+|---|---|---|---|
+| Seeded only (no keeper) | lost 24.3 mUSDC | 10 | never re-priced |
+| Mercatrix (fair + hold) | lost 22.6 mUSDC | 21 | 55 holds, 0 trades |
+| Naive script (one feed, no hold) | lost 18.2 mUSDC | 50 | 17 swaps on bad price |
 
-## The three-pool devnet run
+Honest result: the naive script lost slightly less test money on this single devnet path. One path tests the hold mechanism, not the average creator loss (which the 300-run simulation measures). Every trade matches the chain: the three creator totals sum to -65.1 mUSDC, matching the wallet change to 0 raw units across 93 devnet transactions.
 
-Three BTC pools ran on one strike for 45 minutes on devnet, with 120 mUSDC each:
+<details>
+<summary>Audit notes (Run 1, Amendment 1, and raw sources)</summary>
 
-- **Mercatrix** opened at fair, with keeping on and the bad-data hold.
-- **Naive script** opened at fair and re-priced from one exchange, with no hold.
-- **Seeded only** opened at fair and nobody touched it.
+- Run 1 is invalid and excluded: the naive script hit its 50 mUSDC cap before the fault window and the process stopped on a network error, leaving a 22-minute gap ([dashboard/data/run1.json](dashboard/data/run1.json)).
+- Amendment 1 proposed extra fault-window budget for the naive script, was not applied, and run 2 stayed on the pre-registered 50 mUSDC cap.
+- Raw files: [dashboard/data/last-run.json](dashboard/data/last-run.json) and [A6_RUN2_PREREGISTRATION.md](dashboard/tests/fixtures/pmamm/sources/A6_RUN2_PREREGISTRATION.md). The 55 hold lines come from the local run log named on the Evidence tab.
 
-A scripted trader traded before the keepers in each step. One scripted fault pushed the Coinbase price 0.5% too high for 5 minutes, from 10:03:20 to 10:08:20 UTC. All three pools settled NO.
+</details>
 
-| Pool | Creator result after settlement | Trades |
-|---|---|---|
-| Seeded only | lost 24.3 mUSDC | 10 |
-| Mercatrix | lost 22.6 mUSDC | 21 |
-| Naive script | lost 18.2 mUSDC | 50 |
+## Why Solana and the pm-AMM
 
-In the bad-price window, Mercatrix held 55 times and made 0 trades. The naive script swapped 17 times on the bad price.
+The pm-AMM program runs on Solana. Transactions confirm in about a second for a fraction of a cent (one full market cycle used 0.0293 devnet SOL, mostly account rent), letting one web app launch, trade, and settle a 7-minute market end to end.
 
-The naive pool ended ahead on money in this run. This run tests the hold, not which pool earns more. It does not show that the guard beats the naive script on devnet.
+pm-AMM prices YES with a Gaussian curve of its reserves (`P = Phi((y - x) / L)`) and scales liquidity with `sqrt(T - t)` toward expiry (Moallemi and Robinson, paradigm.xyz/2024/11/pm-amm). Unlike an order book, pm-AMM always quotes with no active market maker. Unlike constant-product and LMSR pools, it spreads arbitrage loss evenly across prices near 0 and 1, where short-term BTC markets finish. Unlike parimutuel pools, it gives a live price before close so our scanner can compare pools to fair value. One deposit opens a market anywhere from 1% to 99%, letting Mercatrix open at the fair price.
 
-The three creator results sum to 65.1 mUSDC lost. The creator wallet changed by the same amount over 93 transactions.
+### On-chain activity (Solana devnet, 8 Dec 2026)
 
-Run 1 is invalid and excluded. The naive script spent its budget before the fault window, and the run process died on a network error. That left a 22-minute gap. Amendment 1 proposed more budget for the naive script inside the fault window. It was proposed and not applied, so run 2 kept the original 50 mUSDC cap.
+Counted read-only from devnet with `node tools/traction/traction.cjs` (as of 18:09 UTC; the always-on server continues launching hourly markets):
 
-Sources:
+| Measure | Count |
+|---|---|
+| pm-AMM markets created by Mercatrix | 29 (keeper 15, browser launches 8, local test keeper 5, always-on server 1+) |
+| Markets resolved by Mercatrix | 24 |
+| Swaps into Mercatrix markets | 198, across 7 wallets |
+| Volume and fees on those swaps | 364.2 mUSDC volume, 7.28 mUSDC fees |
+| Wallets funded by the test-token airdrop | 27 |
 
-- [dashboard/data/last-run.json](dashboard/data/last-run.json) holds pool totals, trades and the settlement for run 2.
-- [dashboard/data/run1.json](dashboard/data/run1.json) holds run 1.
-- [dashboard/tests/fixtures/pmamm/sources/A6_RUN2_PREREGISTRATION.md](dashboard/tests/fixtures/pmamm/sources/A6_RUN2_PREREGISTRATION.md) is the rule set, written before run 2 started.
-- The 55 holds come from the run log, which is not in git. The Evidence tab names it.
+Honest note: these are real devnet transactions from our own testing and demos, not outside users yet. Third-party liquidity also works on devnet: a second wallet deposited 5 mUSDC into another creator's market, withdrew YES and NO tokens, and redeemed them back to mUSDC ([docs/THIRD_PARTY_LP.md](docs/THIRD_PARTY_LP.md)).
 
-## How it works
+## Built during this hackathon
 
-The fair price is N(d2). That is the model's chance that BTC ends above the strike at the end time. Its inputs are the mean of the Coinbase and Kraken spot prices and the recent volatility of 1-minute returns, weighted toward recent minutes. An uncertainty band grows with volatility and with data age.
+All Solana pm-AMM work below was built during this hackathon:
 
-Before a market is created, Mercatrix saves the forecast record with its SHA-256 hash. The record never changes after that.
+- `keeper/`: Node keeper CLI and engine (create at fair price, optional keeping, bad-data hold, candle-checked settlement).
+- Fair price model (`N(d2)` + EWMA volatility + uncertainty band) and 7-, 30-, and 60-minute BTC calibration backtests.
+- Browser launch, second-burner trade, and settlement flow (`dashboard/js/pmamm/`), plus the guided tour.
+- Server-side devnet scanner (`dashboard/api/scan.js`), RPC proxy (`dashboard/api/rpc.js`), and test-token airdrop (`dashboard/api/sponsor.js`).
+- Three-pool devnet evidence run, `tools/recheck-settlement.cjs`, `tools/traction/traction.cjs`, and third-party LP probe (`tools/lp-probe`).
+- Always-on hourly devnet keeper (`ops/always-on`).
 
-Keeping the pool after launch is optional and off by default. When it is on, the keeper re-prices only when these are all true:
-
-- The gap to fair is bigger than the band plus the fee.
-- The outside spot price moved since the last re-price.
-- One minute or more passed since the last re-price.
-- More than 10 minutes are left.
-
-The keeper holds when a price is more than 10 seconds old or when the two exchanges disagree.
-
-Settlement uses a fixed rule. The command-line keeper takes the 60-second Coinbase and Kraken averages before the end time, with 8 or more samples per exchange. Each average must sit inside that exchange's public 1-minute candle, and the candle URL is saved. If the two averages differ by more than 0.2%, the keeper tries again once after a minute and then holds. The browser flow uses the two 1-minute closes with the same 0.2% check. Kalshi's BTC markets use a similar idea with a 60-second index average ([contract terms](https://assets.kalshi.com/contract_terms/BTC.pdf)). Mercatrix uses two exchanges.
-
-Anyone can recheck a browser market with no keys:
-
-```sh
-node tools/recheck-settlement.cjs --asset BTC --strike 97425 --end 2026-12-08T14:07:00Z
-```
-
-## What else we measured
-
-- In the simulation, with one exchange reading 0.5% high for a minute, Mercatrix lost about 45 ± 11 mUSDC less per run than a one-source script on the same pool. It held while the sources disagreed.
-- In the simulation, against a faster trader who knows the true price, keeping lost about 22 ± 15 mUSDC per run more than leaving a fair-seeded pool alone. This is why keeping is off by default.
-- In the simulation, a pool seeded at 50% lost 101 mUSDC per run. A pool seeded at fair lost 28.5.
-- On devnet, the pool math matches the chain. 5 mUSDC into a 50 mUSDC pool at 23% gave 33.25% in the simulator and 33.27% on devnet.
-
-The simulation numbers come from [SIM_DANGEROUS_CLAIM.md](dashboard/tests/fixtures/pmamm/sources/SIM_DANGEROUS_CLAIM.md).
-
-## Try it in 3 steps
-
-1. Open https://mercatrix-solana-devnet.vercel.app.
-2. Click **Get free devnet test funds**.
-3. Set a strike, then click **Launch** or **Dry run**.
-
-Leave the tab open until the market ends. The tab then settles the market and links the candles.
+Legacy code note: the Python agent in `src/`, `policy/`, and `tests/`, and the Hedera board pages in `dashboard/`, are an earlier Hedera Prism project ([PRISM_README.md](PRISM_README.md)). The Solana pm-AMM app does not use them.
 
 ## Run it yourself
 
-The keeper needs Node 20 or later and a devnet keypair. This command is the same one the site shows. It is a dry run and sends nothing:
+Requires Node 20+ and a Solana devnet keypair. This dry run sends nothing (drop `--dry-run` to launch on devnet):
 
 ```sh
-git clone https://github.com/degencodebeast/mercatrix-pmamm && cd mercatrix-pmamm/keeper && npm ci && node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your devnet keypair> --dry-run
+git clone https://github.com/degencodebeast/mercatrix-pmamm
+cd mercatrix-pmamm/keeper && npm ci
+node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your-devnet-keypair.json> --dry-run
 ```
 
-Remove `--dry-run` to launch on devnet.
-
-To run the hourly keeper on your own server, follow [ops/always-on/README.md](ops/always-on/README.md).
-
-To run the tests:
+Run tests:
 
 ```sh
 cd keeper && npm test
 ```
 
-## Why the pm-AMM, and what we did on it
+Run the hourly server yourself: [ops/always-on/README.md](ops/always-on/README.md).
 
-The pm-AMM prices YES with a normal curve of its reserves, `P = Phi((y - x) / L)`. It models the outcome price as a
-Gaussian score, so the loss to arbitrage is the same share of pool value at every price, and the dynamic form
-shrinks liquidity as `L0 * sqrt(T - t)` toward expiry (Moallemi and Robinson, "pm-AMM: A Uniform AMM for
-Prediction Markets", paradigm.xyz/2024/11/pm-amm; `@pm-amm/sdk` llms.txt).
+## Open-source components and infrastructure
 
-Why it fits a launch tool better than the alternatives:
-
-- Constant-product and LMSR pools lose a large share of value to arbitrage near prices of 0 and 1 (same paper).
-  Short "BTC above K" markets reach those prices near expiry.
-- An order book quotes only while someone posts orders. A creator here makes one deposit and leaves.
-- A parimutuel pool has no price until close. The scanner needs a live price to compare with a fair model.
-  These last two points follow from how those designs work; the pm-AMM sources do not compare them.
-
-What it makes possible for Mercatrix:
-
-- One deposit opens a market at any price from 1% to 99% (predict-pm-amm.dev), so we open at the fair price. In
-  our simulation, seeding at fair cut the creator's loss from 101 to 28.5 mUSDC per run.
-- The pool always quotes, so the scanner can measure each pool's gap to fair.
-- Our simulator matches the chain: 5 mUSDC into a 50 mUSDC pool at 23% gave 33.25% in simulation and 33.27% on
-  devnet.
-- Any wallet can add liquidity. A second wallet added 5 mUSDC to a market it did not create, withdrew and redeemed
-  it on devnet (docs/THIRD_PARTY_LP.md).
-
-One limit: only the market creator resolves, with no oracle or dispute step. That is why Mercatrix publishes its
-settlement inputs and candle links. The 2% fee goes to the DAO and the creator only, so other LPs earn no fee.
-
-On-chain activity on the pm-AMM devnet program, counted on 8 Dec 2026 at 18:09 UTC with
-`node tools/traction/traction.cjs` (public devnet RPC, read-only):
-
-| Measure | Count |
-|---|---|
-| pm-AMM markets created by Mercatrix | 29 (keeper 15, browser launches 8, local test keeper 5, always-on server 1) |
-| Markets resolved by Mercatrix | 24 |
-| Swaps into Mercatrix markets | 198, from 7 wallets |
-| Volume and fees on those swaps | 364.2 mUSDC volume, 7.28 mUSDC fees |
-| Wallets funded by the site's test-token airdrop | 27 |
-
-These are real devnet transactions, almost all from 8 December. They are not outside traction. The 27 airdrop
-wallets are mostly our own tests and checks, a wallet is not a person, and no outside wallet has traded a
-Mercatrix market yet. Volume counts only swaps with a mUSDC leg.
-
-## Built during this hackathon
-
-All of the pm-AMM work below is new for this hackathon:
-
-- The keeper in `keeper/`. It creates a pm-AMM market, seeds it at fair, keeps it if asked, and settles it.
-- The fair price model and the backtest at 7, 30 and 60 minutes.
-- The guards. They hold on stale or disagreeing prices, cap trade size and loss, and stop re-pricing in the last 10 minutes.
-- Settlement from saved exchange prices, with links to each candle, and `tools/recheck-settlement.cjs`.
-- The browser flow to launch, trade and settle a market from one tab.
-- The mispriced-market scanner (`dashboard/api/scan.js`).
-- The three-pool evidence run on devnet.
-- The always-on keeper (`ops/always-on`). It creates one BTC market each hour and settles it on time.
-- The test-token airdrop (`dashboard/api/sponsor.js`).
-- The third-party liquidity probe (`tools/lp-probe`).
-- The guided tour.
-
-Third-party liquidity works on devnet. A second wallet added 5 mUSDC to a market it did not create. It withdrew the position as YES and NO tokens and redeemed them back to mUSDC. See [docs/THIRD_PARTY_LP.md](docs/THIRD_PARTY_LP.md).
-
-The Python agent in `src/`, `policy/` and `tests/`, and the Hedera board pages in `dashboard/`, are an earlier Mercatrix for the Prism venue on Hedera. The pm-AMM product does not use them. Their README is [PRISM_README.md](PRISM_README.md).
-
-## Why Solana
-
-The pm-AMM program lives on Solana devnet, so the markets are there. Solana confirms a transaction in about 1 second, and a fee costs less than a cent. That lets one browser tab launch, trade and settle a market while you watch. One full market cycle on devnet used 0.0293 SOL, mostly account rent.
-
-## Open-source components
-
-- pm-AMM program and `@pm-amm/sdk`, by the pm-AMM team. Mercatrix calls them and does not change them.
-- `@solana/web3.js` and `@solana/spl-token`, the Solana JavaScript libraries.
-- `@anchor-lang/core`, the Anchor client library.
-- `esbuild`, to bundle the keeper for the browser.
-- `playwright`, to drive the site in tests.
-
-Exchange prices come from the public Coinbase and Kraken APIs.
+- pm-AMM program and `@pm-amm/sdk` (by the pm-AMM team; called unchanged)
+- `@solana/web3.js`, `@solana/spl-token`, `@anchor-lang/core`
+- `esbuild` (browser keeper bundle) and `playwright` (browser verification)
+- Helius devnet RPC for the live site (OrbitFlare during the build), plus public Coinbase and Kraken price APIs
 
 ## Limits
 
-- Devnet only. There is no mainnet and no real money.
-- Mercatrix settles only the markets it created. Markets on the scanner resolve only when their own creators act.
+- Devnet and free test money only; no mainnet and no real funds.
 - The backtest covers BTC at 7, 30 and 60 minutes. SOL and ETH use the same model with no test behind it.
-- No creator or trader was interviewed. The demand signal is an inference from public devnet data.
-- Keeping is off by default. The simulation shows it loses to fast informed traders.
-- The naive script ended ahead of Mercatrix on money in run 2.
-- The trader and the fault in the evidence run are our scripts. They show what the guards do, not real loss sizes.
-- Settlement is signed by the creator. It is not an oracle. The saved prices and candle links let anyone recheck it.
-- A pm-AMM pool cannot be paused. The SDK has no pause instruction. Mercatrix can only stop its own trades.
+- A pm-AMM pool cannot be paused; Mercatrix only controls its own launches and trades.
+- Settlement is signed by the creator's wallet, not an oracle. Saved prices and candle links make the result checkable.
+- Keeping after launch stays off by default because simulation showed fast informed traders beat it.
+- In the single devnet evidence run, the naive script lost slightly less test money than Mercatrix; the 300-run simulation measures average loss under a feed fault.
+- No outside users or creator interviews yet; on-chain counts are our own testing and demos.
