@@ -51,8 +51,12 @@ export function whyAfterTrade(row, after) {
   return `After your trade. ${whyFlagged({ ...row, poolPrice: { value: after }, gap: { value: after - row.fair.value } })}`;
 }
 
+export const FAR_FAIR = 0.001;
+const far = (r) => r.fair.value < FAR_FAIR;
+
 export function orderRows(rows) {
   return [...rows].sort((a, b) =>
+    Number(far(a)) - Number(far(b)) ||
     Number(b.tested) - Number(a.tested) ||
     Number(b.tradable) - Number(a.tradable) ||
     Math.abs(b.gap.value) - Math.abs(a.gap.value));

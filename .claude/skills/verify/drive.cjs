@@ -87,8 +87,6 @@ async function labelCheck(page, name) {
       const want = cell.getAttribute("data-label").toUpperCase();
       const seen = (c) => c.getClientRects().length > 0;
       const chip = [...cell.querySelectorAll(".px-chip, .tag.solid")].filter(seen).map((c) => c.textContent.trim());
-      const col = cell.dataset.h && [...document.querySelectorAll(".px-head span")].find((x) => x.firstChild && x.firstChild.textContent === cell.dataset.h);
-      if (col && seen(col)) chip.push(...[...col.querySelectorAll(".px-chip")].map((c) => c.textContent.trim()));
       if (!labels.includes(want) || !chip.some((c) => c.startsWith(want))) out.push(`label ${want} missing a chip: ${n.textContent}`);
     }
     return { out, count: document.querySelectorAll("[data-num]").length };
@@ -264,9 +262,9 @@ async function main() {
       await page.evaluate(() => window.mxFixture.setExpanded(true));
       const t = await page.evaluate(() => document.body.innerText);
       check("blocked rows: under 2 minutes, sources disagree, other collateral", ["Under 2 minutes left", "Sources disagree (", "pays in another token, not devnet mUSDC"].every((s) => t.includes(s)));
-      const gaps = await page.evaluate(() => [...document.querySelectorAll(".px-row")].map((r) => ({ tested: !!r.querySelector(".px-tested"), blocked: !!r.querySelector(".px-blocked") })));
-      let seenBlocked = false, ok = true, lastTested = true;
-      for (const g of gaps) { if (g.tested !== lastTested) { seenBlocked = false; lastTested = g.tested; } if (g.blocked) seenBlocked = true; else if (seenBlocked) ok = false; }
+      const gaps = await page.evaluate(() => [...document.querySelectorAll(".px-row")].map((r) => ({ tested: !!r.querySelector(".px-tested"), far: r.querySelector("[data-h='Our fair ± band'] [data-num]").textContent.startsWith("<"), blocked: !!r.querySelector(".px-blocked") })));
+      let seenBlocked = false, ok = true, lastKey = "";
+      for (const g of gaps) { const k = `${g.tested}${g.far}`; if (k !== lastKey) { seenBlocked = false; lastKey = k; } if (g.blocked) seenBlocked = true; else if (seenBlocked) ok = false; }
       check("not-tradable rows below tradable inside each group", ok);
       await page.evaluate(() => window.mxFixture.setExpanded(false));
       await shot(page, "1-scan-blocked");
@@ -318,6 +316,27 @@ async function main() {
         await shot(page, `1-scan-click-${name}`);
         await page.close();
       }
+
+      page = await open(D, fx("list"));
+      const farFirst = await page.evaluate(() => [...document.querySelectorAll(".px-row")].map((r) => r.querySelector("[data-h='Our fair ± band'] [data-num]").textContent.startsWith("<")));
+      check("default rows keep far markets (fair under 0.1%) out unless nothing else is left", farFirst.every((f) => !f) || farFirst.length === 0, farFirst.join());
+      check("scanner has no chip in any column header; time left and size carry none", await page.evaluate(() => document.querySelectorAll(".px-head .px-chip").length === 0 && document.querySelectorAll("[data-h='Time left'] .px-chip, [data-h='Size → price after'] .px-chip").length === 0));
+      const link = await page.evaluate(() => { const r = document.querySelector(".px-row"); const a = r.querySelector(".px-title a"); return { pda: r.dataset.pda, href: a.getAttribute("href"), title: a.textContent }; });
+      check("row title links to #market/<pda>", link.href === `#market/${link.pda}`, link.href);
+      await page.click(`.px-row[data-pda="${link.pda}"] .px-title a`);
+      await page.waitForSelector(".pm-title");
+      const det = await page.evaluate(() => document.body.innerText);
+      check("market page: title, back link, Solscan link, model note, 5 mUSDC cap note, EWMA and spot mean, no Deribit", det.includes(link.title) && !!(await page.$("a.pm-back")) && !!(await page.$("a[href*='solscan.io/account/']")) && /Model price, not backtested|TESTED/.test(det) && det.includes("capped at 5 mUSDC") && det.includes("EWMA") && det.includes("mean of Coinbase and Kraken") && !/Deribit/i.test(det));
+      check("market page: Trade button present or Can't trade note", !!(await page.$(".pm-act .px-trade-btn, .pm-act .px-blocked")));
+      await labelCheck(page, "market page");
+      await shot(page, "1-market-detail");
+      await page.click("a.pm-back");
+      await page.waitForSelector(".px-row");
+      check("back link returns to the list", (await page.evaluate(() => location.hash)) === "#scan" && !(await page.$(".pm-title")));
+      await page.goto(page.url().split("#")[0] + `#market/${link.pda}`);
+      await page.waitForSelector(".pm-title");
+      check("market page opens from a pasted #market/<pda> link", true);
+      await page.close();
 
       const LAUNCH = {
         setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT", "Get a wallet first (step 1)."],

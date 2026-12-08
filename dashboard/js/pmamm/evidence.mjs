@@ -1,7 +1,7 @@
 import { h } from "../dom.mjs";
+import { chip } from "./chip.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
-const chip = (label) => h("span", { class: "px-chip" }, String(label).toUpperCase());
 const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
 const source = (text) => h("p", { class: "small px-source" }, text);

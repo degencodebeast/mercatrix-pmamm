@@ -29,13 +29,14 @@ test("header counts come from counts.flagged and counts.open", async () => {
   assert.strictEqual(m.header.ageS, 4);
 });
 
-test("tested rows first, tradable before not tradable inside each group, then by gap", async () => {
+test("tested rows first, fair under 0.1% last, tradable before not tradable inside each group, then by gap", async () => {
   const { prepareScan } = await mod();
   const { rows } = prepareScan(body(), { nowMs: NOW() });
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1], b = rows[i];
-    const ka = [!a.tested, !a.tradable], kb = [!b.tested, !b.tradable];
-    assert.ok(ka[0] < kb[0] || (ka[0] === kb[0] && (ka[1] < kb[1] || (ka[1] === kb[1] && Math.abs(a.gap.value) >= Math.abs(b.gap.value)))), `row ${i} out of order`);
+    const ka = [!a.tested, a.fair.value < 0.001, !a.tradable], kb = [!b.tested, b.fair.value < 0.001, !b.tradable];
+    const same = (n) => ka.slice(0, n).every((v, j) => v === kb[j]);
+    assert.ok(ka[0] < kb[0] || (same(1) && (ka[1] < kb[1] || (same(2) && (ka[2] < kb[2] || (same(3) && Math.abs(a.gap.value) >= Math.abs(b.gap.value)))))), `row ${i} out of order`);
   }
   assert.ok(rows.some((r) => r.tested) && rows.some((r) => !r.tradable));
 });
@@ -110,4 +111,11 @@ test("last trade age: minutes to 120, hours to 48 h, then days", async () => {
   assert.strictEqual(idleAgo(2880), "48 h");
   assert.strictEqual(idleAgo(2881), "2 d");
   assert.strictEqual(idleAgo(7596), "5 d");
+});
+
+test("a market whose fair is under 0.1% sorts after every other row, even a tested one", async () => {
+  const { orderRows } = await mod();
+  const row = (id, tested, fair, gap) => ({ id, tested, tradable: true, fair: { value: fair }, gap: { value: gap } });
+  const out = orderRows([row("tested-far", true, 0.0005, 0.9), row("plain", false, 0.4, 0.05), row("tested", true, 0.5, 0.1)]);
+  assert.deepEqual(out.map((r) => r.id), ["tested", "plain", "tested-far"]);
 });

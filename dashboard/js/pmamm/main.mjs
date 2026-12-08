@@ -1,5 +1,7 @@
 import { h } from "../dom.mjs";
+import { chip } from "./chip.mjs";
 import { prepareScan } from "./scan.mjs";
+import { renderMarket } from "./marketview.mjs";
 import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./launch.mjs";
 import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
@@ -31,7 +33,8 @@ const HEADLINES = {
   evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
-const app = { launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
+const app = { market: marketOf(), launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -45,11 +48,23 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("span", { class: "px-hdr-r small" }, "pm-AMM pools on Solana devnet · ", h("b", {}, `${hms} UTC`), app.state ? [" · run ", h("span", { class: "mono" }, app.state.run.id)] : null)));
+      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", {}, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
+}
+
+const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";
+function howToRead() {
+  return h("section", { class: "px-read", "aria-labelledby": "read-h" },
+    h("h2", { id: "read-h" }, "How to read this"),
+    h("ol", {},
+      h("li", {}, "Each pool was opened by a creator, and the creator loses when traders buy from the pool at a wrong price. Lower loss is better. No pool makes money in this model."),
+      h("li", {}, "Evidence: three pools trade the same market. Each step runs in the same order: Mercatrix and the naive script check first, then the scripted trader trades. A keeper never sees that step’s trade before it acts."),
+      h("li", {}, "Our fair price is the chance the asset ends above the strike, from realized volatility (EWMA) and the mean of Coinbase and Kraken. The gap is the distance from the pool price to our fair price, in points. It is not a promise of return."),
+      h("li", {}, "Every pool, fair-price and gap number has a label. ", chip("Devnet"), " pool numbers, read from the chain. ", chip("Live"), " our fair price and the gap, from two exchanges now. ", chip("Simulation"), " and ", chip("Backtest"), " evidence numbers. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry-run line.")));
 }
 
 function selectTab(id, focus = false) {
   app.tab = id;
+  app.market = null;
   if (id === "launch") ensureLaunch();
   history.replaceState(null, "", `#${id}`);
   draw();
@@ -75,11 +90,12 @@ function panel() {
   if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
-  return renderScan({
-    model, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
+  const view = {
+    model, feed: app.scan.feed, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
     onToggle: () => { app.expanded = !app.expanded; draw(); },
     onTrade: startTrade, onRetry: (pda) => { app.trades.delete(pda); draw(); },
-  });
+  };
+  return app.market ? renderMarket(view, app.market) : renderScan(view);
 }
 
 let launch = null;
@@ -156,12 +172,22 @@ function startTrade(row) {
   (FIXTURE ? fixtureTrade : runTrade)({ row: fresh, nowMs: now, report, deps });
 }
 
+window.addEventListener("hashchange", () => {
+  const m = marketOf();
+  const id = location.hash.slice(1);
+  app.market = m;
+  app.tab = m || !TABS.some((t) => t.id === id) ? "scan" : id;
+  if (app.tab === "launch") ensureLaunch();
+  draw();
+  window.scrollTo(0, 0);
+});
+
 let shown = null;
 function draw() {
   const next = document.createElement("div");
   next.append(header(),
-    h("main", { class: "wrap" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs(), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()),
-      h("footer", { class: "site" }, h("span", {}, "Built on Solana devnet · pm-AMM pools · test money"))));
+    h("main", { class: "wrap px-main" }, h("div", { class: "px-top" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs()), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()), howToRead()),
+    h("footer", { class: "px-foot-bar" }, h("span", {}, "Built on Solana devnet"), h("span", {}, "pm-AMM pools"), h("span", {}, "Test money"), h("a", { href: REPO, target: "_blank", rel: "noopener" }, "Repo ↗")));
   if (next.innerHTML === shown) return;
   if (document.activeElement && document.activeElement.tagName === "INPUT" && root.contains(document.activeElement)) return;
   shown = next.innerHTML;
