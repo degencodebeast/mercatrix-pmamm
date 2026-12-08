@@ -29,3 +29,9 @@ export function slippageMessage(e) {
 export function doneMessage(d) {
   return `Bought ${d.side} for ${usdc(d.usdc)}. Pool ${pct(d.before)} → ${pct(d.after)}. Gap to our fair price now ${(d.gapNow * 100).toFixed(1)} pts.`;
 }
+
+export const ERROR_COPY = {
+  faucet: "The pm-AMM faucet did not send test mUSDC. Nothing was traded. Try again in a minute.",
+  rpc: "The network did not answer. Nothing was traded. Try again in a moment.",
+  failed: "The trade did not confirm on devnet. Check the pool price before you try again.",
+};
