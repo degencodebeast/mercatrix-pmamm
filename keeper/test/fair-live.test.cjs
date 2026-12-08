@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { run } = require("../scripts/fair-live.cjs");
+const { run, pickIv } = require("../scripts/fair-live.cjs");
 
 const MON = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const deribitName = (ms, strike) => {
@@ -32,4 +32,16 @@ test("fair-live: a Deribit mark IV stamped at fetch time is used (now is read af
   assert.ok(iv, "deribit answered");
   assert.equal(pass, true);
   for (const r of rows) assert.equal(r.withIv.ivUsed, true, `strike ${r.strike}`);
+});
+
+test("fair-live: picks the nearest Deribit expiry with at least 2 hours left, then the strike nearest spot", () => {
+  const now = Date.UTC(2026, 11, 8, 7, 0); // 1 hour before today's 08:00Z expiry
+  const row = (expMs, strike, iv) => ({ instrument_name: deribitName(expMs, strike), mark_iv: iv, creation_timestamp: now });
+  const today = Date.UTC(2026, 11, 8, 8);
+  const rows = [row(today, 100000, 99), row(today + 86_400_000, 90000, 50), row(today + 86_400_000, 101000, 45), row(today + 2 * 86_400_000, 100000, 40)];
+  assert.equal(pickIv(rows, 100000, now).name, deribitName(today + 86_400_000, 101000));
+  assert.equal(pickIv(rows, 100000, now).markIv, 0.45);
+  assert.equal(pickIv(rows, 100000, today - 7_200_000).name, deribitName(today + 86_400_000, 101000), "exactly 2 hours left is not enough");
+  assert.equal(pickIv(rows, 100000, today - 7_200_001).name, deribitName(today, 100000), "just over 2 hours left is used");
+  assert.throws(() => pickIv([row(today, 100000, 99)], 100000, now), /at least 2 hours/);
 });

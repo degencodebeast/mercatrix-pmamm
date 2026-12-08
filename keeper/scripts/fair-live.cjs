@@ -35,16 +35,23 @@ function expiryMs(name) {
   return m ? Date.UTC(2000 + Number(m[3]), MONTHS[m[2]], Number(m[1]), 8) : NaN;
 }
 
-async function deribitIv(spot) {
-  const j = await getJson("https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option");
-  const nowMs = Date.now();
-  const rows = j.result
+const MIN_EXPIRY_LEFT_MS = 7_200_000; // the nearest expiry with at least 2 hours left
+
+// Deribit book rows -> the mark IV at the nearest expiry with at least 2 hours left, at the strike nearest spot.
+function pickIv(result, spot, nowMs) {
+  const rows = result
     .map((r) => ({ name: r.instrument_name, iv: r.mark_iv, exp: expiryMs(r.instrument_name), strike: Number(r.instrument_name.split("-")[2]), atMs: r.creation_timestamp }))
-    .filter((r) => r.exp > nowMs && r.iv > 0);
+    .filter((r) => r.exp > nowMs + MIN_EXPIRY_LEFT_MS && r.iv > 0);
+  if (rows.length === 0) throw new Error("deribit: no expiry with at least 2 hours left");
   const exp = Math.min(...rows.map((r) => r.exp));
   const atExp = rows.filter((r) => r.exp === exp);
   const best = atExp.reduce((a, b) => (Math.abs(b.strike - spot) < Math.abs(a.strike - spot) ? b : a));
   return { markIv: best.iv / 100, markIvAtMs: best.atMs, name: best.name };
+}
+
+async function deribitIv(spot) {
+  const j = await getJson("https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option");
+  return pickIv(j.result, spot, Date.now());
 }
 
 async function run() {
@@ -85,4 +92,4 @@ if (require.main === module) {
     .catch((e) => { console.log(`live check FAIL: ${e.message}`); process.exit(1); });
 }
 
-module.exports = { run };
+module.exports = { run, pickIv };

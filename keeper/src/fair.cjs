@@ -46,9 +46,10 @@ class EwmaVol {
     this.last = null;
   }
 
-  // Returns true if the reading was used.
+  // Returns true if the reading was used. A non-finite or non-positive price, or a non-finite atMs, is refused and
+  // changes nothing.
   update(price, atMs) {
-    if (!(price > 0)) return false;
+    if (!(Number.isFinite(price) && price > 0) || !Number.isFinite(atMs)) return false;
     if (this.last) {
       const dt = (atMs - this.last.atMs) / 1000;
       if (!(dt > 0)) return false;
