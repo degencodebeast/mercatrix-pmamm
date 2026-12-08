@@ -12,7 +12,7 @@ Everything runs on Solana devnet with free test tokens. No real money moves.
 
 1. **Watch the demo:** [https://vimeo.com/1253716443](https://vimeo.com/1253716443)
 2. **Launch and settle a live market (no wallet install):** Open [mercatrix-solana-devnet.vercel.app](https://mercatrix-solana-devnet.vercel.app), click **Get free devnet test funds** (0.05 devnet SOL and 5 test mUSDC), pick a BTC target and 7, 30, or 60 minutes, then click **Launch** or **Dry run**. Click **Trade this market** to send a swap from a second test wallet, then watch the tab settle at close with public Coinbase and Kraken candle links.
-3. **Inspect live devnet pools and evidence:** Open **Mispriced markets** for one-tap test trades on open devnet pools priced far from fair, or open **Evidence** to see the always-on hourly server and the three-pool bad-data test.
+3. **Inspect live devnet pools and evidence:** Open **Mispriced markets** for one-tap test trades on open devnet pools priced far from fair, or open **Evidence** to see the always-on server and the three-pool bad-data test.
 4. **Verify from your terminal (no keys):**
 
 ```sh
@@ -42,12 +42,12 @@ On pm-AMM, whoever launches a market has to fund the pool, pick the starting odd
 flowchart LR
   CB["Coinbase API"] --> FAIR["Fair Price + 0.2% Guard"]
   KR["Kraken API"] --> FAIR
-  FAIR -->|"SHA-256 commit"| LAUNCH["Web App or Node CLI"]
+  FAIR -->|"SHA-256 commit (CLI and server)"| LAUNCH["Web App or Node CLI"]
   LAUNCH -->|"keyless proxy"| RPC["/api/rpc (Helius)"]
   LAUNCH -->|"test SOL + mUSDC"| SP["/api/sponsor"]
   RPC --> PM["Solana Devnet pm-AMM"]
   PM --> SCAN["/api/scan (Mispriced Markets)"]
-  AO["Always-On Hourly Server"] --> PM
+  AO["Always-On Server"] --> PM
   CB -->|"1-min candle"| SETTLE["Creator-Signed Settlement (<= 0.2% diff)"]
   KR -->|"1-min candle"| SETTLE
   SETTLE --> PM
@@ -57,12 +57,12 @@ The web app has three tabs and a **Take the tour** walkthrough:
 
 - **Launch your market.** Creates a temporary devnet keypair in your browser and sends a one-time airdrop of 0.05 devnet SOL and 5 test mUSDC (zero setup). You pick a BTC strike and 7, 30, or 60 minutes. Mercatrix calculates the opening probability from Coinbase and Kraken spot prices plus recent 1-minute volatility, launches the pool at that fair price, lets a second test wallet trade it, and settles at close with clickable exchange candle links.
 - **Mispriced markets.** A server function scans open pm-AMM strike markets on devnet and flags pools priced further from fair than the uncertainty band plus the 2% fee. **TESTED** marks BTC markets with 7 to 60 minutes left, the horizons the backtest covers. Other rows say "Model price, not backtested". One tap buys the cheap side with test money and cancels if the pool moves more than 1% past the quote. Mercatrix does not settle other creators' markets.
-- **Evidence.** Shows the backtest, the 300-run simulation, the three-pool devnet fault test, and the live **Always-on keeper** block reading a server that creates and settles a fresh hourly BTC market on devnet by itself.
+- **Evidence.** Shows the backtest, the 300-run simulation, the three-pool devnet fault test, and the live **Always-on keeper** block reading a server that creates and settles BTC markets on devnet on a fixed schedule by itself.
 
 ### Pricing, guards, and settlement rules
 
 - **Fair price model.** Mercatrix calculates the chance BTC ends above the strike using a standard Gaussian probability formula, `N(d2)`, matching the pm-AMM curve shape. Inputs are the mean of Coinbase and Kraken spot prices and exponentially weighted recent volatility of 1-minute returns. An uncertainty band grows with volatility and data age.
-- **Hashed forecast commit.** Before creating a market, Mercatrix writes the forecast record with its SHA-256 hash so it cannot be changed later.
+- **Hashed forecast commit.** Before creating a market, the keeper (the command line and the always-on server) writes the forecast record with its SHA-256 hash so it cannot be changed later. Markets launched from the browser do not save a hash.
 - **Bad-data hold.** Launch waits if price data is older than 10 seconds or if Coinbase and Kraken disagree by more than 0.2%. Re-pricing the pool after launch ("keeping") is optional and off by default because simulation showed fast informed traders beat it. When keeping is on, it trades only when the gap exceeds the band plus fee, outside spot moved, at least 60 seconds passed, and more than 10 minutes remain.
 - **Checkable settlement (not an oracle).** The browser flow checks Coinbase and Kraken 1-minute closes at expiry; the CLI keeper checks 60-second spot averages (8+ samples each) verified inside each exchange's public 1-minute candle and saves both candle URLs. If the exchanges disagree by more than 0.2%, Mercatrix retries once after a minute and then holds without resolving. When they agree, the creator's own wallet signs the resolve transaction on Solana devnet. This follows the same public-average principle as Kalshi's BTC markets ([contract terms](https://assets.kalshi.com/contract_terms/BTC.pdf)), using two exchanges.
 
@@ -118,7 +118,7 @@ pm-AMM prices YES with a Gaussian curve of its reserves (`P = Phi((y - x) / L)`)
 
 ### On-chain activity (Solana devnet, 8 Dec 2026)
 
-Counted read-only from devnet with `node tools/traction/traction.cjs` (as of 18:09 UTC; the always-on server continues launching hourly markets):
+Counted read-only from devnet with `node tools/traction/traction.cjs` (as of 18:09 UTC; the always-on server continues launching markets on a fixed schedule):
 
 | Measure | Count |
 |---|---|
@@ -139,7 +139,7 @@ All Solana pm-AMM work below was built during this hackathon:
 - Browser launch, second-burner trade, and settlement flow (`dashboard/js/pmamm/`), plus the guided tour.
 - Server-side devnet scanner (`dashboard/api/scan.js`), RPC proxy (`dashboard/api/rpc.js`), and test-token airdrop (`dashboard/api/sponsor.js`).
 - Three-pool devnet evidence run, `tools/recheck-settlement.cjs`, `tools/traction/traction.cjs`, and third-party LP probe (`tools/lp-probe`).
-- Always-on hourly devnet keeper (`ops/always-on`).
+- Always-on devnet keeper (`ops/always-on`).
 
 Legacy code note: the Python agent in `src/`, `policy/`, and `tests/`, and the Hedera board pages in `dashboard/`, are an earlier Hedera Prism project ([PRISM_README.md](PRISM_README.md)). The Solana pm-AMM app does not use them.
 
@@ -159,7 +159,7 @@ Run tests:
 cd keeper && npm test
 ```
 
-Run the hourly server yourself: [ops/always-on/README.md](ops/always-on/README.md).
+Run the always-on server yourself: [ops/always-on/README.md](ops/always-on/README.md).
 
 ## Open-source components and infrastructure
 
