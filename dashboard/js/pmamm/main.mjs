@@ -202,8 +202,12 @@ window.addEventListener("hashchange", () => {
 let shown = null;
 let pointerDown = false;
 let drawHeld = false;
-document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
-document.addEventListener("pointercancel", () => { pointerDown = false; if (drawHeld) draw(); });
+let releaseTimer = null;
+const release = () => { clearTimeout(releaseTimer); pointerDown = false; if (drawHeld) draw(); };
+document.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; pointerDown = true; clearTimeout(releaseTimer); releaseTimer = setTimeout(release, 1500); }, true);
+document.addEventListener("pointercancel", release);
+document.addEventListener("contextmenu", release);
+window.addEventListener("blur", release);
 document.addEventListener("pointerup", () => { setTimeout(() => { pointerDown = false; if (drawHeld) draw(); }, 400); });
 document.addEventListener("click", () => { pointerDown = false; if (drawHeld) draw(); });
 function draw() {
