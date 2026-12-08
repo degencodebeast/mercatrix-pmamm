@@ -1,7 +1,7 @@
 import { h, flap } from "../dom.mjs";
 import { DEFAULT_ROWS } from "./scan.mjs";
 import { idleAgo, pct, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
-import { ERROR_COPY, STATE_WORD, doneMessage, slippageMessage, stepList, stepStates } from "./trade.mjs";
+import { ERROR_COPY, STATE_WORD, doneMessage, liveAfter, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
 const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
@@ -15,7 +15,7 @@ function tradeResult(trade) {
 
 function tradePanel(row, trade, view) {
   const states = stepStates(trade);
-  const steps = stepList(row).map((s, i) =>
+  const steps = stepList(row, trade.status === "done" ? trade.done.usdc : null).map((s, i) =>
     h("li", { class: `px-step ${states[i]}`, "aria-current": states[i] === "progress" ? "step" : null },
       h("span", { class: "px-step-n" }, s.n),
       h("div", {}, h("b", {}, s.title), h("div", { class: "small" }, states[i] === "progress" || states[i] === "waiting" || states[i] === "failed" ? STATE_WORD[states[i]] : `${STATE_WORD.done} ${s.note}`))));
@@ -53,6 +53,7 @@ function rowView(row, view) {
   const tag = row.tested
     ? h("span", { class: "px-tested", title: "One-hour BTC market: the kind our fair price was tested on (720 events)." }, "TESTED")
     : h("span", { class: "small" }, "Model price, not backtested");
+  const live = liveAfter(trade, view.scannedMs);
   const idle = h("div", { class: "small px-idle" }, "last trade ", num(idleAgo(row.idleMin)), " ago");
   return h("li", { class: "px-row", "data-pda": row.pda },
     h("div", { class: "px-main" },
@@ -61,9 +62,9 @@ function rowView(row, view) {
         h("div", { class: "px-sub" }, h("a", { class: "mono", id: `acct-${row.pda}`, href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag),
         row.name ? h("div", { class: "small px-raw" }, row.name) : null),
       cell("Time left", "Live", h("b", { class: urgent ? "accent" : "" }, num(timeLeft(row.secondsLeft))), idle),
-      cell("Pool", "Devnet", h("b", { class: "px-big" }, num(pct(row.poolPrice.value)))),
+      cell("Pool", "Devnet", h("b", { class: "px-big" }, num(pct(live ? live.after : row.poolPrice.value)))),
       cell("Our fair ± band", "Live", h("b", { class: "px-big px-fair" }, num(pct(row.fair.value))), " ", h("span", { class: "px-band" }, "± ", num((row.u.value * 100).toFixed(1)))),
-      cell("Gap", "Live", h("b", { class: "px-big" }, num((Math.abs(row.gap.value) * 100).toFixed(1)), " pts")),
+      cell("Gap", live ? "Devnet" : "Live", h("b", { class: "px-big" }, num((Math.abs(live ? live.gapNow : row.gap.value) * 100).toFixed(1)), " pts")),
       h("div", { class: "px-c", "data-h": "Cheap side" }, flap(row.side, { size: "s" })),
       cell("Size → price after", "Devnet", h("b", {}, num(row.suggestedUsdc.value.toFixed(1)), " mUSDC"), h("div", { class: "small" }, "→ ", num(pct(row.priceAfter.value)))),
       h("div", { class: "px-c px-why", "data-h": "Why flagged", "data-label": "Live" }, row.why, chip("Live")),

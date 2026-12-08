@@ -73,7 +73,7 @@ function panel() {
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   return renderScan({
-    model, expanded: app.expanded, trades: app.trades,
+    model, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
     onToggle: () => { app.expanded = !app.expanded; draw(); },
     onTrade: startTrade, onRetry: (pda) => { app.trades.delete(pda); draw(); },
   });
@@ -112,7 +112,7 @@ function startTrade(row) {
   const now = clock();
   const fresh = prepareScan(app.scan, { nowMs: now, sponsorEmpty: app.sponsorEmpty }).rows.find((r) => r.pda === row.pda);
   if (!fresh || !fresh.tradable) return draw();
-  const report = (t) => { app.trades.set(row.pda, t); draw(); if (t.status === "done" && !FIXTURE) pollScan(); };
+  const report = (t) => { if (t.status === "done") t = { ...t, doneAtMs: clock() }; app.trades.set(row.pda, t); draw(); if (t.status === "done" && !FIXTURE) pollScan(); };
   report({ status: "running", step: 1 });
   const deps = { loadBundle, storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin };
   (FIXTURE ? fixtureTrade : runTrade)({ row: fresh, nowMs: now, report, deps });

@@ -2,11 +2,12 @@ import { pct, usdc } from "./format.mjs";
 
 export const SLIPPAGE = 0.01;
 
-export function stepList(row) {
+// sentUsdc is the size the swap really used; the burner balance can cap it below the suggestion.
+export function stepList(row, sentUsdc = null) {
   return [
     { n: 1, title: "Creating wallet", note: "burner made in this tab" },
     { n: 2, title: "Funding", note: "0.05 SOL and 5 mUSDC from the sponsor" },
-    { n: 3, title: "Trading", note: `buy ${row.side} for ${usdc(row.suggestedUsdc.value)}, max 1% worse than quoted` },
+    { n: 3, title: "Trading", note: `buy ${row.side} for ${usdc(sentUsdc ?? row.suggestedUsdc.value)}, max 1% worse than quoted` },
     { n: 4, title: "Done", note: "confirmed on devnet" },
   ];
 }
@@ -21,6 +22,12 @@ export function stepStates(trade) {
 }
 
 export const STATE_WORD = { waiting: "waiting", progress: "in progress…", done: "✓", failed: "failed", unconfirmed: "not confirmed yet" };
+
+// A scan cached before the trade landed still shows the old pool price; the chain-read price replaces it until a scan taken after the trade arrives.
+export function liveAfter(trade, scannedMs) {
+  if (!trade || trade.status !== "done" || trade.done.after === null || trade.done.after === undefined) return null;
+  return scannedMs > trade.doneAtMs ? null : trade.done;
+}
 
 export function slippageMessage(e) {
   return `Price moved: the pool is now ${pct(e.poolNow)}, so the trade would be more than 1% worse than the ${pct(e.quote)} quote. Nothing was traded; only the network fee was spent.`;
