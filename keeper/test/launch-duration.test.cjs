@@ -58,7 +58,7 @@ test("the duration buttons show the length and chip only; one line under them ho
 test("the launch tab explains the product, the wallet step and the terminal fold", async () => {
   const v = await view();
   const root = setupView(v, { minutes: 30 });
-  assert.match(v.textOf(v.find(root, "launch-explain")), /^On pm-AMM, whoever creates a market funds its pool and settles the winner\..*You sign the result; it is not an oracle\.$/);
+  assert.match(v.textOf(v.find(root, "launch-explain")), /^The problem\. On pm-AMM, whoever creates a market funds its pool and settles the result\..*You sign the result\. It is not an oracle\.$/);
   const t = v.textOf(v.find(root, "step-wallet"));
   assert.match(t, /Get free devnet test funds/);
   assert.match(t, /A burner is a temporary wallet kept in this browser\. mUSDC is free devnet test money with no real value\./);

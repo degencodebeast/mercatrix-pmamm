@@ -387,8 +387,9 @@ function newRun(a) {
   return h("p", {}, h("button", { class: "btn ghost", type: "button", id: "new-run", onclick: busyClick(a.reset) }, "Launch another market"));
 }
 
-const EXPLAIN = "On pm-AMM, whoever creates a market funds its pool and settles the winner. Mercatrix opens your pool at a fair BTC price, waits while price data is bad or stale, and settles from Coinbase and Kraken closes anyone can recheck. Devnet test money. You sign the result; it is not an oracle.";
-const explainer = () => h("p", { class: "px-explain", id: "launch-explain" }, EXPLAIN);
+const explainer = () => h("p", { class: "px-explain", id: "launch-explain" },
+  h("b", {}, "The problem. "), "On pm-AMM, whoever creates a market funds its pool and settles the result. If the pool opens at a wrong price, traders buy the cheap side and the creator pays for it. ",
+  h("b", {}, "What Mercatrix does. "), "It opens your pool at a fair BTC price, waits while price data is bad or stale, and settles from Coinbase and Kraken closes anyone can recheck. Devnet test money. You sign the result. It is not an oracle.");
 
 export function renderLaunch(s, a) {
   if (s.run && s.run.kind) {
