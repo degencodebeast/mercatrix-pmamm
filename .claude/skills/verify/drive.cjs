@@ -237,7 +237,7 @@ async function main() {
     await page.click(".px-tour-banner .px-tour-link");
     await card(page).waitFor({ timeout: 5000 });
     check("tour: clicking the banner starts it and hides the banner", (await page.locator(".px-tour-banner").count()) === 0);
-    check("tour: shows the headline step", (await title(page)) === "WHAT THIS IS" && /1 OF 5/.test(await page.locator(".tour-n").innerText()));
+    check("tour: shows the headline step", (await title(page)) === "WHAT THIS IS" && /1 OF 6/.test(await page.locator(".tour-n").innerText()));
     check("tour: card is a labelled modal dialog", await page.evaluate(() => { const c = document.querySelector(".tour-card"); return c.getAttribute("role") === "dialog" && c.getAttribute("aria-modal") === "true" && !!document.getElementById(c.getAttribute("aria-labelledby")); }));
     check("tour: focus is on the Next button", await page.evaluate(() => document.activeElement?.classList.contains("tour-next")));
     check("tour: Back is off on step 1", await page.locator(".tour-back").isDisabled());
@@ -247,11 +247,14 @@ async function main() {
     await next(page, "STEP 2, THE FAIR PRICE");
     await next(page, "STEP 3, LAUNCH IT");
     await shot(page, "tour-4-1440");
+    await next(page, "MISPRICED MARKETS");
+    check("tour: the Mispriced card switched to its tab and lights the tab button", await page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"));
+    await shot(page, "tour-5-mispriced-1440");
     await next(page, "THE EVIDENCE");
     check("tour: the last step switched to the Evidence tab", await page.evaluate(() => document.getElementById("tab-evidence").getAttribute("aria-selected") === "true"));
     check("tour: last step button says Done", (await page.locator(".tour-next").innerText()) === "Done");
     await page.keyboard.press("ArrowLeft");
-    await page.waitForFunction(() => document.querySelector(".tour-title")?.textContent === "STEP 3, LAUNCH IT", null, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector(".tour-title")?.textContent === "MISPRICED MARKETS", null, { timeout: 5000 });
     check("tour: ArrowLeft goes back one step", true);
     await page.keyboard.press("Escape");
     check("tour: Esc closes it", (await page.locator(".tour-overlay").count()) === 0);
@@ -292,8 +295,10 @@ async function main() {
     check("tour 390 px: step 3 fits the screen, no overflow", await fits());
     await next(page, "STEP 3, LAUNCH IT");
     check("tour 390 px: step 4 fits the screen", await fits());
-    await next(page, "THE EVIDENCE");
+    await next(page, "MISPRICED MARKETS");
     check("tour 390 px: step 5 fits the screen", await fits());
+    await next(page, "THE EVIDENCE");
+    check("tour 390 px: step 6 fits the screen", await fits());
     await page.close();
   }
   const fx = (v, st = "state.json") => `?scan=/__v/scan-${v}.json&state=/__v/${st}&now=${NOW}`;
@@ -438,7 +443,7 @@ async function main() {
       await page.close();
 
       const LAUNCH = {
-        setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC SPOT AND EWMA (RECENT VOLATILITY)", "Get a wallet first (step 1)."],
+        setup: ["Get free devnet test funds", "FAIR PRICE FROM BTC SPOT AND EWMA (RECENT VOLATILITY)", "Get a wallet first (step 1)."],
         "setup-notice": ["A market is already running in this browser"],
         wallet: ["Save wallet key", "0.05 devnet SOL from the Mercatrix sponsor"],
         "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
@@ -484,7 +489,8 @@ async function main() {
           check("launch setup: length 7 min by default, deposit at most 4", await page.evaluate(() => document.querySelector("#dur-7").getAttribute("aria-checked") === "true" && document.querySelector("#f-deposit").value === "4"));
           check("launch setup: keeping is disabled at 7 minutes", await page.evaluate(() => document.querySelector("#keep-switch").disabled));
           await page.click("#dur-30");
-          check("launch setup: 30 min enables keeping, 7, 30 and 60 min are labelled backtested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && [7, 30, 60].every((m) => new RegExp(`^${m} min\\s*BACKTEST$`).test(document.querySelector("#dur-" + m).textContent.trim())) && /Brier 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess/.test(document.querySelector("#dur-brier").textContent) && !!document.querySelector("#dur-brier ~ #dur-limit") && /^The problem\. On pm-AMM, whoever creates a market/.test(document.querySelector("#launch-explain").textContent) && /Get free devnet test funds/.test(document.querySelector("#step-wallet").textContent) && /temporary wallet kept in this browser/.test(document.querySelector("#step-wallet").textContent) && document.querySelector("#terminal-fold").open === false && /casual bets outnumber fast informed traders/.test(document.querySelector("#keep-note").textContent)));
+          check("launch setup: 30 min enables keeping, 7, 30 and 60 min are labelled backtested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && [7, 30, 60].every((m) => new RegExp(`^${m} min\\s*BACKTEST$`).test(document.querySelector("#dur-" + m).textContent.trim())) && /Brier score, lower is better: 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess/.test(document.querySelector("#dur-brier").textContent) && !!document.querySelector("#dur-brier ~ #dur-limit") && /^The problem\. On pm-AMM, the creator funds the pool and settles the result/.test(document.querySelector("#launch-explain").textContent) && /Get free devnet test funds/.test(document.querySelector("#step-wallet").textContent) && /temporary wallet kept in this browser/.test(document.querySelector("#step-wallet").textContent) && document.querySelector("#terminal-fold").open === false && /casual bets outnumber fast informed traders/.test(document.querySelector("#keep-note").textContent)));
+          check("launch setup: keeping off hides the budget split, the fair card has no Tested row, wallet button is primary and Launch is not", await page.evaluate(() => !document.querySelector("#budget-split") && !/Tested/.test(document.querySelector("#fair-card").textContent) && document.querySelector("#wallet-btn").classList.contains("primary") && !document.querySelector("#launch-btn").classList.contains("primary") && !/stays in this browser\. 0|The key stays/.test(document.querySelector("#step-wallet").textContent)));
           await page.click("#keep-switch");
           check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
@@ -579,7 +585,7 @@ async function main() {
         await page.evaluate(() => { document.querySelector("#audit-log").open = true; });
         const t = await text();
         check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("resolves NO"));
-        for (const want of ["Amendment 1, proposed at 09:52 UTC and not applied", "Run 1 (invalid)", "22-minute gap", "Run 1 was invalid and is excluded. Amendment 1 was proposed and not applied. Details in the audit log.", "In this single devnet run the naive script ended ahead on money (lost 18.2 vs 22.6 mUSDC)", "the 300-run simulation tests money", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "differs by 0 raw units", "10:34:22 UTC", "pools of 200 mUSDC"]) {
+        for (const want of ["Amendment 1, proposed at 09:52 UTC and not applied", "Run 1 (invalid)", "22-minute gap", "Run 1 was invalid and is excluded. Amendment 1 was proposed and not applied. Details in the audit log.", "In this single devnet run the naive script ended ahead on money (lost 18.2 vs 22.6 mUSDC)", "the 300-run simulation measures creator loss", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "differs by 0 raw units", "10:34:22 UTC", "pools of 200 mUSDC"]) {
           check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
         }
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();

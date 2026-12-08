@@ -6,9 +6,9 @@ import { LAST_RUN, SIMULATION } from "./evidence-model.mjs";
 const ORDER = ["seeded", "mercatrix", "naive"];
 const SCALE = 50;
 const COPY = {
-  seeded: { desc: "Opened at fair price. No keeper.", foot: "No keeper." },
-  mercatrix: { desc: "Opened at fair price. Trades when the gap pays. Holds on bad data.", foot: "Trades when the gap pays." },
-  naive: { desc: "Opened at fair price. Copies one price source every step.", foot: "Copies one price source every step." },
+  seeded: { desc: "Opened at fair price. No keeper." },
+  mercatrix: { desc: "Opened at fair price. Trades when the gap pays. Holds on bad data." },
+  naive: { desc: "Opened at fair price. Copies one price source every step." },
 };
 export const CARDS_CAPTION = `Same market, three pools. Bars share one scale, 0 to ${SCALE} mUSDC lost by the creator.`;
 
@@ -33,8 +33,7 @@ function card(p, m, w) {
     h("dl", { class: "px-stats" },
       ...(outcome ? [stat("OUTCOME", outcome), stat("LAST POOL PRICE", p.price)]
         : [stat(done ? "POOL, CLOSE" : "POOL", p.price), m.fair ? stat("FAIR", m.fair, null) : null, stat("GAP", p.gap)])),
-    badWindow(p, w),
-    h("p", { class: "px-foot" }, COPY[p.id].foot));
+    badWindow(p, w));
 }
 
 const abs = (t) => t.replace("-", "").replace(" mUSDC", "");
@@ -43,7 +42,7 @@ function rankLine(k) {
   const sim = SIMULATION.guard.paths;
   return h("p", { class: "px-rank" },
     h("span", { class: "px-c", "data-label": k.label }, k.ahead ? "In this single devnet run the naive script ended ahead on money (lost " : "In this single devnet run the naive script did not end ahead on money (lost ", num(abs(k.naive.text)), " vs ", num(abs(k.mercatrix.text)), " mUSDC). ", chip(k.label)), " ",
-    h("span", { class: "px-c", "data-label": SIMULATION.label }, "The run tests the bad-data hold; the ", num(sim.text), "-run simulation tests money. ", chip(SIMULATION.label)));
+    h("span", { class: "px-c", "data-label": SIMULATION.label }, "The run tests the bad-data hold; the ", num(sim.text), "-run simulation measures creator loss. ", chip(SIMULATION.label)));
 }
 
 export function poolCards(m) {
