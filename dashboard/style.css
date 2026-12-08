@@ -582,7 +582,6 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-result, .px-error { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .px-error { border-left: 3px solid var(--accent); padding-left: 10px; }
 .px-foot { max-width: 1200px; font-size: 12.5px; text-wrap: pretty; }
-/* market page */
 .pm-back { font-size: 13.5px; font-weight: 600; }
 .pm-head { display: flex; flex-direction: column; gap: 6px; }
 .pm-title { font-size: 32px; line-height: 1.1; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
