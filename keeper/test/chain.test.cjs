@@ -188,3 +188,39 @@ test("recentSignatures falls back to public devnet on -32011 and names the fee p
   const chain = createChain({ connection, signer: countingSigner(), journal: createJournal(memoryStore()), client: stubSdk(), publicConnection: () => pub });
   assert.deepEqual(await chain.recentSignatures(SWAP.pda, NOW - 10), [{ signature: "new", signer: payer.toBase58(), blockTime: NOW }]);
 });
+
+const sendError = (rpcMessage) => Object.assign(new Error(`Simulation failed. \nMessage: ${rpcMessage}. \n`), { name: "SendTransactionError", transactionMessage: rpcMessage });
+const throwingSend = (connection, err, { land }) => {
+  const send = connection.sendRawTransaction;
+  connection.sendRawTransaction = async (wire) => { if (land) await send(wire); else { connection.sends++; } throw err; };
+  return connection;
+};
+
+test("send error after the tx went out (proxy timeout): settles by polling, not failed", async () => {
+  const connection = throwingSend(stubConnection(), new Error("fetch failed: 504 gateway timeout"), { land: true });
+  const { chain, journal } = make({ connection });
+  const r = await chain.swap(SWAP);
+  assert.equal(r.status, "confirmed");
+  assert.equal(journal.get(SWAP.intentId).status, "confirmed");
+});
+
+test("send error 'already processed' with a status on chain: confirmed, not failed", async () => {
+  const connection = throwingSend(stubConnection(), sendError("Transaction simulation failed: This transaction has already been processed"), { land: true });
+  const { chain, journal } = make({ connection });
+  assert.equal((await chain.swap(SWAP)).status, "confirmed");
+  assert.equal(journal.get(SWAP.intentId).status, "confirmed");
+});
+
+test("a preflight refusal with no status on chain is final failed", async () => {
+  const connection = throwingSend(stubConnection({ landSends: false }), sendError("Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1771"), { land: false });
+  const { chain, journal } = make({ connection });
+  await assert.rejects(chain.swap(SWAP), (e) => e.status === "failed");
+  assert.equal(journal.get(SWAP.intentId).status, "failed");
+});
+
+test("an unknown send error with no status keeps the intent open until its blockhash expires", async () => {
+  const connection = throwingSend(stubConnection({ landSends: false, height: 200 }), new Error("fetch failed: socket hang up"), { land: false });
+  const { chain, journal } = make({ connection });
+  await assert.rejects(chain.swap(SWAP), (e) => e.status === "expired");
+  assert.equal(journal.get(SWAP.intentId).status, "expired");
+});
