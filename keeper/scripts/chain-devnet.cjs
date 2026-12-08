@@ -92,7 +92,8 @@ async function main() {
   restart.connection.sendRawTransaction = (...x) => { sends++; return send(...x); };
   const b = await restart.chain.swap({ pda: created.pda, direction: "yesToNo", amountIn: amountB, intentId: idB });
   sigs.swapYesToNo = b.signature;
-  say({ step: "restart same intent", status: b.status, sent: b.sent, sendsOnRestart: sends, signature: b.signature, sameSignature: b.signature === recB.signature });
+  const sendsOnRestart = sends;
+  say({ step: "restart same intent", status: b.status, sent: b.sent, sendsOnRestart, signature: b.signature, sameSignature: b.signature === recB.signature });
 
   await sleep(3000);
   const seen = await restart.chain.recentSignatures(created.pda, startS);
@@ -121,7 +122,7 @@ async function main() {
   const daoHalf = (feeRaw - creatorFeeRaw) / USDC;
   const checks = {
     everyActionSigned: [sigs.create, sigs.swapUsdc, sigs.swapYesToNo, sigs.resolve, ...sigs.claims].every((s) => typeof s === "string" && s.length >= 64) && sigs.claims.length > 0,
-    noSecondSend: sends === 0 && b.sent === false && b.signature === recB.signature,
+    noSecondSend: sendsOnRestart === 0 && b.sent === false && b.signature === recB.signature,
     deltaIsMinusDaoHalf: Math.abs(delta + daoHalf) <= TOL,
     deltaIsAccountingTotal: Math.abs(delta - cv.total) <= TOL,
   };
