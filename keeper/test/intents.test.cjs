@@ -53,3 +53,15 @@ test("file journal survives a restart and only appends", () => {
   assert.ok(after.startsWith(before));
   assert.equal(after.trim().split("\n").length, 3);
 });
+
+test("file journal: a torn last line does not swallow the next record", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+  fs.writeFileSync(file, "{\"id\":\"A\",\"status\":\"sig"); // crash mid-write: no trailing newline
+  const s1 = fileStore(file);
+  const j1 = createJournal(s1);
+  assert.equal(j1.has("A"), false);
+  j1.add("A", { status: "signed", signature: "S", lastValidBlockHeight: 1 });
+  s1.close?.();
+  const j2 = createJournal(fileStore(file));
+  assert.deepEqual([j2.get("A").status, j2.get("A").signature], ["signed", "S"]);
+});
