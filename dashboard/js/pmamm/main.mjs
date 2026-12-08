@@ -11,6 +11,7 @@ import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
 import { sentUsdc } from "./trade.mjs";
 import { createLaunchTrader } from "./launchtrade.mjs";
+import { openTour, offerTour, isTourOpen, remember } from "./tour.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -35,8 +36,14 @@ const HEADLINES = {
   evidence: HEADLINE,
 };
 
+let tour = null;
+const tourDeps = () => ({ query: (sel) => document.querySelector(sel), selectTab: (id) => { if (app.tab !== id || app.market) selectTab(id); }, storage: localStorage, doc: document, win: window, waitMs: FIXTURE ? 600 : 4000, restoreFocus: () => document.getElementById("tour-link")?.focus() });
+const closeBanner = () => { banner = false; remember(localStorage); draw(); };
+const startTour = () => { if (isTourOpen()) return; banner = false; tour = openTour(tourDeps()); draw(); };
+
 const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
 const app = { market: marketOf(), launchFix: null, tab: marketOf() ? "scan" : TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "launch", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+let banner = !marketOf() && offerTour(localStorage);
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -50,7 +57,7 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
+      h("div", { class: "px-hdr-r" }, h("button", { class: "px-tour-link", type: "button", id: "tour-link", onclick: () => startTour() }, "Take the tour"), h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
 }
 
 const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";
@@ -215,7 +222,7 @@ function draw() {
   drawHeld = false;
   const next = document.createElement("div");
   next.append(header(),
-    h("main", { class: "wrap px-main" }, h("div", { class: "px-top" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs()), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()), howToRead()),
+    h("main", { class: "wrap px-main" }, banner ? h("div", { class: "px-tour-banner", role: "region", "aria-label": "Tour" }, h("span", {}, "New here?"), h("button", { type: "button", class: "px-tour-link", onclick: () => startTour() }, "Take the 30-second tour"), h("button", { type: "button", class: "px-tour-x", "aria-label": "Close the tour offer", onclick: () => closeBanner() }, "×")) : null, h("div", { class: "px-top" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs()), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()), howToRead()),
     h("footer", { class: "px-foot-bar" }, h("span", {}, "Built on Solana devnet"), h("span", {}, "pm-AMM pools"), h("span", {}, "Test money"), h("a", { href: REPO, target: "_blank", rel: "noopener" }, "Repo ↗")));
   if (next.innerHTML === shown) return;
   if (document.activeElement && document.activeElement.tagName === "INPUT" && root.contains(document.activeElement)) return;
@@ -226,6 +233,7 @@ function draw() {
   root.replaceChildren(...next.childNodes);
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   window.scrollTo(0, y);
+  if (isTourOpen()) tour?.refresh();
 }
 
 async function getJson(url) {

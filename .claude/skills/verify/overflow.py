@@ -23,6 +23,7 @@ CASES = [("scan", "scan"), ("evidence", "evidence")] + [("launch", f"launch-{k}"
 
 MEASURE = """<!doctype html><meta charset=utf-8><body style="margin:0"><iframe id=f width=%(w)d height=900 style="border:0" src="/pmamm.html?scan=/__v/scan-long.json&state=/__v/state.json&now=%(now)s#%(tab)s"></iframe><pre id=out>pending</pre>
 <script>
+localStorage.setItem("mercatrix.pmamm.tour.v1", "1");
 const f = document.getElementById("f");
 const tick = setInterval(() => {
   const d = f.contentDocument;

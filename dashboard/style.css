@@ -488,6 +488,15 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-hdr-r > span { white-space: nowrap; }
 .px-hdr-r b { color: var(--ink); font-weight: 600; }
 .px-hdr-r .mono { color: var(--ink); }
+.px-tour-link { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); background: transparent; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.px-tour-link:hover { text-decoration-thickness: 2px; } .px-tour-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.px-tour-banner { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; border: 1px solid var(--rule); background: var(--paper); padding: 4px 10px; font-size: 13px; margin-bottom: -18px; }
+.px-tour-banner > span, .px-tour-banner .px-tour-link { white-space: nowrap; font-size: 13px; }
+.px-tour-x { margin-left: auto; border: 0; background: transparent; color: var(--ink); font-size: 18px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.px-tour-x:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.px-tour-card { border-width: 1px; box-shadow: 0 6px 24px rgba(10, 11, 12, 0.18); max-height: calc(100vh - 16px); overflow-y: auto; }
+.px-tour-card .tour-n { display: inline-block; font-size: 10px; line-height: 14px; padding: 0 4px; border: 1px solid var(--ink); color: var(--ink); }
+.px-tour-card .tour-skip { border: 0; text-transform: uppercase; }
 .px-main { padding-top: 18px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 36px; }
 .px-top { display: flex; flex-direction: column; gap: 18px; }
 .px-h1 { font-size: 44px; line-height: 1.06; font-weight: 700; font-stretch: 100%; letter-spacing: -0.005em; margin: 0; max-width: 1200px; }
