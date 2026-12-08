@@ -1,0 +1,117 @@
+{
+ "cfg": {
+  "D": 200,
+  "T": 3600,
+  "dt": 5,
+  "F0": 0.23,
+  "arrivalP": 0.5,
+  "uninformedSize": 2,
+  "informedEdge": 0.02,
+  "netFee": 0.01,
+  "minEdge": 0.005,
+  "moveProof": 0.001,
+  "minGapS": 60,
+  "noRepriceLastS": 600,
+  "topRegime": 1.5,
+  "maxTradeFrac": 0.1,
+  "budget": 200,
+  "naiveGate": 0.02
+ },
+ "seeds": "30000-30299",
+ "rows": [
+  {
+   "share": 0,
+   "keep": {
+    "mean": 58.44,
+    "se": 7.17
+   },
+   "seeded": {
+    "mean": 24.65,
+    "se": 3.86
+   },
+   "naive": {
+    "mean": 46.52,
+    "se": 6.96
+   },
+   "keepMinusSeeded": {
+    "mean": 33.78,
+    "se": 4.19,
+    "keepBetterShare": 0.82
+   },
+   "avgReprices": 24.6
+  },
+  {
+   "share": 0.1,
+   "keep": {
+    "mean": 24.35,
+    "se": 4.25
+   },
+   "seeded": {
+    "mean": -3.46,
+    "se": 3.16
+   },
+   "naive": {
+    "mean": 42.64,
+    "se": 4.01
+   },
+   "keepMinusSeeded": {
+    "mean": 27.81,
+    "se": 3.08,
+    "keepBetterShare": 0.853
+   },
+   "avgReprices": 18.4
+  },
+  {
+   "share": 0.2,
+   "keep": {
+    "mean": 14.1,
+    "se": 3.36
+   },
+   "seeded": {
+    "mean": -7.1,
+    "se": 3.16
+   },
+   "naive": {
+    "mean": 44.99,
+    "se": 7.25
+   },
+   "keepMinusSeeded": {
+    "mean": 21.2,
+    "se": 2.68,
+    "keepBetterShare": 0.843
+   },
+   "avgReprices": 15.6
+  },
+  {
+   "share": 0.3,
+   "keep": {
+    "mean": 6.71,
+    "se": 2.9
+   },
+   "seeded": {
+    "mean": -9.59,
+    "se": 3.16
+   },
+   "naive": {
+    "mean": 26.49,
+    "se": 13.58
+   },
+   "keepMinusSeeded": {
+    "mean": 16.3,
+    "se": 2.41,
+    "keepBetterShare": 0.8
+   },
+   "avgReprices": 13.8
+  }
+ ],
+ "breakEven": "keeping better at all shares tested",
+ "shuffle": {
+  "share": 0.1,
+  "m": 99,
+  "statistic": 27.81,
+  "shuffledMean": 16.37,
+  "k": 0,
+  "p": 0.01
+ },
+ "secs": 125
+}

@@ -1,7 +1,8 @@
 import { h } from "../dom.mjs";
 import { prepareScan } from "./scan.mjs";
 import { renderScan } from "./scanview.mjs";
-import { renderEvidence, renderLaunch } from "./placeholders.mjs";
+import { renderLaunch } from "./placeholders.mjs";
+import { renderEvidence } from "./evidence.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 
 const q = new URLSearchParams(location.search);
@@ -24,7 +25,7 @@ const TABS = [
 const HEADLINES = {
   scan: "Devnet markets priced further from our fair price than the band plus the 2% fee.",
   launch: "Launch your prediction market at a fair price. Stop on bad or stale data. Settle from prices anyone can check.",
-  evidence: "Same market, three ways. The guard stops the losses a naive keeper takes on bad data.",
+  evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
 const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), tradeReady: false };
@@ -67,7 +68,7 @@ function tabs() {
 
 function panel() {
   if (app.tab === "launch") return renderLaunch(app.state);
-  if (app.tab === "evidence") return renderEvidence(app.state);
+  if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   return renderScan({

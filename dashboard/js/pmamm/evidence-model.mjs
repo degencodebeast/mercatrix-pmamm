@@ -1,0 +1,134 @@
+import { endLabel, pct, shortKey, solscanTx } from "./format.mjs";
+
+export const TITLE = "Why keeping is off by default, and what the hold stops when it is on.";
+export const PENDING_NOTE = "Devnet run pending. The three-pool run has not been published yet, so there are no devnet numbers to show.";
+export const LIMITS = "Tested: BTC one-hour above-strike markets, on devnet with test money. Not tested: SOL, ETH or 7-minute markets. Demand is not measured.";
+export const LAST_RUN = "dashboard/data/last-run.json";
+
+const PROBES = "docs/probes/";
+const BT = { md: `${PROBES}BACKTEST_CALIBRATION.md`, json: `${PROBES}backtest-calibration-results.json` };
+const SIM = { md: `${PROBES}SIM_DANGEROUS_CLAIM.md` };
+
+const n = (text, file, line, snippet, json) => ({ text, file, line, snippet, json });
+
+export const BACKTEST = {
+  label: "Backtest",
+  ewma: n("0.1272", BT.md, 37, "0.1272 ± 0.0038", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.ewma.mean", digits: 4 }),
+  ewmaSe: n("0.0038", BT.md, 37, "0.1272 ± 0.0038", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.ewma.se", digits: 4 }),
+  fifty: n("0.2500", BT.md, 35, "| 50% price | 0.2500", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.fifty.mean", digits: 4 }),
+  events: n("720", BT.md, 27, "720 hourly", { file: `${PROBES}backtest-calibration-results.json`, path: "events", digits: 0 }),
+  fall: n("37.2", BT.md, 28, "BTC fell 37.2%"),
+  source: `Source: ${BT.md} (results table, line 37 and 35), ${BT.json}. Fair price = EWMA of one-minute BTC returns, Coinbase candles, 8 Nov to 7 Dec 2026.`,
+};
+
+const FIXED = `${PROBES}sim-final-results-fixed.json`;
+const keepRow = (share, line, text, se, better, i) => ({
+  share: n(String(share), SIM.md, line, `| ${share}% |`, { file: FIXED, path: `rows.${i}.share`, digits: 0, scale: 100 }),
+  diff: n(text, SIM.md, line, `${text} ± ${se}`, { file: FIXED, path: `rows.${i}.keepMinusSeeded.mean`, digits: 1 }),
+  se: n(se, SIM.md, line, `${text} ± ${se}`, { file: FIXED, path: `rows.${i}.keepMinusSeeded.se`, digits: 1 }),
+  better: n(better, SIM.md, line, `| ${better}%`, { file: FIXED, path: `rows.${i}.keepMinusSeeded.keepBetterShare`, digits: 0, scale: 100 }),
+});
+
+const FAIR = `${PROBES}sim-fair-results.json`;
+export const SIMULATION = {
+  label: "Simulation",
+  guard: {
+    mercatrix: n("-52", SIM.md, 81, "| -52 ± 19 |", { file: FAIR, path: "cases.1.mercatrix.creator.mean", digits: 0 }),
+    mercatrixSe: n("19", SIM.md, 81, "| -52 ± 19 |", { file: FAIR, path: "cases.1.mercatrix.creator.se", digits: 0 }),
+    naive: n("-97", SIM.md, 81, "| -97 ± 20 |", { file: FAIR, path: "cases.1.naive.creator.mean", digits: 0 }),
+    naiveSe: n("20", SIM.md, 81, "| -97 ± 20 |", { file: FAIR, path: "cases.1.naive.creator.se", digits: 0 }),
+    saved: n("45", SIM.md, 81, "+45 ± 11, better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.mean", digits: 0 }),
+    savedSe: n("11", SIM.md, 81, "+45 ± 11, better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.se", digits: 0 }),
+    better: n("67", SIM.md, 81, "better in 67%", { file: FAIR, path: "cases.1.mercMinusNaive.aBetterShare", digits: 0, scale: 100 }),
+    seeded: n("-26", SIM.md, 81, "| -26 ± 3 |", { file: FAIR, path: "cases.1.seeded.creator.mean", digits: 0 }),
+    seededSe: n("3", SIM.md, 81, "| -26 ± 3 |", { file: FAIR, path: "cases.1.seeded.creator.se", digits: 0 }),
+    paths: n("300", SIM.md, 62, "300 paths per case", { file: FAIR, path: "n", digits: 0 }),
+    fault: n("0.5", SIM.md, 81, "0.5% fault"),
+    source: `Source: ${SIM.md} (fair rerun, the 0.5% fault row, line 81), ${FAIR}.`,
+  },
+  keeping: {
+    rows: [
+      keepRow(0, 220, "+33.8", "4.2", "82", 0),
+      keepRow(10, 221, "+27.8", "3.1", "85", 1),
+      keepRow(20, 222, "+21.2", "2.7", "84", 2),
+      keepRow(30, 223, "+16.3", "2.4", "80", 3),
+    ],
+    allInformed: { diff: n("-22", SIM.md, 80, "-22 ± 15, better in 19%"), se: n("15", SIM.md, 80, "-22 ± 15, better in 19%"), better: n("19", SIM.md, 80, "better in 19%") },
+    flow: n("720", SIM.md, 231, "720 mUSDC an hour"),
+    pool: n("200", SIM.md, 231, "200 mUSDC pool"),
+    source: `Source: ${SIM.md} (rows: lines 220 to 223, the pre-registered run after the bug fix, ${FIXED}; last row: line 80, the fair rerun with a different keeper, ${FAIR} cases.0.mercMinusSeeded; limits: lines 229 to 236).`,
+  },
+};
+
+const clock = (iso) => iso.slice(11, 19);
+const metric = (m, text) => ({ text, label: m.label });
+const mu = (v, sign = false) => `${sign && v > 0 ? "+" : ""}${Number(v).toFixed(1)} mUSDC`;
+
+function pool(p) {
+  const settled = p.creator.basis === "settled";
+  return {
+    id: p.id, title: p.title, role: p.role, marketPda: p.marketPda,
+    basis: settled ? "settled" : "marked to fair, not settled",
+    total: metric(p.creator.total, mu(p.creator.total.value, true)),
+    parts: [
+      ["LP claim", metric(p.creator.lpClaim, mu(p.creator.lpClaim.value, true))],
+      ["Keeper wallet", metric(p.creator.keeperWallet, mu(p.creator.keeperWallet.value, true))],
+      ["Fee share", metric(p.creator.feeShare, mu(p.creator.feeShare.value, true))],
+    ],
+    seed: metric(p.seedPrice, pct(p.seedPrice.value)),
+    price: metric(p.poolPrice, pct(p.poolPrice.value)),
+    gap: metric(p.gap, `${(p.gap.value * 100).toFixed(1)} pts`),
+    trades: metric(p.trades, String(p.trades.value)),
+  };
+}
+
+function trade(t) {
+  return {
+    time: clock(t.at), pool: t.pool, actor: t.actor, side: t.side, label: t.label,
+    text: `${t.usdcIn.toFixed(1)} mUSDC · ${pct(t.priceBefore)} → ${pct(t.priceAfter)}`,
+    nums: [t.usdcIn.toFixed(1), pct(t.priceBefore), pct(t.priceAfter)],
+    sig: shortKey(t.signature), url: solscanTx(t.signature),
+  };
+}
+
+function settlement(s, market) {
+  if (!s) return { status: "pending", text: `Not settled. It settles after ${endLabel(market.endTs, 0)}, from prices anyone can check.` };
+  const sources = (s.sources || (s.averages || []).map((a) => ({ source: a.source, value: a.average, kind: "60 s average", samples: a.samples, candle: a.candle }))).map((x) => ({
+    source: x.source, kind: x.kind, value: metric(x.value, x.value.value.toLocaleString("en-US", { maximumFractionDigits: 2 })),
+    samples: x.samples === null || x.samples === undefined ? null : String(x.samples),
+    candle: x.candle ? { range: `${x.candle.low.toLocaleString("en-US")} to ${x.candle.high.toLocaleString("en-US")}`, nums: [x.candle.low.toLocaleString("en-US"), x.candle.high.toLocaleString("en-US")], url: x.candle.url } : null,
+  }));
+  const method = s.method || (sources.some((x) => x.kind === "candle close") ? "candle-close" : "spot-60s-average");
+  const sigs = Object.entries(s.resolveSignatures || {}).map(([p, sig]) => ({ pool: p, sig: shortKey(sig), url: solscanTx(sig) }));
+  return {
+    status: s.status, outcome: s.outcome, resolvedBy: s.resolvedBy, at: s.at ? clock(s.at) : null,
+    method: method === "candle-close" ? "Candle closes" : "60-second spot averages",
+    sources, rule: s.rule, heldReason: s.heldReason, attempts: String(s.attempts),
+    window: s.window ? `${clock(s.window.start)} to ${clock(s.window.end)} UTC` : null,
+    mean: s.mean ? metric(s.mean, s.mean.value.toLocaleString("en-US", { maximumFractionDigits: 2 })) : null,
+    strike: metric({ label: "Devnet" }, market.strike.toLocaleString("en-US")),
+    sigs,
+  };
+}
+
+function controls(c) {
+  return {
+    status: c.status, reason: c.statusReason, mode: c.mode, keep: c.keep ? "on" : "off", rule: c.stale.rule,
+    limits: [["Max trade", metric(c.limits.maxTrade, mu(c.limits.maxTrade.value))], ["Max loss", metric(c.limits.maxLoss, mu(c.limits.maxLoss.value))], ["Min edge", metric(c.limits.minEdge, `${(c.limits.minEdge.value * 100).toFixed(1)} pts`)], ["Holds in window", metric(c.stale.holdsInWindow, String(c.stale.holdsInWindow.value))]],
+  };
+}
+
+export function devnetModel(state, source) {
+  if (!state) return { pending: true, source: `Source: ${source} (not published yet).` };
+  return {
+    pending: false,
+    source: `Source: ${source}, run ${state.run.id}, written ${state.writtenAt}.`,
+    question: state.market.question,
+    pools: state.pools.map(pool),
+    fault: state.fault ? { source: state.fault.source, size: `${(state.fault.size * 100).toFixed(1)}%`, span: `${clock(state.fault.from)} to ${clock(state.fault.to)} UTC`, label: state.fault.label } : null,
+    trades: [...state.trades].sort((a, b) => b.at.localeCompare(a.at)).map(trade),
+    holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
+    controls: controls(state.controls),
+    settlement: settlement(state.settlement, state.market),
+  };
+}

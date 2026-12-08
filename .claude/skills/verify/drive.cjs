@@ -99,7 +99,7 @@ async function main() {
     if (quiet) { await page.goto(`${origin}/pmamm.html${query}${hash}`); await page.waitForSelector("html[data-ready]", { timeout: 30000 }); return page; }
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
     let lastRun404 = false;
-    page.on("response", (r) => { if (r.status() === 404 && r.url().endsWith("/data/last-run.json")) lastRun404 = true; });
+    page.on("response", (r) => { if (r.status() === 404 && (r.url().endsWith("/data/last-run.json") || r.url().endsWith("/__v/none.json"))) lastRun404 = true; });
     page.on("console", (m) => { if (m.type() === "error" && !(lastRun404 && /404/.test(m.text()))) errors.push(m.text().slice(0, 200)); });
     await page.goto(`${origin}/pmamm.html${query}${hash}`);
     await page.waitForSelector("html[data-ready]", { timeout: 30000 });
@@ -190,15 +190,30 @@ async function main() {
       await labelCheck(page, "launch");
       await shot(page, "2-launch");
       await page.close();
-      for (const [name, st] of [["3-evidence", "state.json"], ["3-evidence-settled", "state.settled.json"]]) {
+      const { BACKTEST, SIMULATION } = await import(path.join(DASH, "js", "pmamm", "evidence-model.mjs"));
+      const claimTexts = [];
+      const walk = (o) => { if (o && typeof o === "object") { if ("snippet" in o) claimTexts.push(o.text.replace(/^-/, "")); else Object.values(o).forEach(walk); } };
+      walk(BACKTEST); walk(SIMULATION);
+      for (const [name, st, pools, tail] of [["3-evidence-pending", "none.json", 0, "Devnet run pending"], ["3-evidence", "state.json", 3, "Not settled"], ["3-evidence-settled", "state.settled.json", 3, "Resolved NO"]]) {
         page = await open(D, fx("list", st), "#evidence");
-        check(`tab 3 ${name} shows three pools`, (await page.locator(".px-card").count()) === 3);
+        const t = await text();
+        check(`tab 3 ${name}: ${pools} pools, "${tail}"`, (await page.locator(".px-card").count()) === pools && t.includes(tail));
+        const chips = await page.evaluate(() => [...document.querySelectorAll(".px-ev .px-chip")].map((c) => c.textContent));
+        check(`tab 3 ${name}: Backtest and Simulation labels present`, chips.includes("BACKTEST") && chips.filter((c) => c === "SIMULATION").length >= 2);
+        const missing = claimTexts.filter((x) => !t.includes(x));
+        check(`tab 3 ${name}: every Backtest and Simulation number is on the page`, missing.length === 0, missing.join(","));
+        check(`tab 3 ${name}: each block has a Source line`, (await page.locator(".px-source").count()) >= 4 && /Source: \S+\.json/.test(t));
+        check(`tab 3 ${name}: title`, t.includes("Why keeping is off by default, and what the hold stops when it is on."));
+        if (pools) check(`tab 3 ${name}: Solscan devnet links`, (await page.locator('.px-trades a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]').count()) >= 4);
         await labelCheck(page, name);
         await shot(page, name);
         await page.close();
       }
       page = await open({ width: 390, height: 844 }, fx("list"));
       await shot(page, "1-scan-390");
+      await page.close();
+      page = await open({ width: 390, height: 844 }, fx("list", "state.settled.json"), "#evidence");
+      await shot(page, "3-evidence-settled-390");
       await page.close();
       for (const bad of ["?scan=https://evil.test/scan.json", "?scan=/api/rpc&state=/data/x.json", "?scan=/tests/../api/rpc"]) {
         page = await open(D, bad, "", true);

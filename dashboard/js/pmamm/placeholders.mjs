@@ -23,15 +23,3 @@ export function renderLaunch(state) {
       metric("Band ±", f.uncertainty, (f.uncertainty.value * 100).toFixed(1)),
       metric("Volatility a year", f.sigmaAnnual, pct(f.sigmaAnnual.value))));
 }
-
-export function renderEvidence(state) {
-  if (!state) return shell("Evidence", "placeholder, filled by the evidence unit", noState());
-  const cards = state.pools.map((p) => h("article", { class: "px-card" },
-    h("h3", {}, p.title),
-    h("p", { class: "small" }, p.role),
-    metric(p.creator.basis === "settled" ? "Creator result" : "Creator result, marked to fair", p.creator.total, `${p.creator.total.value.toFixed(1)} mUSDC`),
-    metric("Pool", p.poolPrice, pct(p.poolPrice.value))));
-  return shell("Evidence", "placeholder, filled by the evidence unit (reads a recorded run)",
-    h("p", { class: "px-q" }, state.market.question),
-    h("div", { class: "px-cards" }, cards));
-}

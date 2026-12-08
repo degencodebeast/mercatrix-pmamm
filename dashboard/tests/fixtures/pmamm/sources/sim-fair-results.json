@@ -1,0 +1,379 @@
+{
+ "n": 300,
+ "pool": 200,
+ "minutes": 60,
+ "stepSecs": 5,
+ "cases": [
+  {
+   "name": "HEADLINE trader first, equal gates 2%, no fault",
+   "traderFirst": true,
+   "mercatrix": {
+    "creator": {
+     "mean": -48.36,
+     "se": 16.02,
+     "median": -120.89
+    },
+    "daoFees": 13.17,
+    "keeperTrades": 162.7,
+    "keeperUsdcIn": 136.4,
+    "keeperTokenSwaps": 179.7,
+    "traderTrades": 237.6,
+    "holds": 0
+   },
+   "naive": {
+    "creator": {
+     "mean": -77.78,
+     "se": 22.54,
+     "median": -205.79
+    },
+    "daoFees": 19.01,
+    "keeperTrades": 502.8,
+    "keeperUsdcIn": 198.1,
+    "keeperTokenSwaps": 358.5,
+    "traderTrades": 262.4,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -22.24,
+    "se": 15.4,
+    "median": -91.41,
+    "aBetterShare": 0.19
+   },
+   "mercMinusNaive": {
+    "mean": 29.42,
+    "se": 15.38,
+    "median": 7.6,
+    "aBetterShare": 0.69
+   },
+   "naiveMinusSeeded": {
+    "mean": -51.66,
+    "se": 21.75,
+    "median": -189.29,
+    "aBetterShare": 0.17
+   }
+  },
+  {
+   "name": "trader first, equal gates 2%, 0.5% fault",
+   "traderFirst": true,
+   "fault": true,
+   "mercatrix": {
+    "creator": {
+     "mean": -51.71,
+     "se": 19,
+     "median": -192.47
+    },
+    "daoFees": 15.59,
+    "keeperTrades": 202.1,
+    "keeperUsdcIn": 162.3,
+    "keeperTokenSwaps": 208.9,
+    "traderTrades": 243.1,
+    "holds": 12
+   },
+   "naive": {
+    "creator": {
+     "mean": -96.98,
+     "se": 20.35,
+     "median": -206.02
+    },
+    "daoFees": 19.25,
+    "keeperTrades": 545.8,
+    "keeperUsdcIn": 199.5,
+    "keeperTokenSwaps": 392.8,
+    "traderTrades": 260.8,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -25.59,
+    "se": 18.29,
+    "median": -180.12,
+    "aBetterShare": 0.16
+   },
+   "mercMinusNaive": {
+    "mean": 45.27,
+    "se": 11.46,
+    "median": 3.06,
+    "aBetterShare": 0.67
+   },
+   "naiveMinusSeeded": {
+    "mean": -70.87,
+    "se": 19.45,
+    "median": -189.11,
+    "aBetterShare": 0.15
+   }
+  },
+  {
+   "name": "trader first, equal gates, no fee-free swaps",
+   "traderFirst": true,
+   "inventory": false,
+   "mercatrix": {
+    "creator": {
+     "mean": -42.1,
+     "se": 13.32,
+     "median": -99.13
+    },
+    "daoFees": 11.44,
+    "keeperTrades": 169.2,
+    "keeperUsdcIn": 151.9,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 231.7,
+    "holds": 0
+   },
+   "naive": {
+    "creator": {
+     "mean": -52.83,
+     "se": 13.42,
+     "median": -153.32
+    },
+    "daoFees": 12.98,
+    "keeperTrades": 519.9,
+    "keeperUsdcIn": 198.9,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 240.2,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -15.98,
+    "se": 13.97,
+    "median": -55.02,
+    "aBetterShare": 0.21
+   },
+   "mercMinusNaive": {
+    "mean": 10.73,
+    "se": 9.72,
+    "median": -0.03,
+    "aBetterShare": 0.5
+   },
+   "naiveMinusSeeded": {
+    "mean": -26.71,
+    "se": 14.75,
+    "median": -145.28,
+    "aBetterShare": 0.22
+   }
+  },
+  {
+   "name": "trader first, keeper gates at real cost (1%), trader 2%",
+   "traderFirst": true,
+   "mercGate": 0.01,
+   "naiveGate": 0.01,
+   "mercatrix": {
+    "creator": {
+     "mean": -47.48,
+     "se": 17.64,
+     "median": -169.13
+    },
+    "daoFees": 14.05,
+    "keeperTrades": 211.3,
+    "keeperUsdcIn": 155.2,
+    "keeperTokenSwaps": 187.2,
+    "traderTrades": 228.5,
+    "holds": 0
+   },
+   "naive": {
+    "creator": {
+     "mean": -77.81,
+     "se": 22.77,
+     "median": -205.9
+    },
+    "daoFees": 19.23,
+    "keeperTrades": 567.7,
+    "keeperUsdcIn": 199,
+    "keeperTokenSwaps": 409.1,
+    "traderTrades": 254.4,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -21.36,
+    "se": 17.12,
+    "median": -153.71,
+    "aBetterShare": 0.2
+   },
+   "mercMinusNaive": {
+    "mean": 30.33,
+    "se": 15.09,
+    "median": 2.74,
+    "aBetterShare": 0.63
+   },
+   "naiveMinusSeeded": {
+    "mean": -51.69,
+    "se": 21.97,
+    "median": -189.33,
+    "aBetterShare": 0.17
+   }
+  },
+  {
+   "name": "keeper first, equal gates 2%, no fault",
+   "traderFirst": false,
+   "mercatrix": {
+    "creator": {
+     "mean": -40.59,
+     "se": 16.98,
+     "median": -135.46
+    },
+    "daoFees": 13.01,
+    "keeperTrades": 168.4,
+    "keeperUsdcIn": 153,
+    "keeperTokenSwaps": 245.5,
+    "traderTrades": 233.9,
+    "holds": 0
+   },
+   "naive": {
+    "creator": {
+     "mean": -71.13,
+     "se": 23.08,
+     "median": -205.81
+    },
+    "daoFees": 18.89,
+    "keeperTrades": 500.8,
+    "keeperUsdcIn": 198.2,
+    "keeperTokenSwaps": 454.7,
+    "traderTrades": 266.1,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -14.47,
+    "se": 16.55,
+    "median": -124.18,
+    "aBetterShare": 0.21
+   },
+   "mercMinusNaive": {
+    "mean": 30.54,
+    "se": 14.44,
+    "median": 3.49,
+    "aBetterShare": 0.65
+   },
+   "naiveMinusSeeded": {
+    "mean": -45.01,
+    "se": 22.33,
+    "median": -189.37,
+    "aBetterShare": 0.17
+   }
+  },
+  {
+   "name": "trader first, equal gates 2%, Mercatrix WITHOUT u (ablation)",
+   "traderFirst": true,
+   "useU": false,
+   "mercatrix": {
+    "creator": {
+     "mean": -52.81,
+     "se": 20.86,
+     "median": -199.12
+    },
+    "daoFees": 16.98,
+    "keeperTrades": 364.7,
+    "keeperUsdcIn": 187.2,
+    "keeperTokenSwaps": 318.3,
+    "traderTrades": 263.2,
+    "holds": 0
+   },
+   "naive": {
+    "creator": {
+     "mean": -77.78,
+     "se": 22.54,
+     "median": -205.79
+    },
+    "daoFees": 19.01,
+    "keeperTrades": 502.8,
+    "keeperUsdcIn": 198.1,
+    "keeperTokenSwaps": 358.5,
+    "traderTrades": 262.4,
+    "holds": 0
+   },
+   "seeded": {
+    "creator": {
+     "mean": -26.12,
+     "se": 2.68,
+     "median": -18.85
+    },
+    "daoFees": 6.22,
+    "keeperTrades": 0,
+    "keeperUsdcIn": 0,
+    "keeperTokenSwaps": 0,
+    "traderTrades": 217.3,
+    "holds": 0
+   },
+   "mercMinusSeeded": {
+    "mean": -26.69,
+    "se": 20.37,
+    "median": -187.13,
+    "aBetterShare": 0.19
+   },
+   "mercMinusNaive": {
+    "mean": 24.96,
+    "se": 11.65,
+    "median": 0.76,
+    "aBetterShare": 0.63
+   },
+   "naiveMinusSeeded": {
+    "mean": -51.66,
+    "se": 21.75,
+    "median": -189.29,
+    "aBetterShare": 0.17
+   }
+  }
+ ]
+}
