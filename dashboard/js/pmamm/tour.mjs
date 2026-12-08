@@ -5,9 +5,9 @@ import { h } from "../dom.mjs";
 export const TOUR_KEY = "mercatrix.pmamm.tour.v1";
 
 export const STEPS = [
-  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Mercatrix opens your prediction market at a fair price, waits while price data is bad or stale, and settles from public prices anyone can check. Everything here is Solana devnet with test money." },
+  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Mercatrix launches your prediction market at a fair price, waits while price data is bad or stale, and settles from public prices anyone can check. Everything here is Solana devnet with test money." },
   { id: "wallet", tab: "launch", target: "#step-wallet", title: "STEP 1, YOUR WALLET", text: "Click once for a free devnet wallet. No install. The sponsor sends test SOL and 5 test mUSDC." },
-  { id: "fair", tab: "launch", target: "#fair-card", ready: (el) => !el.querySelector(".px-empty"), title: "STEP 2, THE FAIR PRICE", text: "This is the price your market opens at. It is the chance BTC ends above the strike, from recent volatility and the Coinbase and Kraken price." },
+  { id: "fair", tab: "launch", target: "#fair-card", ready: (el) => !el.querySelector(".px-empty"), title: "STEP 2, THE FAIR PRICE", text: "This is your market's starting price. It is the chance BTC ends above the strike, from recent volatility and the Coinbase and Kraken price." },
   { id: "launch", tab: "launch", target: "#step-launch", title: "STEP 3, LAUNCH IT", text: "Launch, then watch the chart. Launch waits while price data is bad or stale. At the end it settles from both exchanges' 1-minute closes, holds if they disagree, and your burner signs." },
   { id: "evidence", tab: "evidence", target: "#tab-evidence", title: "THE EVIDENCE", text: "The proof is a backtest, a simulation and a devnet run with three pools. It also shows where Mercatrix did not win." },
 ];
