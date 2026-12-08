@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const { intentId, createJournal, memoryStore } = require("../src/intents.cjs");
+const { intentId, actionIntentId, createJournal, memoryStore } = require("../src/intents.cjs");
 const { fileStore } = require("../src/node/journal.cjs");
 
 test("intentId is a stable sha256 hex that changes with every field", async () => {
@@ -18,6 +18,14 @@ test("intentId is a stable sha256 hex that changes with every field", async () =
     changed[i] = typeof changed[i] === "number" ? changed[i] + 1 : `${changed[i]}x`;
     assert.notEqual(await intentId(...changed), id, `field ${i}`);
   }
+});
+
+test("actionIntentId is stable per run, action and fields", async () => {
+  const id = await actionIntentId("run1", "createMarket", "BTC 7m", 1_796_700_420);
+  assert.match(id, /^[0-9a-f]{64}$/);
+  assert.equal(await actionIntentId("run1", "createMarket", "BTC 7m", 1_796_700_420), id);
+  assert.notEqual(await actionIntentId("run1", "createMarket", "BTC 7m", 1_796_700_421), id);
+  assert.notEqual(await actionIntentId("run1", "resolve", "BTC 7m", 1_796_700_420), id);
 });
 
 test("journal: the last line wins, and a torn last line is skipped", () => {
