@@ -17,6 +17,8 @@ const { makeFault } = require("../src/scripted/fault.cjs");
 const { makeTrader } = require("../src/scripted/trader.cjs");
 const { checkFunding, evidenceConfig, KEEPER_BUDGET_USDC, POOL_USDC, SIM_POOL_USDC, MINUTES, FAULT_AT_MIN, FAULT_MIN, FAULT_SIZE } = require("../src/scripted/evidence.cjs");
 
+// Added during run 2 (see PREREGISTRATION.md, amendment 1): extra budget usable only inside the fault window.
+const FAULT_RESERVE_USDC = 12;
 const SOLANA = path.join(os.homedir(), ".config", "solana");
 const KEY = path.join(SOLANA, "pmamm-devnet.json");
 const TRADER_KEY = path.join(SOLANA, "pmamm-trader-devnet.json");
@@ -43,14 +45,14 @@ function printBudgetMath(mb, tb, funding) {
     wholeWalletCoversBothBudgets: spare >= 2 * KEEPER_BUDGET_USDC, funding });
 }
 
-async function runWithBudget(config, { runDir, hooks }) {
+async function runWithBudget(config, { runDir, hooks, window }) {
   fs.mkdirSync(runDir, { recursive: true });
   const { connection } = connectionFromEnv(process.env);
   const { chain, chains, close } = openChains({ connection, runDir, keyFile: KEY, traderKeyFile: TRADER_KEY });
   const budgetFile = path.join(runDir, "budget.json");
   try {
     const budgeted = withBudget(chain, {
-      capRaw: KEEPER_BUDGET_USDC * 1e6, log: say,
+      capRaw: KEEPER_BUDGET_USDC * 1e6, log: say, extra: { fromMs: window.fromMs, toMs: window.toMs, raw: FAULT_RESERVE_USDC * 1e6 },
       load: () => (fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, "utf8")) : null),
       save: (spent) => fs.writeFileSync(budgetFile, JSON.stringify(spent)),
     });
@@ -101,7 +103,7 @@ async function main() {
   const config = evidenceConfig({ runId, strike, fault: fault.config });
   say({ step: "start", runId, strike, fault: fault.config });
 
-  const { run } = await runWithBudget(config, { runDir, hooks: { transformSpots: fault.transformSpots, trader } });
+  const { run } = await runWithBudget(config, { runDir, window, hooks: { transformSpots: fault.transformSpots, trader } });
 
   const finalState = JSON.parse(fs.readFileSync(path.join(runDir, "state.json"), "utf8"));
   const errors = validate(finalState);
