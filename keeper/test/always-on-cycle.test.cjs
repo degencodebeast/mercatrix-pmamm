@@ -300,3 +300,58 @@ test("a malformed key file is an error that does not echo the file's contents", 
   assert.equal(code, 1);
   assert.ok(!errs.join("\n").includes("SECRETKEY"), errs.join("\n"));
 });
+
+const ZERO_LINE = JSON.stringify({ event: "cycle", marketsCreated: 0, settledOnTime: 0, held: 0 });
+const noRpc = () => { throw new Error("RPC must not be called"); };
+
+test("a missing key file is created 0600 in a 0700 folder, the key event and a zero cycle line print, and nothing is sent", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "ao-newkey-"));
+  const key = path.join(base, "keys", "keeper.json");
+  const lines = [];
+  const errs = [];
+  const code = await main(["--out", path.join(base, "out")], { env: { KEEPER_KEY_PATH: key }, print: (l) => lines.push(l), printErr: (l) => errs.push(l), balances: noRpc, runInFolder: noRpc });
+  assert.equal(code, 0, errs.join("\n"));
+  assert.equal(fs.statSync(key).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.dirname(key)).mode & 0o777, 0o700);
+  const bytes = JSON.parse(fs.readFileSync(key, "utf8"));
+  assert.equal(bytes.length, 64);
+  const signer = loadKeypairSigner(key);
+  assert.equal(lines.length, 2);
+  const ev = JSON.parse(lines[0]);
+  assert.deepEqual(Object.keys(ev), ["event", "pubkey"]);
+  assert.equal(ev.event, "key");
+  assert.equal(ev.pubkey, require("../src/server/_lib/solana.cjs").loadSecret(JSON.stringify(bytes)).address);
+  assert.equal(lines.at(-1), ZERO_LINE);
+  const seen = [...lines, ...errs].join("\n");
+  assert.ok(!seen.includes(JSON.stringify(bytes)) && !seen.includes(Buffer.from(bytes).toString("base64")) && !seen.includes(Buffer.from(bytes.slice(0, 32)).toString("hex")));
+  assert.ok(signer);
+  assert.ok(!fs.existsSync(path.join(base, "out", "record.json")));
+});
+
+test("an existing valid key runs the normal cycle and the key is not touched", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "ao-oldkey-"));
+  const key = path.join(base, "keeper.json");
+  const { Keypair } = require("@solana/web3.js");
+  const text = JSON.stringify(Array.from(Keypair.generate().secretKey));
+  fs.writeFileSync(key, text, { mode: 0o600 });
+  const r = rig();
+  const c = await r.cycle({ KEEPER_KEY_PATH: key });
+  assert.equal(c.code, 0, c.errs.join("\n"));
+  assert.ok(!c.lines.some((l) => l.includes('"event":"key"')));
+  assert.equal(JSON.parse(c.lines.at(-1)).event, "cycle");
+  assert.equal(fs.readFileSync(key, "utf8"), text);
+});
+
+test("a malformed key file exits non-zero, names the path, and prints no contents", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ao-badkey-"));
+  const key = path.join(dir, "key.json");
+  fs.writeFileSync(key, "SECRETKEYMATERIAL1234567890");
+  const lines = [];
+  const errs = [];
+  const code = await main(["--out", dir], { env: { KEEPER_KEY_PATH: key }, print: (l) => lines.push(l), printErr: (l) => errs.push(l), balances: noRpc, runInFolder: noRpc });
+  assert.notEqual(code, 0);
+  assert.ok(errs.join("\n").includes(key));
+  assert.ok(!(errs.join("\n") + lines.join("\n")).includes("SECRETKEY"));
+  assert.equal(lines.length, 0);
+  assert.equal(fs.readFileSync(key, "utf8"), "SECRETKEYMATERIAL1234567890");
+});

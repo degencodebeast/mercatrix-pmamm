@@ -13,11 +13,13 @@
 // Timing. The supervisor arms the next tick INTERVAL_S after a cycle finishes. A cycle creates its market just before
 // it finishes, so the market ends END_MARGIN_S (plus up to END_ROUNDING_S) after the create, and the next tick lands
 // between SAMPLE_LEAD_S and SETTLE_WINDOW_S before that end however long earlier cycles took. That cycle settles it.
+const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { writeAtomic, writeOnce, readText } = require("../src/node/files.cjs");
 const { flat } = require("../src/cli.cjs");
+const { loadSecret, b58encode } = require("../src/server/_lib/solana.cjs");
 
 const SCHEMA = "mercatrix.always-on.record.v1";
 const USDC = 1e6;
@@ -225,6 +227,27 @@ async function runCycle(opts, deps) {
   return finish();
 }
 
+// Creates a devnet keypair at file (64-byte JSON array, mode 0600, folder 0700) when none exists. Returns the base58
+// pubkey, or null when a file is already there. The secret bytes are written to the file only.
+function createKeyIfMissing(file) {
+  if (fs.existsSync(file)) return null;
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519");
+  const seed = Buffer.from(privateKey.export({ format: "jwk" }).d, "base64url");
+  const pub = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url");
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  try { fs.writeFileSync(file, JSON.stringify([...seed, ...pub]), { flag: "wx", mode: 0o600 }); } catch (e) {
+    if (e.code === "EEXIST") return null;
+    throw new Error(`key file ${file} could not be created (${e.code ?? "error"})`);
+  }
+  return b58encode(pub);
+}
+
+function checkKeyFile(file) {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch (e) { throw new Error(`key file ${file} could not be read (${e.code ?? "error"})`); }
+  if (!loadSecret(text)) throw new Error(`key file ${file} is not a valid 64-byte JSON array keypair`);
+}
+
 function parseArgs(argv, env) {
   const o = { out: env.STATE_DIR || "always-on-state", intervalS: Number(env.INTERVAL_S) || 3600, depositUsdc: DEPOSIT_USDC };
   for (let i = 0; i < argv.length; i += 2) {
@@ -250,6 +273,16 @@ async function main(argv, deps = {}) {
     const keyPath = env.KEEPER_KEY_PATH;
     if (!deps.runInFolder && !keyPath) throw new Error("KEEPER_KEY_PATH is required");
     opts.keyFile = keyPath ? path.resolve(keyPath) : null;
+    if (opts.keyFile) {
+      if (!deps.balances) require("../src/node/connection.cjs").connectionFromEnv(env); // refuses a mainnet host before a key is made; no RPC call
+      const pubkey = createKeyIfMissing(opts.keyFile);
+      if (pubkey) {
+        print(JSON.stringify({ event: "key", pubkey }));
+        print(JSON.stringify({ event: "cycle", marketsCreated: 0, settledOnTime: 0, held: 0 }));
+        return 0;
+      }
+      checkKeyFile(opts.keyFile);
+    }
     const live = () => {
       const { connectionFromEnv } = require("../src/node/connection.cjs");
       const { createChain } = require("../src/chain.cjs");
