@@ -6,7 +6,6 @@ import { ERROR_COPY, STATE_WORD, doneMessage, afterPriceUntilNewerScan, slippage
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
 const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
 const cell = (head, label, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label }, ...kids, chip(label));
-// The chip sits in the column header; the cell keeps its own only where the header is hidden (narrow screens).
 const colCell = (head, label, attrs, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label, ...attrs }, ...kids, h("span", { class: "px-chip px-chip-col" }, label.toUpperCase()));
 const HEAD_CHIPS = { "Size → price after": "Devnet", "Why flagged": "Live" };
 const num = (text, cls = "") => h("span", { class: `px-n ${cls}`.trim(), "data-num": "" }, text);
