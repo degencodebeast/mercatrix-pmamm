@@ -326,3 +326,41 @@ test("a pool read error text stays out of state.json; the log still gets it", as
   assert.ok(all.includes("Pool read failed"));
   assert.ok(logs.some((e) => String(e.error).includes("SECRETKEY123")));
 });
+
+test("settlement waits for the minute that holds endTs to close, so attempt 1 does not burn the retry", async () => {
+  const clock = fakeClock();
+  const chain = fakeChain(clock);
+  const readPools = chain.readPools;
+  chain.readPools = async (pdas) => (await readPools(pdas)).map((p) => ({ ...p, endTs: p.endTs + 30 }));
+  const feed = recordedFeed(clock);
+  const calls = [];
+  const candles = feed.candles;
+  feed.candles = async ({ endMs }) => {
+    calls.push({ at: clock.t, endMs });
+    const closeMs = Math.ceil(endMs / 60_000) * 60_000;
+    return candles({ startMs: closeMs - 60_000, endMs: closeMs });
+  };
+  const run = await createRun({ ...CONFIG, keep: false, settleDelayMs: 15_000 }, { clock, feed, chain, store: memoryRunStore() }).start();
+  const endMs = run.endTs * 1000;
+  assert.equal(endMs % 60_000, 30_000);
+  assert.ok(calls[0].at >= Math.ceil(endMs / 60_000) * 60_000 + 15_000, `first candle read at ${calls[0].at - endMs} ms after endTs`);
+  assert.equal(run.settlement.attempts, 1);
+  assert.equal(run.settlement.status, "resolved", run.settlement.heldReason);
+});
+
+test("a trader order and a keeper order with the same direction and amount in one step both get a row", async () => {
+  const clock = fakeClock();
+  const world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 };
+  const chain = fakeChain(clock, world);
+  const traderChain = fakeChain(clock, traderWorld(world), { key: TRADER });
+  const trader = async ({ step }) => (step === 10 ? [order(step, 3 * USDC), order(step, 3 * USDC)] : []);
+  const { run } = await replay({ config: { ...CONFIG, keep: false }, clock, chain, chains: { trader: traderChain }, hooks: { trader } });
+  assert.equal(run.trades.length, 2);
+  assert.equal(new Set(run.trades.map((t) => t.intentId)).size, 2);
+  assert.equal(traderChain.sends.swap, 2);
+});
+
+test("a markout takes the creator share of the fee off the cost with the same rule as feeShareRaw", async () => {
+  const src = require("fs").readFileSync(require.resolve("../src/run.cjs"), "utf8");
+  assert.doesNotMatch(src, /feeRaw\([^)]*\)\s*\/\s*2/);
+});

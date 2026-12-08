@@ -9,7 +9,8 @@ async function sha256Hex(fields) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const intentId = (runId, pool, step, side, usdcIn) => sha256Hex([String(runId), String(pool), Number(step), String(side), Number(usdcIn)]);
+const intentId = (runId, pool, step, side, usdcIn, signer = "keeper", leg = 0) =>
+  sha256Hex([String(runId), String(pool), Number(step), String(side), Number(usdcIn), String(signer), Number(leg)]);
 
 const actionIntentId = (runId, action, ...fields) => sha256Hex([String(runId), String(action), ...fields.map(String)]);
 

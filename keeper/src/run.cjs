@@ -38,7 +38,7 @@ const DEFAULTS = Object.freeze({
   valueEvery: 3,              // read balances for creator value every n steps
   visitorEvery: 3,            // scan the Mercatrix pool for visitor swaps every n steps
   ivEveryMs: 60_000,
-  settleDelayMs: 20_000,      // wait after endTs for the window's candles to close
+  settleDelayMs: 15_000,      // wait after the minute that holds endTs closes, for its candle to be published
   retryMs: 60_000,            // settle retries once after this
   minSamples: 8,
   traderOrder: "before the keeper in each step (the hard case)",
@@ -218,7 +218,7 @@ function createRun(options, deps) {
   // Records the intent before the send; a restart finds it in `pending` and asks the chain again with the same id.
   async function send(poolId, order) {
     const pool = run.pools[poolId];
-    const id = await intentId(run.runId, poolId, order.step, order.direction, order.amountIn);
+    const id = await intentId(run.runId, poolId, order.step, order.direction, order.amountIn, order.signer ?? "keeper", order.leg ?? 0);
     const p = { id, pool: poolId, ...order };
     pool.pending.push(p);
     save();
@@ -305,11 +305,11 @@ function createRun(options, deps) {
     const views = Object.fromEntries(run.poolConfigs.map((p, i) => [p.id, pools[i]]));
     if (hooks.trader && keeperFair && nowMs < endMs) {
       const orders = (await hooks.trader({ nowMs, step: k, pools: views, fair: keeperFair, spots })) ?? [];
-      for (const o of orders) {
+      for (const [leg, o] of orders.entries()) {
         const before = views[o.pool];
         const q = curve.quoteSwap(before, o.direction, o.amountIn, nowS);
         await send(o.pool, { step: k, atMs: nowMs, direction: o.direction, amountIn: o.amountIn, actor: o.actor ?? "Scripted trader", label: o.label ?? "Scripted trader",
-          signer: o.signer ?? null, keeperActor: null, priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out });
+          signer: o.signer ?? null, leg, keeperActor: null, priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out });
       }
       if (orders.length) {
         const again = await chain.readPools(pdas);
@@ -336,10 +336,10 @@ function createRun(options, deps) {
       if (run.controls.mode === "dry-run") { act(p.id, `Dry run: ${decision.kind}`, decision.reason, nowMs); continue; }
       let before = view;
       let sig = null;
-      for (const leg of decision.legs) {
+      for (const [legIndex, leg] of decision.legs.entries()) {
         const q = curve.quoteSwap(before, leg.direction, leg.amountIn, nowS);
         const row = await send(p.id, { step: k, atMs: nowMs, direction: leg.direction, amountIn: leg.amountIn, actor: ACTOR[p.rules], label: p.rules === "naive" ? label : "Devnet",
-          signer: null, keeperActor: ACTOR[p.rules], priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out });
+          signer: null, leg: legIndex, keeperActor: ACTOR[p.rules], priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out });
         if (!row) break;
         sig = row.signature;
         before = q.after;
@@ -405,7 +405,7 @@ function createRun(options, deps) {
         const due = atMs + secs * 1000;
         if (due <= endMs ? nowMs < due : !final) continue;
         const pSide = t.side === "YES" ? yesPrice : 1 - yesPrice;
-        const cost = usdcLeg(t.direction) ? t.amountIn - feeRaw(t.amountIn * USDC) / 2 / USDC : t.amountIn * (1 - pSide);
+        const cost = usdcLeg(t.direction) ? t.amountIn - creatorFeeRaw(t.amountIn * USDC) / USDC : t.amountIn * (1 - pSide);
         t.markouts[h] = Math.round((t.tokensOut * pSide - cost) * 1e6) / 1e6;
       }
     }
@@ -434,7 +434,7 @@ function createRun(options, deps) {
   async function settleRun() {
     const endMs = run.endTs * 1000;
     if (!run.settlement) {
-      await clock.sleep(Math.max(0, endMs + cfg.settleDelayMs - clock.nowMs()));
+      await clock.sleep(Math.max(0, Math.ceil(endMs / 60_000) * 60_000 + cfg.settleDelayMs - clock.nowMs()));
       let r;
       let candles;
       for (let attempt = 1; attempt <= 2; attempt++) {
