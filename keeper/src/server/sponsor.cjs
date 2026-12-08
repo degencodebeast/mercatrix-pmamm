@@ -43,7 +43,7 @@ function createSponsorHandler(opts = {}) {
   const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
   const inflight = new Set();
   const funded = new Map();
-  let pending = 0;
+  let lock = Promise.resolve();
   let nextId = 1;
 
   async function once(target, body) {
@@ -81,29 +81,38 @@ function createSponsorHandler(opts = {}) {
     } catch { /* the transaction is already sent; the signature is still the answer */ }
   }
 
+  // One drip at a time per instance, from the chain reads through the confirm, so a stale read never meets a finished send.
+  function exclusive(fn) {
+    const run = lock.then(fn, fn);
+    lock = run.then(() => {}, () => {});
+    return run;
+  }
+
   async function drip(addr, to) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     let devnet;
     try { devnet = await isDevnet(); } catch { throw new Refuse("upstream"); }
     if (!devnet) throw new Refuse("network");
+    return exclusive(() => locked(addr, to));
+  }
+
+  async function locked(addr, to) {
+    if (recentlyFunded(addr)) throw new Refuse("funded");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
-    if (used + pending >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (pending + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
-    pending++;
-    try {
-      const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
-      if (!hash || hash.length !== 32) throw new Refuse("upstream");
-      const tx = transferTx(signer, to, DRIP, hash).toString("base64");
-      const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
-      if (typeof signature !== "string") throw new Refuse("upstream");
-      funded.set(addr, now() + FUNDED_TTL_MS);
-      await confirm(signature);
-      return signature;
-    } finally { pending--; }
+    if (used >= MAX_PER_HOUR) throw new Refuse("cap");
+    if (sponsorBal - (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
+    if (!hash || hash.length !== 32) throw new Refuse("upstream");
+    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+    const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
+    if (typeof signature !== "string") throw new Refuse("upstream");
+    funded.set(addr, now() + FUNDED_TTL_MS);
+    await confirm(signature);
+    return signature;
   }
 
   return async function handler(req, res) {
