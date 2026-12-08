@@ -70,10 +70,11 @@ test("the budget split uses the real burner balance", async () => {
 test("keeperPlan derives the max trade and max loss from the budget", async () => {
   const { keeperPlan } = await view();
   const lim = { maxTrade: 1, maxLoss: 2, minEdge: 0.01 };
-  assert.deepEqual(keeperPlan({ deposit: 3, limits: lim }, 5e6), { balance: 5, budget: 2, maxLoss: 2, maxTrade: 1 });
-  assert.deepEqual(keeperPlan({ deposit: 3, limits: lim }, 3.5e6), { balance: 3.5, budget: 0.5, maxLoss: 0.5, maxTrade: 0.5 });
-  assert.equal(keeperPlan({ deposit: 3, limits: lim }, null).budget, 2);
-  assert.equal(keeperPlan({ deposit: 3, limits: { ...lim, maxLoss: 9, maxTrade: 9 } }, 5e6).maxLoss, 2);
+  assert.deepEqual(keeperPlan({ deposit: 3, keep: true, limits: lim }, 5e6), { balance: 5, budget: 2, maxLoss: 2, maxTrade: 1 });
+  assert.deepEqual(keeperPlan({ deposit: 3, keep: true, limits: lim }, 3.5e6), { balance: 3.5, budget: 0.5, maxLoss: 0.5, maxTrade: 0.5 });
+  assert.equal(keeperPlan({ deposit: 3, keep: true, limits: lim }, null).budget, 2);
+  assert.equal(keeperPlan({ deposit: 3, keep: true, limits: { ...lim, maxLoss: 9, maxTrade: 9 } }, 5e6).maxLoss, 2);
+  assert.deepEqual(keeperPlan({ deposit: 4, keep: false, limits: lim }, 4e6), { balance: 4, budget: 0, maxLoss: 2, maxTrade: 1 });
 });
 
 test("the keep-on view shows the keeper's max trade from the budget", async () => {

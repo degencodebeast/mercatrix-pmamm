@@ -40,7 +40,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
   const chainState = shared?.chainState ?? { endTs: null, usdc: 5_000_000, pool: null, failCreate: failFirstCreate };
   const mid = 97_400;
   const feed = {
-    spots: async (nowMs) => [{ source: "coinbase", price: mid, atMs: nowMs }, { source: "kraken", price: mid + 5, atMs: nowMs }],
+    spots: async (nowMs) => { const m = mid + (clock.drift ?? 0); return [{ source: "coinbase", price: m, atMs: nowMs }, { source: "kraken", price: m + 5, atMs: nowMs }]; },
     history: async () => [],
     closes: async (startMs, nowMs) => { calls.closes += 1; (calls.closeArgs ??= []).push([startMs, nowMs]); return closes; },
   };
@@ -409,18 +409,18 @@ test("The run passes the keeper limits set from the budget, and a re-price never
   const c = await s.ctl;
   s.storage.setItem("mercatrix.burner.v1", "[]");
   c.load();
-  s.chainState.usdc = 3_500_000;
+  s.chainState.usdc = 4_000_000;
   await c.readWallet();
   c.setForm({ strike: 97_400, minutes: 60, deposit: 3, keep: true, limits: { maxTrade: 2, maxLoss: 2, minEdge: 0.01 } });
   await c.start();
   const lim = c.snapshot().run.controls.limits;
-  assert.equal(lim.maxLoss, 500_000);
-  assert.equal(lim.maxTrade, 500_000);
+  assert.equal(lim.maxLoss, 1_000_000);
+  assert.equal(lim.maxTrade, 1_000_000);
   s.chainState.pool = curve.seedPool({ price: 0.2, depositRaw: 3e6, nowS: Math.floor(s.clock.t / 1000), endTs: s.chainState.endTs });
   s.clock.t += 16_000;
   await c.tick();
   assert.ok(s.calls.swap.length >= 1);
-  for (const w of s.calls.swap) assert.ok(w.amountIn > 0 && w.amountIn <= 500_000, JSON.stringify(w));
+  for (const w of s.calls.swap) assert.ok(w.amountIn > 0 && w.amountIn <= 1_000_000, JSON.stringify(w));
 });
 
 test("A 30-minute keep-on launch uses the full 2 mUSDC budget of a fresh burner", async () => {
@@ -429,4 +429,51 @@ test("A 30-minute keep-on launch uses the full 2 mUSDC budget of a fresh burner"
   const r = s.c.snapshot().run;
   assert.equal(r.keep, true);
   assert.deepEqual([r.controls.limits.maxTrade, r.controls.limits.maxLoss], [1_000_000, 2_000_000]);
+});
+
+async function lowWallet({ usdc, deposit, keep, minutes }) {
+  const s = setup();
+  const c = await s.ctl;
+  s.storage.setItem("mercatrix.burner.v1", "[]");
+  c.load();
+  s.chainState.usdc = usdc;
+  await c.readWallet();
+  c.setForm({ strike: 97_400, minutes, deposit, keep });
+  await c.start();
+  return { s, c };
+}
+
+test("Keep off with the wallet at the deposit starts with the default limits", async () => {
+  const { s, c } = await lowWallet({ usdc: 4_000_000, deposit: 4, keep: false, minutes: 7 });
+  assert.equal(s.calls.createMarket.length, 1);
+  const lim = c.snapshot().run.controls.limits;
+  assert.deepEqual([lim.maxTrade, lim.maxLoss], [1_000_000, 2_000_000]);
+});
+
+test("Keep on with under 1 mUSDC left after the deposit blocks Launch with a notice", async () => {
+  const { s, c } = await lowWallet({ usdc: 3_000_000, deposit: 3, keep: true, minutes: 30 });
+  assert.equal(s.calls.createMarket.length, 0);
+  assert.equal(c.snapshot().run, null);
+  assert.match(c.snapshot().notice, /Keeping needs at least 1 mUSDC left after the deposit/);
+});
+
+test("The keeper stops re-pricing once its cumulative spend reaches the budget", async () => {
+  const s = setup();
+  const c = await s.ctl;
+  s.storage.setItem("mercatrix.burner.v1", "[]");
+  c.load();
+  s.chainState.usdc = 4_000_000;
+  await c.readWallet();
+  c.setForm({ strike: 97_400, minutes: 60, deposit: 3, keep: true, limits: { maxTrade: 0.4, maxLoss: 5, minEdge: 0.01 } });
+  await c.start();
+  for (let i = 0; i < 10; i++) {
+    s.chainState.pool = curve.seedPool({ price: i % 2 ? 0.2 : 0.8, depositRaw: 3e6, nowS: Math.floor(s.clock.t / 1000), endTs: s.chainState.endTs });
+    s.clock.t += 61_000;
+    s.clock.drift = (i + 1) * 300;
+    await c.tick();
+  }
+  const spent = s.calls.swap.filter((w) => w.direction.startsWith("usdc")).reduce((a, w) => a + w.amountIn, 0);
+  assert.ok(spent >= 1_000_000, "budget reached");
+  assert.ok(spent <= 1_000_000 + 400_000, `spent ${spent}`);
+  assert.equal(c.snapshot().run.lastAction.reason, "Keeper budget used");
 });
