@@ -2,14 +2,15 @@ import { h, s } from "../dom.mjs";
 import { pct } from "./format.mjs";
 
 const W = 1000, X0 = 46, X1 = 800, YT = 16, YB = 196, STRIP = 216, AX = 270;
+// The "HH:MM open" label is about 53 units wide from X0; the centred "HH:MM:SS now" label reaches 33 units left of the now line.
+const NOW_CLEAR = 95;
 const hm = (ms) => new Date(ms).toISOString().slice(11, 16);
 const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
 
 export function poolSeries(r, nowMs) {
-  const pts = [[r.startMs, r.seedBps / 10_000]];
-  for (const t of [...r.trades].reverse()) { const at = Date.parse(t.at); pts.push([at, t.priceBefore], [at, t.priceAfter]); }
-  pts.push([nowMs, r.poolPrice]);
-  return pts;
+  const reads = (r.samples || []).filter((x) => Number.isFinite(x.p) && x.t <= nowMs).map((x) => [x.t, x.p]);
+  const trades = [...r.trades].reverse().flatMap((t) => { const at = Date.parse(t.at); return [[at, t.priceBefore], [at, t.priceAfter]]; });
+  return [[r.startMs, r.seedBps / 10_000], ...[...reads, ...trades].sort((a, b) => a[0] - b[0]), [nowMs, r.poolPrice]];
 }
 
 export function fairSeries(r, nowMs) {
@@ -75,7 +76,7 @@ export function chartCard(r, nowMs) {
     kids.push(txt(X(t), AX - 4, m === 0 ? `${hm(t)} open` : hm(t), { "text-anchor": m === 0 ? "start" : "middle" }));
   }
   kids.push(txt(X1, AX - 4, `${hm(endMs)} end`, { "text-anchor": "end" }));
-  if (!over) kids.push(txt(X(now), AX - 4, `${hms(nowMs)} now`, { "text-anchor": "middle", "font-weight": 700, fill: "var(--ink)" }));
+  if (!over && X(now) - X0 >= NOW_CLEAR) kids.push(txt(X(now), AX - 4, `${hms(nowMs)} now`, { "text-anchor": "middle", "font-weight": 700, fill: "var(--ink)" }));
   const svg = s("svg", { viewBox: `0 0 ${W} ${AX + 4}`, role: "img", "aria-label": `Pool price ${pct(pEnd)} and fair price ${pct(fEnd)} over the life of the market`, class: "px-chart-svg" }, kids);
   return h("section", { class: "px-chart", id: "pool-chart" },
     h("div", { class: "px-legend" }, h("span", { class: "k-fair" }, "fair price"), h("span", { class: "k-pool" }, "your pool")),

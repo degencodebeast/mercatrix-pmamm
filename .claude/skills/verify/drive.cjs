@@ -373,6 +373,8 @@ async function main() {
           await page.click("#trade-btn");
           await page.waitForSelector("#trade-receipt", { timeout: 5000 }).catch(() => {});
           check("launch launched: Buy NO trade shows the receipt", await page.evaluate(() => { const t = document.querySelector("#trade-receipt")?.textContent || ""; return t.includes("YOUR TRADE") && t.includes("Bought NO for 5.0 mUSDC in your pool.") && t.includes("→") && !!document.querySelector('#trade-receipt a[href^="https://solscan.io/tx/"]') && t.includes("Re-pricing is not running"); }));
+          check("launch launched: the card trade shows at once in the pool card and the trade log", await page.evaluate(() => { const after = /→ (\d+\.\d)%/.exec(document.querySelector("#trade-receipt")?.textContent || "")?.[1]; const log = document.querySelector("#trade-log")?.textContent || ""; return !!after && document.querySelector("#pool-card").textContent.includes(`${after}%`) && log.includes("Your second burner (Trade card)") && log.includes("Showing 2 of 2 lines"); }));
+          await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-launched-after-trade-full.png`), fullPage: true });
         }
         if (kind === "setup-notice") check("launch setup-notice: the notice shows on the setup view", await page.evaluate(() => document.querySelector("#launch-notice")?.textContent === "A market is already running in this browser"));
         if (kind === "setup") {

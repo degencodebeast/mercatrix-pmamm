@@ -124,7 +124,14 @@ async function fixtureLaunchTrade({ row, report }) {
   report({ status: "running", step: 3 });
   report({ status: "done", step: 4, done: { side: row.side, usdc: sentUsdc(row), before, after: before + (row.side === "YES" ? 0.008 : -0.008), gapNow: 0, signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
 }
-const trader = createLaunchTrader({ deps: { loadBundle: () => loadBundle(), storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin }, onChange: () => draw(), run: FIXTURE ? fixtureLaunchTrade : undefined, now: clock });
+function fixtureNoteTrade(d) {
+  const r = app.launchFix?.run;
+  if (!r) return;
+  const at = new Date(d.atMs).toISOString();
+  app.launchFix.run = { ...r, poolPrice: d.after, samples: [...(r.samples || []), { t: d.atMs, f: r.fair.F, p: d.after }], trades: [{ at, by: "card", side: d.side, direction: d.side === "YES" ? "usdcToYes" : "usdcToNo", usdcIn: d.usdc, priceBefore: d.before, priceAfter: d.after, signature: d.signature }, ...r.trades] };
+  draw();
+}
+const trader = createLaunchTrader({ deps: { loadBundle: () => loadBundle(), storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin }, onChange: () => draw(), onTrade: FIXTURE ? fixtureNoteTrade : (d) => launch?.noteTrade(d), run: FIXTURE ? fixtureLaunchTrade : undefined, now: clock });
 launchActions.trade = fixtureActions.trade = (r) => trader.click(r);
 launchActions.tradeSide = fixtureActions.tradeSide = (x) => trader.setSide(x);
 async function ensureLaunch() {

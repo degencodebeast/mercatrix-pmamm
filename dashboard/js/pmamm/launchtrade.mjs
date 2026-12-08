@@ -12,16 +12,20 @@ export function tradeWindow(r) {
   return r.secondsLeft < MIN_TRADE_LEFT_S ? "paused" : "open";
 }
 
-export function createLaunchTrader({ deps, onChange = () => {}, run = runTrade, now = () => Date.now() }) {
+export function createLaunchTrader({ deps, onChange = () => {}, onTrade = () => {}, run = runTrade, now = () => Date.now() }) {
   let side = "YES";
   let trade = null;
-  const report = (t) => { trade = t.status === "done" ? { ...t, doneAtMs: now() } : t; onChange(); };
   return {
     view: () => ({ side, trade }),
     setSide(s) { if (trade?.status !== "running") { side = s; onChange(); } },
     click(r) {
       if (trade?.status === "running" || tradeWindow(r) !== "open") return false;
       const row = { pda: r.pda, side, endTs: r.endTs, suggestedUsdc: { value: FIRST_TRADE_CAP }, fair: { value: r.fair.F } };
+      const report = (t) => {
+        trade = t.status === "done" ? { ...t, doneAtMs: now() } : t;
+        onChange();
+        if (t.status === "done") onTrade({ ...t.done, pda: r.pda, atMs: trade.doneAtMs });
+      };
       report({ status: "running", step: 1 });
       run({ row, nowMs: now(), report, deps: { ...deps, burnerKey: TRADER_KEY } });
       return true;

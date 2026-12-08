@@ -377,9 +377,7 @@ export function createLaunch(deps) {
     return { check, spots, fair: null, fresh };
   }
 
-  async function runStep(nowMs) {
-    const { check, spots, fair } = await poll(nowMs);
-    const nowS = Math.floor(nowMs / 1000);
+  async function readPool(nowMs) {
     let pool;
     if (R.mode === "dry-run") pool = M.curve.seedPool({ price: R.seedBps / 10_000, depositRaw: R.deposit * USDC, nowS: Math.floor(R.startMs / 1000), endTs: R.endTs });
     else {
@@ -390,6 +388,26 @@ export function createLaunch(deps) {
     let bal = null;
     if (R.mode === "live") { try { bal = await withChain((chain) => chain.balances(R.pda)); } catch {} }
     if (bal) R.liveResult = liveCreatorResult(M, R, bal);
+    return { pool, bal };
+  }
+
+  async function noteTrade(d) {
+    await locked(async () => {
+      adopt();
+      if (!R || R.mode !== "live" || R.phase !== "running" || (d.pda && d.pda !== R.pda)) return;
+      if (R.trades.some((t) => t.signature === d.signature)) return;
+      const nowMs = now();
+      const before = d.before ?? R.poolPrice;
+      await readPool(nowMs);
+      R.trades.unshift({ at: iso(d.atMs ?? nowMs), by: "card", side: d.side, direction: d.side === "YES" ? "usdcToYes" : "usdcToNo", usdcIn: d.usdc, priceBefore: before, priceAfter: d.after ?? R.poolPrice, signature: d.signature });
+      save();
+    });
+    changed();
+  }
+
+  async function runStep(nowMs) {
+    const { check, spots, fair } = await poll(nowMs);
+    const { pool, bal } = await readPool(nowMs);
     if (!R.keep) { R.controls = M.controls.step(R.controls, { nowMs, stop: R.stopRequested }); return; }
     if (bal && !R.stopRequested) R.holdings = { usdc: bal.usdc, yes: bal.yes ?? 0, no: bal.no ?? 0 };
     const loss = Math.max(0, R.spentRaw - R.feeRaw - (R.holdings.yes * R.fair.F + R.holdings.no * (1 - R.fair.F)));
@@ -497,7 +515,7 @@ export function createLaunch(deps) {
     return { wallet: { ...wallet }, form: { ...form }, preview, notice, run, nowMs, minutesFloor: MIN_MINUTES, maxDeposit: MAX_DEPOSIT };
   }
 
-  return { load, setForm, getWallet, readWallet, refreshFair, start, stop, tick, reset, snapshot, get record() { return R; } };
+  return { load, setForm, getWallet, readWallet, refreshFair, start, stop, tick, noteTrade, reset, snapshot, get record() { return R; } };
 }
 
 export function runKind(R) {
