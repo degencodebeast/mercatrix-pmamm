@@ -6,6 +6,8 @@
 
 Everything runs on Solana devnet with free test tokens. No real money moves.
 
+![The Launch tab: get free test funds, set a BTC target, see the fair price, launch](docs/img/launch.png)
+
 ## For judges (2 minutes)
 
 1. **Watch the demo:** [https://vimeo.com/1253716443](https://vimeo.com/1253716443)
@@ -27,6 +29,14 @@ On pm-AMM, whoever launches a market has to fund the pool, pick the starting odd
 - **Missing or unchecked settlement.** The creator decides the result alone. 1,428 expired devnet markets were never resolved, a median of 80 hours past their end time.
 
 ## How Mercatrix solves it
+
+![Devnet run: while one exchange fed a bad price (shaded), Mercatrix held 55 times and made no trades](docs/img/evidence-bad-price.png)
+
+*Devnet evidence run. In the shaded window one exchange fed a bad price; Mercatrix held 55 times and made no trades.*
+
+![Settlement card: Coinbase and Kraken 1-minute closes, a candle link for each, and the 0.2% rule](docs/img/settlement.png)
+
+*Settlement card (rendered from the page's recorded test data): both exchanges' 1-minute closes, a link to each candle, and the 0.2% rule.*
 
 ```mermaid
 flowchart LR
