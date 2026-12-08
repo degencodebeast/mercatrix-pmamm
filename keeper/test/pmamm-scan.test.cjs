@@ -29,13 +29,14 @@ test("header counts come from counts.flagged and counts.open", async () => {
   assert.strictEqual(m.header.ageS, 4);
 });
 
-test("tested rows first, tradable before not tradable inside each group, then by gap", async () => {
+test("tested rows first, fair under 0.1% last, tradable before not tradable inside each group, then by gap", async () => {
   const { prepareScan } = await mod();
   const { rows } = prepareScan(body(), { nowMs: NOW() });
   for (let i = 1; i < rows.length; i++) {
     const a = rows[i - 1], b = rows[i];
-    const ka = [!a.tested, !a.tradable], kb = [!b.tested, !b.tradable];
-    assert.ok(ka[0] < kb[0] || (ka[0] === kb[0] && (ka[1] < kb[1] || (ka[1] === kb[1] && Math.abs(a.gap.value) >= Math.abs(b.gap.value)))), `row ${i} out of order`);
+    const ka = [!a.tested, a.fair.value < 0.001, !a.tradable], kb = [!b.tested, b.fair.value < 0.001, !b.tradable];
+    const same = (n) => ka.slice(0, n).every((v, j) => v === kb[j]);
+    assert.ok(ka[0] < kb[0] || (same(1) && (ka[1] < kb[1] || (same(2) && (ka[2] < kb[2] || (same(3) && Math.abs(a.gap.value) >= Math.abs(b.gap.value)))))), `row ${i} out of order`);
   }
   assert.ok(rows.some((r) => r.tested) && rows.some((r) => !r.tradable));
 });

@@ -1,6 +1,7 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { prepareScan } from "./scan.mjs";
+import { renderMarket } from "./marketview.mjs";
 import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./launch.mjs";
 import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
@@ -32,7 +33,8 @@ const HEADLINES = {
   evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
-const app = { launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
+const app = { market: marketOf(), launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -62,6 +64,7 @@ function howToRead() {
 
 function selectTab(id, focus = false) {
   app.tab = id;
+  app.market = null;
   if (id === "launch") ensureLaunch();
   history.replaceState(null, "", `#${id}`);
   draw();
@@ -87,11 +90,12 @@ function panel() {
   if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
-  return renderScan({
-    model, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
+  const view = {
+    model, feed: app.scan.feed, expanded: app.expanded, trades: app.trades, scannedMs: Date.parse(app.scan.scannedAt),
     onToggle: () => { app.expanded = !app.expanded; draw(); },
     onTrade: startTrade, onRetry: (pda) => { app.trades.delete(pda); draw(); },
-  });
+  };
+  return app.market ? renderMarket(view, app.market) : renderScan(view);
 }
 
 let launch = null;
@@ -167,6 +171,16 @@ function startTrade(row) {
   const deps = { loadBundle, storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin };
   (FIXTURE ? fixtureTrade : runTrade)({ row: fresh, nowMs: now, report, deps });
 }
+
+window.addEventListener("hashchange", () => {
+  const m = marketOf();
+  const id = location.hash.slice(1);
+  app.market = m;
+  app.tab = m || !TABS.some((t) => t.id === id) ? "scan" : id;
+  if (app.tab === "launch") ensureLaunch();
+  draw();
+  window.scrollTo(0, 0);
+});
 
 let shown = null;
 function draw() {
