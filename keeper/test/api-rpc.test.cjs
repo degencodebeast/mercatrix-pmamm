@@ -71,7 +71,7 @@ test("helius-style host gets ?api-key= and no header", async () => {
 });
 
 test("every allowlisted method passes", async () => {
-  for (const m of ALLOWED) assert.equal((await run(mk(stub([ok()])), mkReq(rpc(m)))).status, 200, m);
+  for (const m of ALLOWED) assert.equal((await run(mk(genesisAware(DEVNET_GENESIS)), mkReq(rpc(m)))).status, 200, m);
   assert.equal(ALLOWED.size, 11);
 });
 

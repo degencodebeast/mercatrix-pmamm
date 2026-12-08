@@ -5,7 +5,7 @@ function __req(id) { if (!(id in __cache)) { const m = { exports: {} }; __cache[
 __defs["server/rpc.cjs"] = function (module, exports) {
 "use strict";
 const { createLimiter } = __req("server/_lib/limit.cjs");
-const { FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS } = __req("server/_lib/upstream.cjs");
+const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post, RETRY_STATUS } = __req("server/_lib/upstream.cjs");
 const { send, clientIp, readBody } = __req("server/_lib/http.cjs");
 
 const ALLOWED = new Set([
@@ -21,6 +21,7 @@ const ERR = {
   large: [413, "request too large"],
   bad: [400, "bad request"],
   batch: [400, "batch too large"],
+  network: [503, "wrong network"],
   forbidden: [403, "rpc method not allowed"],
   upstream: [502, "rpc unavailable"],
 };
@@ -45,6 +46,7 @@ function createRpcHandler(opts = {}) {
   const timeoutMs = opts.timeoutMs || 8000;
   const allow = createLimiter({ max: opts.max || 120, windowMs: opts.windowMs || 60000, now: opts.now });
   const pub = { url: FALLBACK_URL, headers: { "content-type": "application/json" } };
+  const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
 
   return async function handler(req, res) {
     try {
@@ -57,6 +59,7 @@ function createRpcHandler(opts = {}) {
       if (verdict !== "ok") return fail(res, verdict);
       if (n > 1 && !allow(ip, n - 1)) return fail(res, "rate");
       const body = JSON.stringify(parsed);
+      if ((Array.isArray(parsed) ? parsed : [parsed]).some((c) => c.method === "sendTransaction") && !(await isDevnet())) return fail(res, "network");
 
       let r = up ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
       let fellBack = !up;
@@ -98,6 +101,7 @@ module.exports = { createLimiter };
 __defs["server/_lib/upstream.cjs"] = function (module, exports) {
 "use strict";
 const FALLBACK_URL = "https://api.devnet.solana.com";
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 function loadCfg(env) {
   const raw = (env.RPC_URL || "").trim();
@@ -133,7 +137,28 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-module.exports = { FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
+// Resolves true for devnet, false for any other chain, and throws when no node answers. Only a true answer is cached.
+function createDevnetCheck(fetchFn, targets, timeoutMs) {
+  let verified = false;
+  return async function isDevnet() {
+    if (verified) return true;
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
+    for (const t of targets) {
+      if (!t) continue;
+      const r = await post(fetchFn, t.url, t.headers, body, timeoutMs);
+      if (r.status !== 200) continue;
+      let hash;
+      try { hash = JSON.parse(r.text).result; } catch { continue; }
+      if (typeof hash !== "string") continue;
+      if (hash !== DEVNET_GENESIS) return false;
+      verified = true;
+      return true;
+    }
+    throw new Error("genesis unavailable");
+  };
+}
+
+module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
 
 };
 __defs["server/_lib/http.cjs"] = function (module, exports) {

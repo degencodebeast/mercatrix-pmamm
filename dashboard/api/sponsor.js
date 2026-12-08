@@ -5,7 +5,7 @@ function __req(id) { if (!(id in __cache)) { const m = { exports: {} }; __cache[
 __defs["server/sponsor.cjs"] = function (module, exports) {
 "use strict";
 const { createLimiter } = __req("server/_lib/limit.cjs");
-const { FALLBACK_URL, loadCfg, upstream, post } = __req("server/_lib/upstream.cjs");
+const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post } = __req("server/_lib/upstream.cjs");
 const { send, clientIp, readBody } = __req("server/_lib/http.cjs");
 const { b58decode, b58encode, parsePubkey, loadSecret, transferTx } = __req("server/_lib/solana.cjs");
 
@@ -15,6 +15,8 @@ const FLOOR = 100_000_000;
 const MAX_PER_HOUR = 20;
 const HOUR_S = 3600;
 const LOOKBACK = 25;
+const FUNDED_TTL_MS = 10 * 60 * 1000;
+const POLLS = 8;
 
 const ERR = {
   rate: [429, "rate limit"],
@@ -23,6 +25,7 @@ const ERR = {
   bad: [400, "bad request"],
   funded: [409, "already funded"],
   cap: [429, "hourly limit reached"],
+  network: [503, "wrong network"],
   empty: [503, "sponsor empty"],
   unavailable: [503, "sponsor unavailable"],
   upstream: [502, "rpc unavailable"],
@@ -42,7 +45,10 @@ function createSponsorHandler(opts = {}) {
   const now = opts.now || Date.now;
   const allow = createLimiter({ max: opts.max || 5, windowMs: opts.windowMs || 60000, now });
   const pub = { url: FALLBACK_URL, headers: { "content-type": "application/json" } };
+  const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
   const inflight = new Set();
+  const funded = new Map();
+  let pending = 0;
   let nextId = 1;
 
   async function once(target, body) {
@@ -64,25 +70,45 @@ function createSponsorHandler(opts = {}) {
   const balance = async (addr) => (await call("getBalance", [addr, C])).value;
   const sigs = (addr, limit) => call("getSignaturesForAddress", [addr, { ...C, limit }]);
 
+  function recentlyFunded(addr) {
+    const t = now();
+    for (const [k, exp] of funded) if (exp <= t) funded.delete(k);
+    return funded.has(addr);
+  }
+
+  async function confirm(signature) {
+    try {
+      for (let i = 0; i < POLLS; i++) {
+        const st = (await call("getSignatureStatuses", [[signature]])).value[0];
+        if (st && (st.err || st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return;
+        await new Promise((r) => setTimeout(r, pollMs));
+      }
+    } catch { /* the transaction is already sent; the signature is still the answer */ }
+  }
+
   async function drip(addr, to) {
+    if (recentlyFunded(addr)) throw new Refuse("funded");
+    let devnet;
+    try { devnet = await isDevnet(); } catch { throw new Refuse("upstream"); }
+    if (!devnet) throw new Refuse("network");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
-    if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - DRIP - FEE < FLOOR) throw new Refuse("empty");
-    const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
-    if (!hash || hash.length !== 32) throw new Refuse("upstream");
-    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
-    const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
-    if (typeof signature !== "string") throw new Refuse("upstream");
-    for (let i = 0; i < 8; i++) {
-      const st = (await call("getSignatureStatuses", [[signature]])).value[0];
-      if (st) break;
-      await new Promise((r) => setTimeout(r, pollMs));
-    }
-    return signature;
+    if (used + pending >= MAX_PER_HOUR) throw new Refuse("cap");
+    if (sponsorBal - (pending + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    pending++;
+    try {
+      const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
+      if (!hash || hash.length !== 32) throw new Refuse("upstream");
+      const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+      const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
+      if (typeof signature !== "string") throw new Refuse("upstream");
+      funded.set(addr, now() + FUNDED_TTL_MS);
+      await confirm(signature);
+      return signature;
+    } finally { pending--; }
   }
 
   return async function handler(req, res) {
@@ -135,6 +161,7 @@ module.exports = { createLimiter };
 __defs["server/_lib/upstream.cjs"] = function (module, exports) {
 "use strict";
 const FALLBACK_URL = "https://api.devnet.solana.com";
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 function loadCfg(env) {
   const raw = (env.RPC_URL || "").trim();
@@ -170,7 +197,28 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-module.exports = { FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
+// Resolves true for devnet, false for any other chain, and throws when no node answers. Only a true answer is cached.
+function createDevnetCheck(fetchFn, targets, timeoutMs) {
+  let verified = false;
+  return async function isDevnet() {
+    if (verified) return true;
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
+    for (const t of targets) {
+      if (!t) continue;
+      const r = await post(fetchFn, t.url, t.headers, body, timeoutMs);
+      if (r.status !== 200) continue;
+      let hash;
+      try { hash = JSON.parse(r.text).result; } catch { continue; }
+      if (typeof hash !== "string") continue;
+      if (hash !== DEVNET_GENESIS) return false;
+      verified = true;
+      return true;
+    }
+    throw new Error("genesis unavailable");
+  };
+}
+
+module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
 
 };
 __defs["server/_lib/http.cjs"] = function (module, exports) {
