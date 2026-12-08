@@ -125,6 +125,16 @@ test("a mispriced market is a flagged row; a fair one is not; the body validates
   assert.deepEqual(body.feed.spot.filter((s) => s.asset === "BTC").map((s) => s.source), ["coinbase", "kraken"]);
   assert.equal(body.feed.sourcesAgree, true);
   assert.equal(body.feed.stale, false);
+  assert.deepEqual(body.rpc, { fallback: false });
+});
+
+test("rpc.fallback is true only when the public node served the market read", async () => {
+  const bad = { status: 503, text: async () => "" };
+  const fell = JSON.parse((await call(mk(world({ gpa: [flaggedMarket()], rpcReply: (url) => (url === UP ? bad : null) })))).body);
+  assert.deepEqual(fell.rpc, { fallback: true });
+  assert.deepEqual(validateScan(fell), []);
+  const direct = JSON.parse((await call(mk(world({ gpa: [flaggedMarket()] })))).body);
+  assert.deepEqual(direct.rpc, { fallback: false });
 });
 
 test("fair, u and the pool price are the shared core's numbers", async () => {

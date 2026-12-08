@@ -10,3 +10,4 @@ __pycache__/
 node_modules/
 keeper/runs/
 .env
+logs/

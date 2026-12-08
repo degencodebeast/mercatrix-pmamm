@@ -47,7 +47,7 @@ async function readMarkets(fetchFn, up, timeoutMs) {
     params: [PROGRAM_ID, { encoding: "base64", commitment: "confirmed", filters: [{ dataSize: DATA_SIZE }] }],
   });
   const targets = [...(up ? [up] : []), { url: FALLBACK_URL, headers: { "content-type": "application/json" } }];
-  for (const t of targets) {
+  for (const [i, t] of targets.entries()) {
     const r = await http(fetchFn, t.url, { method: "POST", headers: t.headers, body }, timeoutMs);
     if (r.status !== 200) continue;
     let j;
@@ -57,7 +57,7 @@ async function readMarkets(fetchFn, up, timeoutMs) {
     for (const a of j.result) {
       try { markets.push({ pda: a.pubkey, ...decodeMarket(Buffer.from(a.account.data[0], "base64")) }); } catch {}
     }
-    return markets;
+    return { markets, fallback: i > 0 };
   }
   return null;
 }
@@ -101,10 +101,10 @@ function createScanHandler(opts = {}) {
   let cached = null;
 
   async function scan(nowMs) {
-    const [markets, feed] = await Promise.all([readMarkets(fetchFn, up, gpaTimeout), readFeed(fetchFn, nowMs, feedTimeout)]);
-    if (!markets) throw new ScanError("rpc");
+    const [read, feed] = await Promise.all([readMarkets(fetchFn, up, gpaTimeout), readFeed(fetchFn, nowMs, feedTimeout)]);
+    if (!read) throw new ScanError("rpc");
     if (Object.keys(feed.assets).length === 0) throw new ScanError("feed");
-    return JSON.stringify(scanRows({ markets, feed, nowMs }));
+    return JSON.stringify({ ...scanRows({ markets: read.markets, feed, nowMs }), rpc: { fallback: read.fallback } });
   }
 
   return async function handler(req, res) {
@@ -389,7 +389,9 @@ function validateScan(body) {
     const have = Object.keys(obj).sort().join();
     if (have !== [...keys].sort().join()) bad.push(`${where}: fields ${have}`);
   };
-  exact(body, ["schema", "scannedAt", "feed", "counts", "rows"], "body");
+  exact(body, ["schema", "scannedAt", "feed", "counts", "rows", ...(body && "rpc" in body ? ["rpc"] : [])], "body");
+  if (body && "rpc" in body) exact(body.rpc, ["fallback"], "rpc");
+  if (body && "rpc" in body && typeof body.rpc?.fallback !== "boolean") bad.push("rpc.fallback");
   if (body.schema !== SCHEMA) bad.push("schema");
   if (!is(body.scannedAt, "string") || Number.isNaN(Date.parse(body.scannedAt))) bad.push("scannedAt");
   exact(body.feed, ["spot", "sourcesAgree", "stale"], "feed");
