@@ -1,4 +1,5 @@
 export const pct = (p) => `${(p * 100).toFixed(1)}%`;
+export const pctFloor = (p) => (p < 0.001 ? "< 0.1%" : pct(p));
 export const pts = (p) => `${(Math.abs(p) * 100).toFixed(1)} pts`;
 export const usdc = (n) => `${Number(n).toFixed(1)} mUSDC`;
 

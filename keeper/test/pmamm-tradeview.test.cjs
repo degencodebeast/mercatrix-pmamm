@@ -15,11 +15,11 @@ test("step 3 shows the size sent when the balance capped it, the suggestion befo
 });
 
 test("the chain-read after-price stands until a scan taken after the trade arrives", async () => {
-  const { liveAfter } = await trade();
-  assert.equal(liveAfter(DONE, 999_000), DONE.done);
-  assert.equal(liveAfter(DONE, 1_000_000), DONE.done);
-  assert.equal(liveAfter(DONE, 1_000_001), null);
-  assert.equal(liveAfter({ ...DONE, done: { ...DONE.done, after: null } }, 0), null);
-  assert.equal(liveAfter({ status: "failed", step: 3, error: { kind: "rpc" } }, 0), null);
-  assert.equal(liveAfter(undefined, 0), null);
+  const { afterPriceUntilNewerScan } = await trade();
+  assert.equal(afterPriceUntilNewerScan(DONE, 999_000), DONE.done);
+  assert.equal(afterPriceUntilNewerScan(DONE, 1_000_000), DONE.done);
+  assert.equal(afterPriceUntilNewerScan(DONE, 1_000_001), null);
+  assert.equal(afterPriceUntilNewerScan({ ...DONE, done: { ...DONE.done, after: null } }, 0), null);
+  assert.equal(afterPriceUntilNewerScan({ status: "failed", step: 3, error: { kind: "rpc" } }, 0), null);
+  assert.equal(afterPriceUntilNewerScan(undefined, 0), null);
 });
