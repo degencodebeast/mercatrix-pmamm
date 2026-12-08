@@ -8,7 +8,8 @@
     "mercatrix-keeper": "src/cli.cjs"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.cjs\""
+    "test": "node --test \"test/**/*.test.cjs\"",
+    "check:secrets": "node --env-file=.env scripts/check-no-secrets.cjs"
   },
   "engines": {
     "node": ">=20"
