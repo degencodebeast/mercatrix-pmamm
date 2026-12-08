@@ -6,6 +6,8 @@ Draft for the builder. Every number carries its source in brackets. The lead lin
 
 Mercatrix is a bookmaker for short BTC price markets on pm-AMM, on devnet. It prices a market from two exchanges, saves a hashed forecast, opens the market at that price, holds on bad data, and settles from prices anyone can check, and the creator signs the settlement. [PRODUCT_FRAME.md "One sentence"]
 
+On pm-AMM, the market's creator decides the outcome. Mercatrix makes that decision checkable: the forecast is saved before the market opens, settlement uses public exchange prices by a fixed rule, and every step is shown, so anyone can recheck the result. [BUILD_PLAN.md A4, B6; PRODUCT_FRAME.md P0 step 8]
+
 ## What it does
 
 Three tabs.
