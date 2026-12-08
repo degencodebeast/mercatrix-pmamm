@@ -4,7 +4,7 @@ import { prepareScan } from "./scan.mjs";
 import { renderMarket } from "./marketview.mjs";
 import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./launch.mjs";
-import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
+import { clampForm, createLaunch, RECORD_KEY } from "./launchrun.mjs";
 import { renderEvidence } from "./evidence.mjs";
 import { HEADLINE } from "./evidence-model.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
@@ -26,7 +26,7 @@ const REDRAW_MS = 5_000;
 
 const TABS = [
   { id: "scan", title: "Mispriced markets", sub: "Live mispriced devnet pools (manual creator settlement)" },
-  { id: "launch", title: "Launch your market", sub: "about 7 minutes, from this tab" },
+  { id: "launch", title: "Launch your market", sub: "7, 30 or 60 minutes, from this tab" },
   { id: "evidence", title: "Evidence", sub: "backtest, simulation, devnet run" },
 ];
 const HEADLINES = {
@@ -118,7 +118,7 @@ const launchActions = {
     a.click();
   },
 };
-const fixtureActions = { ...launchActions, getWallet() {}, launch() {}, dry() {}, stop() {}, reset() {}, setForm() {} };
+const fixtureActions = { ...launchActions, getWallet() {}, launch() {}, dry() {}, stop() {}, reset() {}, setForm(p) { const f = app.launchFix; if (!f || f.run) return; app.launchFix = { ...f, form: clampForm({ ...f.form, ...p, limits: { ...f.form.limits, ...(p.limits || {}) } }) }; draw(); } };
 async function fixtureLaunchTrade({ row, report }) {
   const before = app.launchFix.run.poolPrice;
   report({ status: "running", step: 3 });

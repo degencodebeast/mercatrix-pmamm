@@ -4,7 +4,23 @@ const SIG = (c) => c.repeat(88);
 const PDA = "4kqTWoXz1111111111111111111111111111111WoXz";
 const ADDR = "5hTrVz4cExampleAddress11111111111111111111";
 
+// A 30-minute market with keeping on and a 3 mUSDC deposit, built from the 7-minute repricing or settled state.
+function longRun(kind, nowMs) {
+  const s = fixtureSnapshot(kind.replace("-30", ""), nowMs);
+  const r = s.run;
+  const MIN = 30;
+  const end = kind === "settled-30" ? r.endTs : Math.floor(nowMs / 1000) + MIN * 60 - 60;
+  const st = end * 1000 - MIN * 60_000;
+  const hm = new Date(end * 1000).toISOString().slice(11, 16);
+  const form = { ...s.form, minutes: MIN, deposit: 3, keep: true, limits: { maxTrade: 1, maxLoss: 2, minEdge: 0.01 } };
+  const smp = (r.samples || []).map((x, i, a) => ({ ...x, t: st + Math.round((i / Math.max(1, a.length - 1)) * (kind === "settled-30" ? MIN * 60_000 : Math.min(nowMs - st, MIN * 60_000))) }));
+  const run = { ...r, form, deposit: 3, startMs: st, endTs: end, plannedEndMs: end * 1000, name: `BTC above 97,425 at ${hm}Z`, question: `BTC above $97,425 at ${hm} UTC?`, samples: smp, controls: { ...r.controls, limits: { maxTrade: 1e6, maxLoss: 2e6, minEdge: 0.01 } } };
+  run.secondsLeft = Math.max(0, end - Math.floor(nowMs / 1000));
+  return { ...s, form, run };
+}
+
 export function fixtureSnapshot(kind, nowMs) {
+  if (kind.endsWith("-30")) return longRun(kind, nowMs);
   const endTs = Math.floor(nowMs / 1000) + 420;
   const spots = [{ source: "coinbase", price: 97392.1, atMs: nowMs - 2000 }, { source: "kraken", price: 97398.7, atMs: nowMs - 1000 }];
   const fair = { F: 0.42, u: 0.033, sigma: 0.412, spots, atMs: nowMs, ok: true, reason: null };
@@ -43,4 +59,4 @@ export function fixtureSnapshot(kind, nowMs) {
   return out;
 }
 
-export const FIXTURE_KINDS = ["setup", "setup-notice", "wallet", "sponsor-error", "launched", "repricing", "hold", "dryrun", "stopped", "losslimit", "settling", "settled", "settled-held", "failed"];
+export const FIXTURE_KINDS = ["setup", "setup-notice", "wallet", "sponsor-error", "launched", "repricing", "repricing-30", "settled-30", "hold", "dryrun", "stopped", "losslimit", "settling", "settled", "settled-held", "failed"];

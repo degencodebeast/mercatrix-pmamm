@@ -945,3 +945,6 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-launch .px-input input { width: 100%; }
 .px-launch .px-mrow .px-switch b { flex: 1 1 0; min-width: 0; overflow-wrap: normal; word-break: normal; }
 @media (max-width: 639px) { .px-launch .px-mrow .px-switch b { font-size: 12.5px; } }
+.px-launch .px-dur { color: var(--ink); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font: inherit; text-align: left; background: var(--paper); border: 2px solid var(--ink); padding: 6px 10px; cursor: pointer; min-width: 0; }
+.px-launch .px-dur[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.px-launch .px-switch[disabled] { opacity: 0.55; cursor: not-allowed; }

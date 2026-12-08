@@ -116,7 +116,7 @@ test("Dry run sends nothing: no chain, no market", async () => {
 });
 
 test("Stop is final: the status never returns to Running and nothing is traded after it", async () => {
-  const s = await launched({ keep: true, minutes: 40 });
+  const s = await launched({ keep: true, minutes: 60 });
   lowPool(s);
   await s.c.stop();
   assert.equal(s.c.snapshot().run.kind, "stopped");
@@ -126,7 +126,10 @@ test("Stop is final: the status never returns to Running and nothing is traded a
 });
 
 test("A 7-minute market with keeping on never trades and says why", async () => {
-  const s = await launched({ keep: true });
+  const s = await launched();
+  const r = JSON.parse(s.storage.getItem("mercatrix.launch.v1"));
+  r.keep = true;
+  s.storage.setItem("mercatrix.launch.v1", JSON.stringify(r));
   lowPool(s);
   s.clock.t += 16_000;
   await s.c.tick();
@@ -399,4 +402,31 @@ test("A card trade that completes after the phase moved to settling is still rec
   await s.c.noteTrade(done);
   await s.c.noteTrade(done);
   assert.equal(s.c.snapshot().run.trades.length, 1);
+});
+
+test("The run passes the keeper limits set from the budget, and a re-price never exceeds them", async () => {
+  const s = setup();
+  const c = await s.ctl;
+  s.storage.setItem("mercatrix.burner.v1", "[]");
+  c.load();
+  s.chainState.usdc = 3_500_000;
+  await c.readWallet();
+  c.setForm({ strike: 97_400, minutes: 60, deposit: 3, keep: true, limits: { maxTrade: 2, maxLoss: 2, minEdge: 0.01 } });
+  await c.start();
+  const lim = c.snapshot().run.controls.limits;
+  assert.equal(lim.maxLoss, 500_000);
+  assert.equal(lim.maxTrade, 500_000);
+  s.chainState.pool = curve.seedPool({ price: 0.2, depositRaw: 3e6, nowS: Math.floor(s.clock.t / 1000), endTs: s.chainState.endTs });
+  s.clock.t += 16_000;
+  await c.tick();
+  assert.ok(s.calls.swap.length >= 1);
+  for (const w of s.calls.swap) assert.ok(w.amountIn > 0 && w.amountIn <= 500_000, JSON.stringify(w));
+});
+
+test("A 30-minute keep-on launch uses the full 2 mUSDC budget of a fresh burner", async () => {
+  const s = await launched({ keep: true, minutes: 30 });
+  assert.equal(s.calls.createMarket[0].depositUsdc, 3);
+  const r = s.c.snapshot().run;
+  assert.equal(r.keep, true);
+  assert.deepEqual([r.controls.limits.maxTrade, r.controls.limits.maxLoss], [1_000_000, 2_000_000]);
 });

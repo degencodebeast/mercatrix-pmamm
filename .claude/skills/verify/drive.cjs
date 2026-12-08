@@ -345,6 +345,8 @@ async function main() {
         "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
         launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades.", "Trade this market", "Trades from a second burner", "CREATOR RESULT", "of your 4 mUSDC deposit", "Buy YES", "Buy NO"],
         repricing: ["RE-PRICING", "Re-price: the gap was", "Stop", "never in the last 10 minutes"],
+        "repricing-30": ["RE-PRICING", "Stop", "never in the last 10 minutes"],
+        "settled-30": ["Trading closed at", "Resolved by you, the creator", "SETTLEMENT EVIDENCE"],
         hold: ["HOLD", "Re-pricing on hold", "Kraken price is 14 s old"],
         dryrun: ["DRY RUN", "No market to trade in a dry run.", "Nothing is sent: no market, no pool, no trades", "market not created (dry run)", "Ends the dry run."],
         stopped: ["STOPPED", "Re-pricing stopped by you"],
@@ -358,7 +360,7 @@ async function main() {
       for (const kind of FIXTURE_KINDS) {
         page = await open(D, fx("list"), "#launch");
         await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);
-        await page.waitForSelector(`#launch-root[data-kind="${kind === "wallet" ? "wallet" : kind === "setup" || kind === "setup-notice" ? "setup" : kind === "dryrun" ? "dryrun" : kind}"]`, { timeout: 5000 }).catch(() => {});
+        await page.waitForSelector(`#launch-root[data-kind="${kind === "wallet" ? "wallet" : kind === "setup" || kind === "setup-notice" ? "setup" : kind === "dryrun" ? "dryrun" : kind.replace("-30", "")}"]`, { timeout: 5000 }).catch(() => {});
         const t = (await text()) + " " + (await page.evaluate(() => [...document.querySelectorAll('[role=img]')].map((e) => e.getAttribute('aria-label')).join(' ')));
         const miss = LAUNCH[kind].filter((w) => !t.includes(w));
         check(`launch ${kind}: copy`, miss.length === 0, miss.join(" | "));
@@ -380,7 +382,12 @@ async function main() {
         if (kind === "setup") {
           check("launch setup: Launch is disabled until a wallet exists", (await page.getAttribute("#launch-btn", "aria-disabled")) === "true");
           check("launch setup: keeping is off by default", (await page.getAttribute("#keep-switch", "aria-checked")) === "false" && (await page.locator("#keep-limits").count()) === 0);
-          check("launch setup: strike, minutes, deposit fields; deposit at most 4", await page.evaluate(() => document.querySelector("#f-minutes").value === "7" && document.querySelector("#f-deposit").value === "4"));
+          check("launch setup: length 7 min by default, deposit at most 4", await page.evaluate(() => document.querySelector("#dur-7").getAttribute("aria-checked") === "true" && document.querySelector("#f-deposit").value === "4"));
+          check("launch setup: keeping is disabled at 7 minutes", await page.evaluate(() => document.querySelector("#keep-switch").disabled));
+          await page.click("#dur-30");
+          check("launch setup: 30 min enables keeping, 60 min is labelled tested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /one-hour BTC, the kind the backtest covers/.test(document.querySelector("#dur-60").textContent) && /Not tested/.test(document.querySelector("#dur-30").textContent)));
+          await page.click("#keep-switch");
+          check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
         await labelCheck(page, `launch ${kind}`);
         await shot(page, `2-launch-${kind}`);
@@ -404,7 +411,7 @@ async function main() {
           const over = (f, b) => ({ r: f.r * f.a + b.r * (1 - f.a), g: f.g * f.a + b.g * (1 - f.a), b: f.b * f.a + b.b * (1 - f.a), a: 1 });
           const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
           const bg = (el) => { const chain = []; for (let e = el; e; e = e.parentElement) chain.push(rgba(getComputedStyle(e).backgroundColor)); let c = { r: 0, g: 0, b: 0, a: 1 }; for (const l of chain.reverse()) c = over(l, c); return c; };
-          return ["#f-strike", "#f-minutes", "#f-deposit", "#keep-switch b", "#keep-switch .tag"].map((sel) => {
+          return ["#f-strike", "#dur-7", "#dur-30", "#f-deposit", "#keep-switch b", "#keep-switch .tag"].map((sel) => {
             const el = document.querySelector(sel);
             const a = lum(rgba(getComputedStyle(el).color)); const b = lum(bg(el));
             return [sel, Number(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(1))];
