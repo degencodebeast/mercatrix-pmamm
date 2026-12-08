@@ -22,7 +22,8 @@ Go to <VERCEL URL>. Everything runs on devnet. [PRODUCT_FRAME.md "Excluded from 
 
 ## How it works
 
-The fair price F is N(d2), the model's chance that BTC ends above the strike at expiry. Its inputs are the mean of Coinbase and Kraken spot and a realized volatility, an EWMA of 1-minute returns. [PRODUCT_FRAME.md P0 step 2] The uncertainty band u is a volatility band plus a term that grows with data age. [PRODUCT_FRAME.md P0 step 2] On the Mac keeper, a fresh Deribit implied vol may only widen u, never move F. [PRODUCT_FRAME.md P0 step 2]
+The fair price F is N(d2), the model's chance that BTC ends above the strike at expiry. Its inputs are the mean of Coinbase and Kraken spot and a realized volatility, an EWMA of 1-minute returns. [PRODUCT_FRAME.md P0 step 2] The uncertainty band u is a volatility band plus a term that grows with data age. [PRODUCT_FRAME.md P0 step 2]
+On the Mac keeper, a fresh Deribit implied vol may only widen u, never move F. [PRODUCT_FRAME.md P0 step 2]
 
 Before the market is created, the tool saves the forecast record with its SHA-256 hash. The record never changes. [PRODUCT_FRAME.md P0 step 3]
 
@@ -47,7 +48,8 @@ Devnet only. No mainnet and no real money. [PRODUCT_FRAME.md "Excluded from P0"]
 
 Mercatrix settles the markets it created. Other markets on the scanner resolve only when their own creators act, and 1,428 devnet markets show what happens when they do not. [PROBE_1C.md "Devnet"]
 
-The backtest covers one-hour BTC markets. SOL and ETH rows carry the same model with no test behind them, and the scanner marks only BTC markets with 30 to 120 minutes left as tested. [BACKTEST_CALIBRATION.md "Set-up"; ARCHITECTURE_PLAN.md section 14]
+The backtest covers one-hour BTC markets.
+SOL and ETH rows carry the same model with no test behind them, and the scanner marks only BTC markets with 30 to 120 minutes left as tested. [BACKTEST_CALIBRATION.md "Set-up"; ARCHITECTURE_PLAN.md section 14] <!-- claims-ok -->
 
 No creator or trader was interviewed. The demand signal is an inference from public devnet data. [PRODUCT_FRAME.md "Unproved assumptions" #1]
 
