@@ -89,7 +89,7 @@ function findRunDir(out, market) {
       try {
         const run = JSON.parse(fs.readFileSync(path.join(out, e.name, "run.json"), "utf8"));
         if (Object.values(run.pools ?? {}).some((p) => p.pda === market)) return path.join(out, e.name);
-      } catch { /* not a run folder */ }
+      } catch {}
     }
   }
   throw new UsageError(`no run found for "${market}" in the output folder`);
