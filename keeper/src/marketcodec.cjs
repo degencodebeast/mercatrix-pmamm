@@ -1,8 +1,4 @@
 "use strict";
-// Pure decoder for the pm-AMM `Market` account. No SDK, no web3.js, so a generated function can ship it alone.
-// The field order and types come from the SDK IDL (keeper/node_modules/@pm-amm/sdk/src/idl/pm_amm.json, account
-// "Market"); the codec test checks this table against the IDL and the output against the SDK's own decode.
-
 const PROGRAM_ID = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
 const DATA_SIZE = 443;
 const DISCRIMINATOR = Uint8Array.from([219, 190, 213, 55, 0, 227, 198, 154]);
@@ -32,15 +28,12 @@ function base58(bytes) {
 }
 
 const FRAC = 2 ** 48;
-// Same split as the SDK's i80f48ToNumber: integer part and fraction part converted separately.
 function i80f48(view, at) {
   const raw = view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
   const scale = 1n << 48n;
   return Number(raw / scale) + Number(raw % scale) / FRAC;
 }
 
-// bytes: Uint8Array or Buffer of one account. Throws on a wrong discriminator or a buffer that is not exactly DATA_SIZE bytes.
-// Chain times are numbers (unix seconds), reserves and lZero are raw units as numbers, as curve.cjs expects.
 function decodeMarket(bytes) {
   if (bytes.length < MIN_LEN) throw new RangeError("decodeMarket: account too short");
   if (bytes.length !== DATA_SIZE) throw new RangeError(`decodeMarket: account is ${bytes.length} bytes, expected ${DATA_SIZE}`);

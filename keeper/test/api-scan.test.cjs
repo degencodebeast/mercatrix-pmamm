@@ -22,7 +22,6 @@ const USDC = 1_000_000;
 const TEMPLATE = Buffer.from(fixtures.accounts[0].dataBase64, "base64");
 const seen = [];
 
-// A raw Market account with the given pool, built by patching a recorded real account.
 function account({ name, endTs, p, depositRaw = 50 * USDC, resolved = false, winningSide = 0, lastAccrualTs = NOW_S - 600 }) {
   const b = Buffer.from(TEMPLATE);
   const pool = seedPool({ price: p, depositRaw, nowS: lastAccrualTs, endTs });

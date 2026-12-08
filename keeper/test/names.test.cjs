@@ -3,7 +3,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseName } = require("../src/names.cjs");
 
-// The 30 most common recorded "asset above strike" shapes (docs/probes/pmamm-scan-devnet-3.json), one real name each.
 const SHAPES = [
   ["SOL > $59 at 04:45 UTC", "SOL", 59],
   ["SOL > $61.64 by 08:47?", "SOL", 61.64],
@@ -101,8 +100,6 @@ test("a European thousands strike (57.000) is refused, real decimals still parse
   assert.deepEqual(parseName("BTC > 57,000 at 5"), { asset: "BTC", strike: 57000 });
 });
 
-// The 30 most frequent recorded names that parsed before the strict rules (docs/probes/pmamm-scan-devnet-3.json).
-// Their parse must not change. A name the strict rules refuse on purpose would be listed in REFUSED_ON_PURPOSE: none of the 30 is.
 const TOP30 = [
   ["BTC above $46500 in 7m?", "BTC", 46500],
   ["BTC above $46000 in 7m?", "BTC", 46000],

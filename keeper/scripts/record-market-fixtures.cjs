@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// One-off: save a few real pm-AMM Market accounts (public devnet data) as test fixtures.
-// Usage: node scripts/record-market-fixtures.cjs <pda> [<pda> ...]   (public devnet RPC, no key)
 const fs = require("fs");
 const path = require("path");
 

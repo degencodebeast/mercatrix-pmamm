@@ -1,7 +1,4 @@
 "use strict";
-// The scanner core: decoded markets + a price feed in, `mercatrix.scan/1` out. Pure: no I/O, no clock (callers pass
-// `nowMs`). Uses the shared core: fair (price, u), curve (pool price, size), policy (stale and disagreement checks).
-
 const { EwmaVol, fairPrice } = require("./fair.cjs");
 const { FEE_BPS, price, sizeTo } = require("./curve.cjs");
 const { DEFAULTS, checkPrices } = require("./policy.cjs");
@@ -23,8 +20,7 @@ const pct = (p) => `${(p * 100).toFixed(1)}%`;
 const pts = (p) => `${(Math.abs(p) * 100).toFixed(1)} pts`;
 const short = (key) => (key.length > 9 ? `${key.slice(0, 4)}...${key.slice(-4)}` : key);
 
-// Annualized sigma from Coinbase candle rows [time, low, high, open, close, volume]. A candle counts only once it
-// has closed (time + 60 s <= now), so candles at or after `nowMs` change nothing (point-in-time).
+// Coinbase candle rows are [time, low, high, open, close, volume]; time is the bucket start.
 function sigmaFromCandles(asset, candles, nowMs) {
   const ewma = new EwmaVol(VOL_PRIOR[asset], VOL_HALF_LIFE_S, VOL_FLOOR);
   const closed = candles
@@ -36,7 +32,6 @@ function sigmaFromCandles(asset, candles, nowMs) {
 
 const isOpen = (m, nowS) => !m.resolved && m.winningSide === 0 && m.endTs > nowS;
 
-// markets: decoded accounts with `pda` (marketCodec fields). feed.assets: { BTC: { spots: [{source, price, atMs} x2], sigma } }.
 function scanRows({ markets, feed, nowMs }) {
   const nowS = Math.floor(nowMs / 1000);
   const checks = {};
@@ -70,7 +65,6 @@ function scanRows({ markets, feed, nowMs }) {
   return { schema: SCHEMA, scannedAt: new Date(nowMs).toISOString(), feed: { spot: spotOut, sourcesAgree, stale }, counts, rows };
 }
 
-// Returns {flagged, row} or null when the pool or the price cannot be computed.
 function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
   try {
     const pool = { reserveYes: m.reserveYes, reserveNo: m.reserveNo, lZero: m.lZero, endTs: m.endTs, lastAccrualTs: m.lastAccrualTs, resolved: m.resolved, winningSide: m.winningSide };
@@ -116,7 +110,6 @@ function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
 const ROW_METRICS = { poolPrice: "Devnet", fair: "Live", u: "Live", gap: "Live", suggestedUsdc: "Devnet", priceAfter: "Devnet" };
 const ROW_PLAIN = { pda: "string", marketId: "string", name: "string", asset: "string", strike: "number", endTs: "number", secondsLeft: "number", creator: "string", side: "string", reason: "string", idleMin: "number", tested: "boolean", tradable: "boolean" };
 
-// Returns a list of problems; empty means the body matches section 14 of the architecture plan.
 function validateScan(body) {
   const bad = [];
   const is = (v, t) => typeof v === t && (t !== "number" || Number.isFinite(v));

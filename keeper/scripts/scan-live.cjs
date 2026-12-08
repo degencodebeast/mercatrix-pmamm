@@ -1,10 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Live check of /api/scan: node --env-file=.env scripts/scan-live.cjs   (npm run live:scan)
-// Runs the handler locally against devnet through RPC_URL + RPC_KEY (or the key mapped by host, as rpc-live does).
-// Pass: first call within 20 s, counts.markets > 1000, one or more flagged rows, a valid body, a second call within
-// 60 s served from the cache, no key or host in any response. Prints counts, timing and the top 5 flagged rows.
-// Never prints a key or a URL.
 const http = require("http");
 const { createScanHandler } = require("../src/server/scan.cjs");
 const { validateScan } = require("../src/scanner.cjs");

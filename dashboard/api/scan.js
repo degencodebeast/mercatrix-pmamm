@@ -41,8 +41,6 @@ async function http(fetchFn, url, init, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-// All Market accounts, decoded. Tries the keyed upstream first, then public devnet on an HTTP error, a timeout or a
-// JSON-RPC error in the reply. Returns null when both fail.
 async function readMarkets(fetchFn, up, timeoutMs) {
   const body = JSON.stringify({
     jsonrpc: "2.0", id: 1, method: "getProgramAccounts",
@@ -57,7 +55,7 @@ async function readMarkets(fetchFn, up, timeoutMs) {
     if (!j || j.error || !Array.isArray(j.result)) continue;
     const markets = [];
     for (const a of j.result) {
-      try { markets.push({ pda: a.pubkey, ...decodeMarket(Buffer.from(a.account.data[0], "base64")) }); } catch { /* not a Market we can read */ }
+      try { markets.push({ pda: a.pubkey, ...decodeMarket(Buffer.from(a.account.data[0], "base64")) }); } catch {}
     }
     return markets;
   }
@@ -70,7 +68,6 @@ async function getJson(fetchFn, url, timeoutMs) {
   return JSON.parse(r.text);
 }
 
-// One asset: Coinbase and Kraken spots plus the EWMA sigma from Coinbase 1-minute candles. Throws if any part fails.
 async function readAsset(fetchFn, asset, nowMs, timeoutMs) {
   const [cb, kr] = PAIRS[asset];
   const [ticker, candles, kraken] = await Promise.all([
@@ -90,7 +87,7 @@ async function readAsset(fetchFn, asset, nowMs, timeoutMs) {
 async function readFeed(fetchFn, nowMs, timeoutMs) {
   const assets = {};
   await Promise.all(Object.keys(PAIRS).map(async (a) => {
-    try { assets[a] = await readAsset(fetchFn, a, nowMs, timeoutMs); } catch { /* this asset stays unpriced */ }
+    try { assets[a] = await readAsset(fetchFn, a, nowMs, timeoutMs); } catch {}
   }));
   return { assets };
 }
@@ -101,7 +98,7 @@ function createScanHandler(opts = {}) {
   const now = opts.now || Date.now;
   const gpaTimeout = opts.gpaTimeoutMs || GPA_TIMEOUT_MS;
   const feedTimeout = opts.feedTimeoutMs || FEED_TIMEOUT_MS;
-  let cached = null; // { atMs, promise }
+  let cached = null;
 
   async function scan(nowMs) {
     const [markets, feed] = await Promise.all([readMarkets(fetchFn, up, gpaTimeout), readFeed(fetchFn, nowMs, feedTimeout)]);
@@ -161,10 +158,6 @@ module.exports = { FALLBACK_URL, loadCfg, upstream };
 };
 __defs["marketcodec.cjs"] = function (module, exports) {
 "use strict";
-// Pure decoder for the pm-AMM `Market` account. No SDK, no web3.js, so a generated function can ship it alone.
-// The field order and types come from the SDK IDL (keeper/node_modules/@pm-amm/sdk/src/idl/pm_amm.json, account
-// "Market"); the codec test checks this table against the IDL and the output against the SDK's own decode.
-
 const PROGRAM_ID = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
 const DATA_SIZE = 443;
 const DISCRIMINATOR = Uint8Array.from([219, 190, 213, 55, 0, 227, 198, 154]);
@@ -194,15 +187,12 @@ function base58(bytes) {
 }
 
 const FRAC = 2 ** 48;
-// Same split as the SDK's i80f48ToNumber: integer part and fraction part converted separately.
 function i80f48(view, at) {
   const raw = view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
   const scale = 1n << 48n;
   return Number(raw / scale) + Number(raw % scale) / FRAC;
 }
 
-// bytes: Uint8Array or Buffer of one account. Throws on a wrong discriminator or a buffer that is not exactly DATA_SIZE bytes.
-// Chain times are numbers (unix seconds), reserves and lZero are raw units as numbers, as curve.cjs expects.
 function decodeMarket(bytes) {
   if (bytes.length < MIN_LEN) throw new RangeError("decodeMarket: account too short");
   if (bytes.length !== DATA_SIZE) throw new RangeError(`decodeMarket: account is ${bytes.length} bytes, expected ${DATA_SIZE}`);
@@ -235,9 +225,6 @@ module.exports = { PROGRAM_ID, DATA_SIZE, DISCRIMINATOR, FIELDS, OFFSET, base58,
 };
 __defs["scanner.cjs"] = function (module, exports) {
 "use strict";
-// The scanner core: decoded markets + a price feed in, `mercatrix.scan/1` out. Pure: no I/O, no clock (callers pass
-// `nowMs`). Uses the shared core: fair (price, u), curve (pool price, size), policy (stale and disagreement checks).
-
 const { EwmaVol, fairPrice } = __req("fair.cjs");
 const { FEE_BPS, price, sizeTo } = __req("curve.cjs");
 const { DEFAULTS, checkPrices } = __req("policy.cjs");
@@ -259,8 +246,7 @@ const pct = (p) => `${(p * 100).toFixed(1)}%`;
 const pts = (p) => `${(Math.abs(p) * 100).toFixed(1)} pts`;
 const short = (key) => (key.length > 9 ? `${key.slice(0, 4)}...${key.slice(-4)}` : key);
 
-// Annualized sigma from Coinbase candle rows [time, low, high, open, close, volume]. A candle counts only once it
-// has closed (time + 60 s <= now), so candles at or after `nowMs` change nothing (point-in-time).
+// Coinbase candle rows are [time, low, high, open, close, volume]; time is the bucket start.
 function sigmaFromCandles(asset, candles, nowMs) {
   const ewma = new EwmaVol(VOL_PRIOR[asset], VOL_HALF_LIFE_S, VOL_FLOOR);
   const closed = candles
@@ -272,7 +258,6 @@ function sigmaFromCandles(asset, candles, nowMs) {
 
 const isOpen = (m, nowS) => !m.resolved && m.winningSide === 0 && m.endTs > nowS;
 
-// markets: decoded accounts with `pda` (marketCodec fields). feed.assets: { BTC: { spots: [{source, price, atMs} x2], sigma } }.
 function scanRows({ markets, feed, nowMs }) {
   const nowS = Math.floor(nowMs / 1000);
   const checks = {};
@@ -306,7 +291,6 @@ function scanRows({ markets, feed, nowMs }) {
   return { schema: SCHEMA, scannedAt: new Date(nowMs).toISOString(), feed: { spot: spotOut, sourcesAgree, stale }, counts, rows };
 }
 
-// Returns {flagged, row} or null when the pool or the price cannot be computed.
 function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
   try {
     const pool = { reserveYes: m.reserveYes, reserveNo: m.reserveNo, lZero: m.lZero, endTs: m.endTs, lastAccrualTs: m.lastAccrualTs, resolved: m.resolved, winningSide: m.winningSide };
@@ -352,7 +336,6 @@ function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
 const ROW_METRICS = { poolPrice: "Devnet", fair: "Live", u: "Live", gap: "Live", suggestedUsdc: "Devnet", priceAfter: "Devnet" };
 const ROW_PLAIN = { pda: "string", marketId: "string", name: "string", asset: "string", strike: "number", endTs: "number", secondsLeft: "number", creator: "string", side: "string", reason: "string", idleMin: "number", tested: "boolean", tradable: "boolean" };
 
-// Returns a list of problems; empty means the body matches section 14 of the architecture plan.
 function validateScan(body) {
   const bad = [];
   const is = (v, t) => typeof v === t && (t !== "number" || Number.isFinite(v));
@@ -1046,21 +1029,14 @@ module.exports = { DEFAULTS, checkPrices, newStaleTracker, stepStaleTracker, sta
 };
 __defs["names.cjs"] = function (module, exports) {
 "use strict";
-// Market name -> {asset, strike}. Pure. Only "asset above strike" shapes parse: `>`, `>=`, `≥`, `above`
-// ("SOL > $59 at 04:45 UTC", "BTC≥$43,389.34 · Dec 05 19:00 UTC · 15m", "Will SOL be above $73.65 at 19:16 UTC?").
-// Below-strike shapes ("SOL<=74.50 by ...") are not parsed: the page lists YES-above markets only.
-// The end time comes from the chain `endTs`, never from the name.
-// A wrong parse shows a false mispricing, so anything not certain is refused: a name with a second asset token
-// (ratio, compound), an asset next to "/", any below operator anywhere, or a strike like 57.000 (thousands or decimals?).
-
 const ASSETS = new Set(["BTC", "SOL", "ETH"]);
 const STRIKE_MAX = 1e7;
 const NAME_RE = new RegExp(
-  "(?<![A-Za-z0-9])\\$?(BTC|SOL|ETH)(?![A-Za-z0-9])" + // the asset as its own token
-  "\\s*(?:be\\s+)?(?:>=|≥|>|above\\b)\\s*" +             // above, never below
-  "\\$?(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)([kK])?" + // strike: 1,430  59.5184  100k
+  "(?<![A-Za-z0-9])\\$?(BTC|SOL|ETH)(?![A-Za-z0-9])" +
+  "\\s*(?:be\\s+)?(?:>=|≥|>|above\\b)\\s*" +
+  "\\$?(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)([kK])?" +
   "(?![\\d.,])" +
-  "(?=\\s*$|\\s*[?@·|,]|\\s+(?:at|by|on|in)\\b)",         // then the end of the name or a time cue
+  "(?=\\s*$|\\s*[?@·|,]|\\s+(?:at|by|on|in)\\b)",
   "u",
 );
 

@@ -15,7 +15,6 @@ const { toVercel } = require("./server/_lib/vercel.cjs");
 module.exports = toVercel(createScanHandler({ env: process.env }));
 `,
 };
-// Bare requires the bundler may inline. Only self-contained files (no requires of their own) belong here.
 const INLINE = { "@pm-amm/sdk/math": () => require.resolve("@pm-amm/sdk/math") };
 
 const REQ = /require\("((?:\.|@pm-amm\/)[^"]*)"\)/g;

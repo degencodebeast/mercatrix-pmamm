@@ -36,8 +36,6 @@ async function http(fetchFn, url, init, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-// All Market accounts, decoded. Tries the keyed upstream first, then public devnet on an HTTP error, a timeout or a
-// JSON-RPC error in the reply. Returns null when both fail.
 async function readMarkets(fetchFn, up, timeoutMs) {
   const body = JSON.stringify({
     jsonrpc: "2.0", id: 1, method: "getProgramAccounts",
@@ -52,7 +50,7 @@ async function readMarkets(fetchFn, up, timeoutMs) {
     if (!j || j.error || !Array.isArray(j.result)) continue;
     const markets = [];
     for (const a of j.result) {
-      try { markets.push({ pda: a.pubkey, ...decodeMarket(Buffer.from(a.account.data[0], "base64")) }); } catch { /* not a Market we can read */ }
+      try { markets.push({ pda: a.pubkey, ...decodeMarket(Buffer.from(a.account.data[0], "base64")) }); } catch {}
     }
     return markets;
   }
@@ -65,7 +63,6 @@ async function getJson(fetchFn, url, timeoutMs) {
   return JSON.parse(r.text);
 }
 
-// One asset: Coinbase and Kraken spots plus the EWMA sigma from Coinbase 1-minute candles. Throws if any part fails.
 async function readAsset(fetchFn, asset, nowMs, timeoutMs) {
   const [cb, kr] = PAIRS[asset];
   const [ticker, candles, kraken] = await Promise.all([
@@ -85,7 +82,7 @@ async function readAsset(fetchFn, asset, nowMs, timeoutMs) {
 async function readFeed(fetchFn, nowMs, timeoutMs) {
   const assets = {};
   await Promise.all(Object.keys(PAIRS).map(async (a) => {
-    try { assets[a] = await readAsset(fetchFn, a, nowMs, timeoutMs); } catch { /* this asset stays unpriced */ }
+    try { assets[a] = await readAsset(fetchFn, a, nowMs, timeoutMs); } catch {}
   }));
   return { assets };
 }
@@ -96,7 +93,7 @@ function createScanHandler(opts = {}) {
   const now = opts.now || Date.now;
   const gpaTimeout = opts.gpaTimeoutMs || GPA_TIMEOUT_MS;
   const feedTimeout = opts.feedTimeoutMs || FEED_TIMEOUT_MS;
-  let cached = null; // { atMs, promise }
+  let cached = null;
 
   async function scan(nowMs) {
     const [markets, feed] = await Promise.all([readMarkets(fetchFn, up, gpaTimeout), readFeed(fetchFn, nowMs, feedTimeout)]);

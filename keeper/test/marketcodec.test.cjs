@@ -9,7 +9,6 @@ const idl = require("@pm-amm/sdk/idl/pm_amm.json");
 const { PROGRAM_ID, DATA_SIZE, DISCRIMINATOR, FIELDS, base58, decodeMarket } = require("../src/marketcodec.cjs");
 const fixtures = require("./fixtures/market-accounts.json");
 
-// The SDK client's own account decoder (what fetchAllMarkets applies to each account). It makes no network call here.
 const client = PmAmmClient.fromProvider(
   new AnchorProvider(new Connection("http://127.0.0.1:1"), new Wallet(Keypair.generate()), {}),
   new PublicKey(idl.address),
