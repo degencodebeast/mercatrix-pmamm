@@ -355,3 +355,128 @@ test("a malformed key file exits non-zero, names the path, and prints no content
   assert.equal(lines.length, 0);
   assert.equal(fs.readFileSync(key, "utf8"), "SECRETKEYMATERIAL1234567890");
 });
+
+// A container restart reuses pids, and the first cycle after it may get the very pid its killed predecessor had.
+test("a cycle lock and journal lock naming this process's own pid, left before a restart, are cleared", async () => {
+  const r = rig({ crashOn: (kind) => kind === "create" });
+  assert.equal((await r.cycle()).code, 1);
+  r.heal();
+  const [runId] = fs.readdirSync(path.join(r.out, "runs"));
+  fs.writeFileSync(path.join(r.out, "cycle.lock"), JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+  fs.writeFileSync(path.join(r.out, "runs", runId, "journal.jsonl.lock"), String(process.pid));
+  r.clock.t += 5 * 60_000;
+  const c = await r.cycle();
+  assert.equal(c.code, 0, c.errs.join("; "));
+  assert.ok(c.record.markets[0].pda);
+  assert.equal(fs.existsSync(path.join(r.out, "cycle.lock")), false);
+});
+
+function liveChild(t) {
+  const child = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
+  t.after(() => child.kill());
+  return child.pid;
+}
+
+test("a lock held by another running cycle blocks, even when the wall clock stepped past its start", async (t) => {
+  const { processStamp } = require("../scripts/always-on-cycle.cjs");
+  const r = rig();
+  const pid = liveChild(t);
+  await new Promise((res) => setTimeout(res, 100));
+  const lock = JSON.stringify({ pid, startedAt: new Date(0).toISOString(), instance: "other", stamp: processStamp(pid) });
+  fs.mkdirSync(r.out, { recursive: true });
+  fs.writeFileSync(path.join(r.out, "cycle.lock"), lock);
+  const c = await r.cycle();
+  assert.equal(c.code, 1);
+  assert.match(c.errs[0], /another cycle is running/);
+  assert.equal(r.sends().create, 0);
+  assert.equal(fs.readFileSync(path.join(r.out, "cycle.lock"), "utf8"), lock);
+});
+
+test("a lock from a previous boot or container is cleared even when its pid now runs another process", async (t) => {
+  const r = rig();
+  const pid = liveChild(t);
+  fs.mkdirSync(r.out, { recursive: true });
+  fs.writeFileSync(path.join(r.out, "cycle.lock"), JSON.stringify({ pid, startedAt: new Date().toISOString(), instance: "old", stamp: "previous-boot:12345" }));
+  const c = await r.cycle();
+  assert.equal(c.code, 0, c.errs.join("; "));
+  assert.equal(r.sends().create, 1);
+});
+
+test("a cycle that finds an open market ending within its time budget waits, settles it, then creates the next", async () => {
+  const r = rig();
+  const first = await r.cycle();
+  const endMs = first.record.markets[0].endTs * 1000;
+  r.clock.t = endMs - 2500_000;
+  const startMs = r.clock.t;
+  const c = await r.cycle();
+  assert.equal(c.code, 0, c.errs.join("; "));
+  assert.equal(r.sends().resolve, 1);
+  assert.equal(r.sends().create, 2);
+  const [m] = c.record.markets;
+  assert.ok(m.settledOnTime && !m.held, JSON.stringify(m));
+  assert.ok(r.clock.t - startMs < 3540_000, `cycle took ${(r.clock.t - startMs) / 1000} s`);
+});
+
+test("a cycle leaves an open market alone when settling it would outlast the supervisor timeout", async () => {
+  for (const [lead, env] of [[3300_000, {}], [2500_000, { TIMEOUT_S: "1800" }]]) {
+    const r = rig();
+    const first = await r.cycle();
+    r.clock.t = first.record.markets[0].endTs * 1000 - lead;
+    const c = await r.cycle(env);
+    assert.equal(c.code, 0, c.errs.join("; "));
+    assert.equal(r.sends().resolve, 0);
+    assert.equal(r.sends().create, 1);
+  }
+});
+
+test("a held reason is redacted before it reaches the public record", async () => {
+  const url = "https://devnet.helius-rpc.com/?api-key=SECRETKEY123";
+  const r = rig();
+  await r.cycle();
+  const id = "ao-held-000";
+  const startMs = T0 - HOUR;
+  const endTs = startMs / 1000 + 3600;
+  fs.mkdirSync(path.join(r.out, "runs", id), { recursive: true });
+  fs.writeFileSync(path.join(r.out, "runs", id, "run.json"), JSON.stringify({
+    runId: id, status: "done", startMs, endTs, question: "BTC above $1?", strike: 1,
+    pools: { mercatrix: { pda: "Held1", createSignature: "c", endTs } },
+    settlement: { status: "held", heldReason: `spot read failed: fetch ${url} -> 503 (key SECRETKEY123)` },
+  }));
+  r.clock.t += 20 * 60_000;
+  const c = await r.cycle({ RPC_URL: url });
+  assert.equal(c.code, 0, c.errs.join("; "));
+  const text = fs.readFileSync(path.join(r.out, "record.json"), "utf8");
+  assert.ok(!text.includes("SECRETKEY123") && !text.includes("helius"), text);
+  assert.match(c.record.markets.find((m) => m.id === id).heldReason, /^spot read failed/);
+});
+
+// The supervisor (ops/always-on/supervisor.cjs) arms the next tick INTERVAL_S after a cycle that exits 0, RETRY_S
+// (300 s) after one that fails, up to three retries in a row, and kills a cycle after INTERVAL_S - 60 s.
+function prng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
+}
+
+for (const p of [0.05, 0.2]) {
+  test(`48 simulated hours with ${p * 100}% of cycles crashing right after their create: markets still settle`, async (t) => {
+    const rand = prng(7);
+    const r = rig({ latency: TYPICAL, minutes: 50 * 60, crashOn: (kind) => kind === "create" && rand() < p });
+    let fails = 0;
+    let crashes = 0;
+    let longest = 0;
+    while (r.clock.t < T0 + 48 * HOUR) {
+      const start = r.clock.t;
+      const c = await r.cycle();
+      longest = Math.max(longest, r.clock.t - start);
+      if (c.code === 0) { fails = 0; r.clock.t += 3600_000; continue; }
+      crashes++;
+      fails++;
+      r.clock.t += fails <= 3 ? 300_000 : 3600_000;
+    }
+    const { markets, totals } = loadRecord(path.join(r.out, "record.json"));
+    const held = markets.filter((m) => m.held).length;
+    t.diagnostic(`p=${p}: ${crashes} crashes, ${markets.length} markets, ${totals.settledOnTime} settled on time, ${held} held; longest cycle ${Math.round(longest / 1000)} s`);
+    assert.ok(longest < 3540_000, `a cycle ran ${longest / 1000} s, past the supervisor timeout`);
+    assert.ok(held <= Math.ceil(crashes / 10), `${held} held of ${markets.length} after ${crashes} crashes`);
+  });
+}
