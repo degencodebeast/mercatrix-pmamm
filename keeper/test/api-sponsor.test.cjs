@@ -1,0 +1,226 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const { Readable } = require("node:stream");
+const { createSponsorHandler } = require("../src/server/sponsor.cjs");
+const { b58encode, b58decode } = require("../src/server/_lib/solana.cjs");
+const { scanText } = require("../src/secretscan.cjs");
+const { build } = require("../scripts/build-dashboard.cjs");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+function newKey() {
+  const { privateKey } = crypto.generateKeyPairSync("ed25519");
+  const jwk = privateKey.export({ format: "jwk" });
+  const seed = Buffer.from(jwk.d, "base64url");
+  const pub = Buffer.from(jwk.x, "base64url");
+  return { secret: JSON.stringify([...seed, ...pub]), pub, address: b58encode(pub), seedB58: b58encode(seed) };
+}
+const SP = newKey();
+const KEY = "k3y-0123456789-abcdef-SECRET";
+const UP = "https://devnet.example-provider.test/path";
+const ENV = { RPC_URL: UP, RPC_KEY: KEY, SPONSOR_SECRET_KEY: SP.secret };
+const NOW = 1_800_000_000_000;
+const SOL = 1_000_000_000;
+const seen = [];
+
+function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [] } = {}) {
+  const st = { bal: { [SP.address]: sponsorBal }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [] };
+  const f = async (url, init) => {
+    st.urls.push(String(url));
+    const { method, params, id } = JSON.parse(init.body);
+    let result;
+    if (method === "getBalance") result = { value: st.bal[params[0]] || 0 };
+    else if (method === "getSignaturesForAddress") result = (st.sigs[params[0]] || []).slice(0, params[1].limit);
+    else if (method === "getLatestBlockhash") result = { value: { blockhash: b58encode(Buffer.alloc(32, 7)) } };
+    else if (method === "getSignatureStatuses") result = { value: [{ confirmationStatus: "confirmed" }] };
+    else if (method === "sendTransaction") {
+      const tx = Buffer.from(params[0], "base64");
+      const sig = tx.subarray(1, 65), msg = tx.subarray(65);
+      const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), SP.pub]);
+      assert.ok(crypto.verify(null, msg, crypto.createPublicKey({ key: spki, format: "der", type: "spki" }), sig));
+      assert.equal(msg.readBigUInt64LE(msg.length - 8), 50_000_000n);
+      assert.ok(msg.subarray(4, 36).equals(SP.pub));
+      const to = b58encode(msg.subarray(36, 68));
+      const name = b58encode(sig);
+      st.sent.push({ to, name });
+      st.bal[to] = 50_000_000;
+      st.bal[SP.address] -= 50_005_000;
+      st.sigs[to] = [{ signature: name, blockTime: NOW / 1000, err: null }];
+      st.sigs[SP.address].unshift({ signature: name, blockTime: NOW / 1000, err: null });
+      result = name;
+    } else return { status: 500, text: async () => "" };
+    return { status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id, result }) };
+  };
+  f.st = st;
+  return f;
+}
+function mkReq(body, { method = "POST", ip = "1.2.3.4" } = {}) {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  const req = Readable.from([Buffer.from(text)]);
+  req.method = method;
+  req.headers = { "x-real-ip": ip };
+  return req;
+}
+function run(handler, req) {
+  return new Promise((resolve, reject) => {
+    const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = String(v); },
+      end(b) { const r = { status: this.statusCode, headers: this.headers, body: b }; seen.push(r); resolve(r); } };
+    handler(req, res).catch(reject);
+  });
+}
+const mk = (f, extra = {}) => createSponsorHandler({ env: ENV, fetch: f, now: () => NOW, pollMs: 1, max: 1000, ...extra });
+const fresh = () => b58encode(crypto.randomBytes(32));
+const drip = (h, pubkey, ip) => run(h, mkReq({ pubkey }, { ip }));
+
+test.after(() => {
+  assert.ok(seen.length > 10);
+  const needles = [KEY, UP, SP.secret, SP.seedB58, "api.devnet", "devnet.example"];
+  for (const r of seen) for (const part of [String(r.body), JSON.stringify(r.headers)]) {
+    assert.deepEqual(scanText(part, KEY, KEY), []);
+    for (const n of needles) assert.equal(part.includes(n), false);
+  }
+});
+
+test("first drip succeeds, returns the signature, sends to the burner only", async () => {
+  const f = chain();
+  const to = fresh();
+  const r = await drip(mk(f), to);
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).signature, f.st.sent[0].name);
+  assert.equal(f.st.sent.length, 1);
+  assert.equal(f.st.sent[0].to, to);
+  assert.equal(f.st.urls.every((u) => u.startsWith(UP)), true);
+});
+
+test("same pubkey again is refused with no second send", async () => {
+  const f = chain();
+  const h = mk(f);
+  const to = fresh();
+  await drip(h, to);
+  const r = await drip(h, to);
+  assert.equal(r.status, 409);
+  assert.deepEqual(JSON.parse(r.body), { error: "already funded" });
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("an account with signatures but 0 lamports is refused", async () => {
+  const f = chain();
+  const to = fresh();
+  f.st.sigs[to] = [{ signature: "x", blockTime: 1, err: null }];
+  assert.equal((await drip(mk(f), to)).status, 409);
+  assert.equal(f.st.sent.length, 0);
+});
+
+test("an account with lamports and no signatures is refused", async () => {
+  const f = chain();
+  const to = fresh();
+  f.st.bal[to] = 1;
+  assert.equal((await drip(mk(f), to)).status, 409);
+  assert.equal(f.st.sent.length, 0);
+});
+
+test("the 21st drip in an hour is refused; old drips do not count", async () => {
+  const recent = (n, age) => Array.from({ length: n }, (_, i) => ({ signature: `s${i}`, blockTime: NOW / 1000 - age, err: null }));
+  const f = chain({ sponsorSigs: recent(20, 60) });
+  assert.equal((await drip(mk(f), fresh())).status, 429);
+  assert.equal(f.st.sent.length, 0);
+  const g = chain({ sponsorSigs: [...recent(19, 60), ...recent(6, 4000)] });
+  assert.equal((await drip(mk(g), fresh())).status, 200);
+  const h = chain({ sponsorSigs: recent(25, 4000) });
+  assert.equal((await drip(mk(h), fresh())).status, 200);
+});
+
+test("twenty drips pass and the next is refused", async () => {
+  const f = chain({ sponsorBal: 5 * SOL });
+  const h = mk(f);
+  for (let i = 0; i < 20; i++) assert.equal((await drip(h, fresh())).status, 200, String(i));
+  assert.equal((await drip(h, fresh())).status, 429);
+  assert.equal(f.st.sent.length, 20);
+});
+
+test("low sponsor balance is refused at the exact floor", async () => {
+  const low = chain({ sponsorBal: 0.1 * SOL + 50_000_000 + 5000 - 1 });
+  const r = await drip(mk(low), fresh());
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "sponsor empty" });
+  assert.equal(low.st.sent.length, 0);
+  const edge = chain({ sponsorBal: 0.1 * SOL + 50_000_000 + 5000 });
+  assert.equal((await drip(mk(edge), fresh())).status, 200);
+});
+
+test("invalid pubkeys get 400 and never reach the chain", async () => {
+  const f = chain();
+  const h = mk(f);
+  const bad = ["", "abc", "0OIl", fresh() + "1", b58encode(crypto.randomBytes(31)), 5, null, ["x"], { a: 1 }];
+  for (const p of bad) assert.equal((await run(h, mkReq({ pubkey: p }))).status, 400, JSON.stringify(p));
+  for (const body of ["not json", "[]", "null", "{}", '{"pubkey":1}']) assert.equal((await run(h, mkReq(body))).status, 400, body);
+  assert.equal(f.st.urls.length, 0);
+});
+
+test("GET is 405 with allow POST", async () => {
+  const r = await run(mk(chain()), mkReq("", { method: "GET" }));
+  assert.equal(r.status, 405);
+  assert.equal(r.headers.allow, "POST");
+});
+
+test("per-IP limit applies", async () => {
+  const f = chain({ sponsorBal: 5 * SOL });
+  const h = mk(f, { max: 5 });
+  for (let i = 0; i < 5; i++) assert.equal((await drip(h, fresh(), "9.9.9.9")).status, 200);
+  assert.equal((await drip(h, fresh(), "9.9.9.9")).status, 429);
+  assert.equal((await drip(h, fresh(), "8.8.8.8")).status, 200);
+});
+
+test("a mainnet or non-https RPC_URL is refused at start", () => {
+  assert.throws(() => createSponsorHandler({ env: { ...ENV, RPC_URL: "https://mainnet.helius-rpc.com" } }), /mainnet is not allowed/);
+  assert.throws(() => createSponsorHandler({ env: { ...ENV, RPC_URL: "http://devnet.example.test" } }), /https/);
+  assert.throws(() => createSponsorHandler({ env: { ...ENV, RPC_URL: "https://api.mainnet-beta.solana.com" } }));
+});
+
+test("a missing, malformed or mismatched secret gives a fixed 503 and no send", async () => {
+  const mismatch = JSON.stringify([...JSON.parse(SP.secret).slice(0, 32), ...Buffer.alloc(32, 1)]);
+  for (const s of [undefined, "", "nope", "[1,2,3]", mismatch]) {
+    const f = chain();
+    const r = await drip(mk(f, { env: { ...ENV, SPONSOR_SECRET_KEY: s } }), fresh());
+    assert.equal(r.status, 503);
+    assert.deepEqual(JSON.parse(r.body), { error: "sponsor unavailable" });
+    assert.equal(f.st.sent.length, 0);
+  }
+});
+
+test("upstream failure gives a fixed 502; the public devnet fallback is tried after the provider", async () => {
+  const urls = [];
+  const f = async (url) => { urls.push(String(url)); return { status: 500, text: async () => `boom ${KEY}` }; };
+  const r = await drip(mk(f), fresh());
+  assert.equal(r.status, 502);
+  assert.deepEqual(JSON.parse(r.body), { error: "rpc unavailable" });
+  assert.deepEqual([...new Set(urls)], [UP, "https://api.devnet.solana.com"]);
+});
+
+test("the sponsor secret never appears in the generated function", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sp-"));
+  const files = build(dir);
+  const p = files.find((x) => x.endsWith("sponsor.js"));
+  const text = fs.readFileSync(p, "utf8");
+  assert.deepEqual(scanText(text, KEY, KEY), []);
+  assert.equal(text.includes(SP.secret), false);
+  assert.match(text, /module\.exports = toVercel\(createSponsorHandler/);
+});
+
+test("a provider JSON-RPC error (no history) falls back to the public devnet node", async () => {
+  const inner = chain();
+  const f = async (url, init) => {
+    const { method, id } = JSON.parse(init.body);
+    if (String(url).startsWith(UP) && method === "getSignaturesForAddress") {
+      return { status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32011, message: `no history ${KEY}` } }) };
+    }
+    return inner(url, init);
+  };
+  const r = await drip(mk(f), fresh());
+  assert.equal(r.status, 200);
+  assert.equal(inner.st.sent.length, 1);
+  assert.ok(inner.st.urls.includes("https://api.devnet.solana.com"));
+});

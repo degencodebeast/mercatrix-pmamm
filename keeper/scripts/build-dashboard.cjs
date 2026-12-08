@@ -10,6 +10,10 @@ const FUNCTIONS = {
 const { toVercel } = require("./server/_lib/vercel.cjs");
 module.exports = toVercel(createRpcHandler({ env: process.env }));
 `,
+  sponsor: `const { createSponsorHandler } = require("./server/sponsor.cjs");
+const { toVercel } = require("./server/_lib/vercel.cjs");
+module.exports = toVercel(createSponsorHandler({ env: process.env }));
+`,
 };
 
 function bundle(entrySource) {

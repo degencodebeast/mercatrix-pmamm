@@ -1,0 +1,105 @@
+"use strict";
+const { createLimiter } = require("./_lib/limit.cjs");
+const { FALLBACK_URL, loadCfg, upstream, post } = require("./_lib/upstream.cjs");
+const { send, clientIp, readBody } = require("./_lib/http.cjs");
+const { b58decode, b58encode, parsePubkey, loadSecret, transferTx } = require("./_lib/solana.cjs");
+
+const DRIP = 50_000_000;
+const FEE = 5000;
+const FLOOR = 100_000_000;
+const MAX_PER_HOUR = 20;
+const HOUR_S = 3600;
+const LOOKBACK = 25;
+
+const ERR = {
+  rate: [429, "rate limit"],
+  method: [405, "method not allowed"],
+  large: [413, "request too large"],
+  bad: [400, "bad request"],
+  funded: [409, "already funded"],
+  cap: [429, "hourly limit reached"],
+  empty: [503, "sponsor empty"],
+  unavailable: [503, "sponsor unavailable"],
+  upstream: [502, "rpc unavailable"],
+};
+const fail = (res, kind) => send(res, ERR[kind][0], JSON.stringify({ error: ERR[kind][1] }), kind === "method" ? { allow: "POST" } : {});
+
+class Refuse extends Error { constructor(kind) { super(kind); this.kind = kind; } }
+
+function createSponsorHandler(opts = {}) {
+  const env = opts.env || process.env;
+  const cfg = loadCfg(env);
+  const up = upstream(cfg);
+  const signer = loadSecret(env.SPONSOR_SECRET_KEY || "");
+  const fetchFn = opts.fetch || globalThis.fetch;
+  const timeoutMs = opts.timeoutMs || 8000;
+  const pollMs = opts.pollMs ?? 800;
+  const now = opts.now || Date.now;
+  const allow = createLimiter({ max: opts.max || 5, windowMs: opts.windowMs || 60000, now });
+  const pub = { url: FALLBACK_URL, headers: { "content-type": "application/json" } };
+  const inflight = new Set();
+  let nextId = 1;
+
+  async function once(target, body) {
+    const r = await post(fetchFn, target.url, target.headers, body, timeoutMs);
+    if (r.status !== 200) return null;
+    try {
+      const j = JSON.parse(r.text);
+      return j && !j.error && j.result !== undefined ? j : null;
+    } catch { return null; }
+  }
+  // A provider may answer 200 with a JSON-RPC error (some nodes keep no transaction history), so fall back on that too.
+  async function call(method, params) {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params });
+    const j = (up && (await once(up, body))) || (await once(pub, body));
+    if (!j) throw new Refuse("upstream");
+    return j.result;
+  }
+  const C = { commitment: "confirmed" };
+  const balance = async (addr) => (await call("getBalance", [addr, C])).value;
+  const sigs = (addr, limit) => call("getSignaturesForAddress", [addr, { ...C, limit }]);
+
+  async function drip(addr, to) {
+    const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
+    if (bal > 0 || own.length > 0) throw new Refuse("funded");
+    const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
+    const since = Math.floor(now() / 1000) - HOUR_S;
+    const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
+    if (used >= MAX_PER_HOUR) throw new Refuse("cap");
+    if (sponsorBal - DRIP - FEE < FLOOR) throw new Refuse("empty");
+    const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
+    if (!hash || hash.length !== 32) throw new Refuse("upstream");
+    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+    const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
+    if (typeof signature !== "string") throw new Refuse("upstream");
+    for (let i = 0; i < 8; i++) {
+      const st = (await call("getSignatureStatuses", [[signature]])).value[0];
+      if (st) break;
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+    return signature;
+  }
+
+  return async function handler(req, res) {
+    try {
+      if (!allow(clientIp(req))) return fail(res, "rate");
+      if (req.method !== "POST") return fail(res, "method");
+      const text = await readBody(req);
+      if (text === null) return fail(res, "large");
+      let j;
+      try { j = JSON.parse(text); } catch { return fail(res, "bad"); }
+      const to = j && typeof j === "object" && !Array.isArray(j) ? parsePubkey(j.pubkey) : null;
+      if (!to) return fail(res, "bad");
+      if (!signer) return fail(res, "unavailable");
+      const addr = b58encode(to);
+      if (inflight.has(addr)) return fail(res, "funded");
+      inflight.add(addr);
+      try {
+        const sig = await drip(addr, to);
+        send(res, 200, JSON.stringify({ signature: sig }));
+      } finally { inflight.delete(addr); }
+    } catch (e) { fail(res, e instanceof Refuse ? e.kind : "upstream"); }
+  };
+}
+
+module.exports = { createSponsorHandler, DRIP, FEE, FLOOR, MAX_PER_HOUR };
