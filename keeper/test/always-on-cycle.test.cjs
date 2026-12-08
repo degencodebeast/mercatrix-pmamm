@@ -443,7 +443,7 @@ test("a held reason is redacted before it reaches the public record", async () =
     settlement: { status: "held", heldReason: `spot read failed: fetch ${url} -> 503 (key SECRETKEY123)` },
   }));
   r.clock.t += 20 * 60_000;
-  const c = await r.cycle({ RPC_URL: url });
+  const c = await r.cycle({ RPC_URL: url, HELIUS_API_KEY: "SECRETKEY123" });
   assert.equal(c.code, 0, c.errs.join("; "));
   const text = fs.readFileSync(path.join(r.out, "record.json"), "utf8");
   assert.ok(!text.includes("SECRETKEY123") && !text.includes("helius"), text);

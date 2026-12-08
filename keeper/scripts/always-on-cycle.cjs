@@ -89,7 +89,10 @@ function skips(dir) {
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(path.join(dir, f))).filter((m) => m && typeof m === "object");
 }
 
-function writeRecord(out, nowMs, reported) {
+// The free-text fields come from run errors and could carry an RPC URL or key, so they pass the stdout redactor.
+const redacted = (m, env) => ({ ...m, question: m.question == null ? null : flat(m.question, env), heldReason: m.heldReason == null ? null : flat(m.heldReason, env) });
+
+function writeRecord(out, nowMs, env, reported) {
   const file = path.join(out, "record.json");
   const all = [];
   for (const { dir } of folders(path.join(out, "runs"))) {
@@ -100,7 +103,7 @@ function writeRecord(out, nowMs, reported) {
   all.push(...skips(path.join(out, "skips")));
   all.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   const record = {
-    schema: SCHEMA, updatedAt: iso(nowMs), markets: all.slice(-KEEP_MARKETS), totals: totalsOf(all),
+    schema: SCHEMA, updatedAt: iso(nowMs), markets: all.slice(-KEEP_MARKETS).map((m) => redacted(m, env)), totals: totalsOf(all),
     reported: reported ?? loadRecord(file).reported ?? { ...ZERO },
   };
   writeAtomic(file, `${JSON.stringify(record, null, 2)}\n`);
@@ -212,17 +215,17 @@ async function runCycle(opts, deps) {
   };
   const resumeConfig = (id) => ({ runId: id, asset: "BTC", depositUsdc, keep: false, limits: {}, mode: "live" });
   const finish = () => {
-    const record = writeRecord(out, clock.nowMs());
+    const record = writeRecord(out, clock.nowMs(), env);
     const was = record.reported;
     const line = { event: "cycle", marketsCreated: record.totals.created - was.created, settledOnTime: record.totals.settledOnTime - was.settledOnTime, held: record.totals.held - was.held };
-    return { record, line, reported: () => writeRecord(out, clock.nowMs(), record.totals) };
+    return { record, line, reported: () => writeRecord(out, clock.nowMs(), env, record.totals) };
   };
 
   let open = openRun(runsDir);
   if (open && !open.run.pools[POOL].pda) {
     print(`finishing the create of ${open.id}`);
     await go(resumeConfig(open.id), open.dir, { stopAfterCreate: true });
-    writeRecord(out, clock.nowMs());
+    writeRecord(out, clock.nowMs(), env);
     open = openRun(runsDir);
   }
   if (open && open.endMs - clock.nowMs() > SETTLE_WINDOW_S * 1000) {
@@ -237,7 +240,7 @@ async function runCycle(opts, deps) {
     }
     print(`settling ${open.id} (ends ${iso(open.endMs).slice(11, 16)}Z)`);
     await go(resumeConfig(open.id), open.dir);
-    writeRecord(out, clock.nowMs());
+    writeRecord(out, clock.nowMs(), env);
   }
 
   const b = await balances();
