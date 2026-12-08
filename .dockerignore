@@ -1,9 +1,29 @@
+# Packet 2, task 3: secrets, keys and scratch never enter the build context.
+.git
+**/node_modules
+.env
+.env.*
+**/.env
+**/*.env
+**/.env.*
+**/*keypair*
+**/*-devnet.json
+**/id.json
+logs
+.scratch
+.audit
+wt
+dashboard/data
+# The test folder stays out of the image, except the README's dry stand-in.
+ops/always-on/test/*
+!ops/always-on/test/fixtures
+ops/always-on/test/fixtures/*
+!ops/always-on/test/fixtures/ok.cjs
+# Kept from before (packet 1 era):
 .env*
 *.jwt
-.git
 .venv
 .worktrees
-logs
 .omc
 .pytest_cache
 .mypy_cache
