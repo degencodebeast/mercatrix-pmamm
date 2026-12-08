@@ -9,7 +9,7 @@ const kreq = createRequire(path.join(__dirname, "..", "..", "..", "keeper", "pac
 const { PublicKey, TransactionInstruction } = kreq("@solana/web3.js");
 const { getAssociatedTokenAddressSync } = kreq("@solana/spl-token");
 
-const { parseArgs, runProbe } = require("../lp-probe.cjs");
+const { parseArgs, runProbe, main } = require("../lp-probe.cjs");
 
 const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const NOW = 1_796_700_000;
@@ -337,7 +337,47 @@ test("json output is one object at the end and records the skipped claim", async
   assert.ok(parsed.priceChange !== undefined);
 });
 
-test("parseArgs rejects a missing deposit", () => {
+test("claim-only on a resolved market plans claimLpResiduals and sends nothing", async () => {
+  const client = stubClient({ market: marketAccount({ resolved: true }) });
+  const { code, out, connection } = await run(cfg({ deposit: null, claim: true }), { client });
+  assert.equal(code, 0);
+  assert.equal(connection.sends.length, 0);
+  const text = out.join("\n");
+  assert.match(text, /claim: dry-run would send claimLpResiduals; not sent/);
+  assert.match(text, /lp position: shares=10\.0000 thisRun=0\.0000/);
+  assert.doesNotMatch(text, /deposit: dry-run would send/);
+});
+
+test("claim-only on an unresolved market is refused with exit 2", async () => {
+  const { code, out, connection } = await run(cfg({ deposit: null, claim: true }));
+  assert.equal(code, 2);
+  assert.equal(connection.sends.length, 0);
+  assert.match(out.join("\n"), /refused: claim-only needs a resolved market/);
+});
+
+test("claim-only on an ended but unresolved market is refused with exit 2", async () => {
+  const client = stubClient({ market: marketAccount({ endTs: NOW - 60 }) });
+  const { code, out, connection } = await run(cfg({ deposit: null, claim: true }), { client });
+  assert.equal(code, 2);
+  assert.equal(connection.sends.length, 0);
+  assert.match(out.join("\n"), /refused: claim-only needs a resolved market/);
+});
+
+test("without --deposit and without --claim the CLI exits 2 with the usage line", async () => {
+  const out = [];
+  const errs = [];
+  const io = { log: (l) => out.push(l), err: (l) => errs.push(l) };
+  const code = await main(["--rpc", DEVNET_URL, "--market", MARKET_PDA, "--keypair", FIXTURE_KEY], { io });
+  assert.equal(code, 2);
+  assert.match(errs.join("\n"), /no --deposit and no --claim/);
+  assert.match(errs.join("\n"), /^usage: node tools\/lp-probe\/lp-probe\.cjs/m);
+});
+
+test("parseArgs rejects a missing deposit with the usage code", () => {
   const parsed = parseArgs(["--rpc", DEVNET_URL, "--market", MARKET_PDA, "--keypair", FIXTURE_KEY]);
   assert.ok(parsed.error);
+  assert.equal(parsed.code, 2);
+  const rogue = parseArgs(["--rpc", DEVNET_URL, "--market", MARKET_PDA, "--keypair", FIXTURE_KEY, "--withdraw-pct", "50"]);
+  assert.ok(rogue.error, "withdraw without deposit is rejected");
+  assert.notEqual(rogue.code, 2);
 });

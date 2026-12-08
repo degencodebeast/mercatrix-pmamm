@@ -16,7 +16,7 @@ const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const CU_HEAVY = 1_400_000;
 const SOLSCAN = (sig) => `https://solscan.io/tx/${sig}?cluster=devnet`;
 
-const USAGE = "usage: node tools/lp-probe/lp-probe.cjs --rpc <url> --market <pda> --keypair <path> --deposit <mUSDC> [--withdraw-pct N] [--claim] [--redeem] [--send] [--json]";
+const USAGE = "usage: node tools/lp-probe/lp-probe.cjs --rpc <url> --market <pda> --keypair <path> --deposit <mUSDC> [--withdraw-pct N] [--claim] [--redeem] [--send] [--json]  (claim-only: --claim without --deposit)";
 
 function parseArgs(argv) {
   const config = { rpc: null, market: null, keypair: null, deposit: null, withdrawPct: null, claim: false, redeem: false, send: false, json: false };
@@ -37,9 +37,15 @@ function parseArgs(argv) {
     else if (a === "--json") config.json = true;
     else return { error: `unknown argument ${a}` };
   }
-  if (!config.rpc || !config.market || !config.keypair || config.deposit == null) return { error: "missing a required argument (--rpc, --market, --keypair, --deposit)" };
-  config.deposit = Number(config.deposit);
-  if (!Number.isFinite(config.deposit) || config.deposit <= 0) return { error: "--deposit must be a positive number of mUSDC" };
+  if (!config.rpc || !config.market || !config.keypair) return { error: "missing a required argument (--rpc, --market, --keypair)" };
+  if (config.deposit == null && (config.withdrawPct != null || config.redeem)) {
+    return { error: "--withdraw-pct and --redeem apply to a deposit made this run; pass --deposit" };
+  }
+  if (config.deposit == null && !config.claim) return { error: "no --deposit and no --claim: nothing to do", code: 2 };
+  if (config.deposit != null) {
+    config.deposit = Number(config.deposit);
+    if (!Number.isFinite(config.deposit) || config.deposit <= 0) return { error: "--deposit must be a positive number of mUSDC" };
+  }
   if (config.withdrawPct != null) {
     config.withdrawPct = Number(config.withdrawPct);
     if (!Number.isInteger(config.withdrawPct) || config.withdrawPct < 1 || config.withdrawPct > 100) return { error: "--withdraw-pct must be an integer from 1 to 100" };
@@ -138,8 +144,14 @@ async function runProbe(config, deps) {
   const marketBefore = await client.fetchMarket(marketPk);
   if (!marketBefore) { log("market: not found"); return 1; }
   const marketEndTs = Number(marketBefore.endTs.toString());
-  if (marketBefore.resolved || marketEndTs <= nowS()) {
-    log(`guard: refused: market ${config.market} ${marketBefore.resolved ? "is resolved" : `ended at ${marketEndTs}`}; this probe deposits into a live market only`);
+  const claimOnly = config.claim && config.deposit == null && config.withdrawPct == null && !config.redeem;
+  if (claimOnly) {
+    if (!marketBefore.resolved) {
+      log(`guard: refused: claim-only needs a resolved market; ${config.market} is not resolved`);
+      return 2;
+    }
+  } else if (marketBefore.resolved || marketEndTs <= nowS()) {
+    log(`guard: refused: market ${config.market} ${marketBefore.resolved ? "is resolved" : `ended at ${marketEndTs}`}; the deposit and withdraw paths need a live market`);
     return 2;
   }
   const authority = marketBefore.authority.toBase58();
@@ -158,34 +170,39 @@ async function runProbe(config, deps) {
   const balancesBefore = await readBalances(connection, owner, marketBefore, decimals);
   log(`balances before: SOL=${(balancesBefore.sol / 1e9).toFixed(6)} mUSDC=${human(balancesBefore.collateral, decimals)} YES=${human(balancesBefore.yes, decimals)} NO=${human(balancesBefore.no, decimals)}`);
 
-  const positionBefore = await client.fetchLpPosition(marketPk, owner);
-  const rawDeposit = BigInt(Math.floor(config.deposit * 10 ** decimals));
-  const depositIx = await client.ix.depositLiquidity({ signer: owner, market: marketPk, amount: rawDeposit });
-  let depositSig = null;
-  let depositConfirmed = !send;
-  if (send) {
-    const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: CU_HEAVY }), ...await ataPreIxs(connection, owner, [marketBefore.collateralMint]), depositIx];
-    const r = await sendSigned({ connection, keypair, ixs, sleep });
-    depositSig = r.signature;
-    signatures.push(r.signature);
-    depositConfirmed = r.status === "confirmed";
-    log(depositConfirmed
-      ? `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} (confirmed)`
-      : `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} ${r.status}: not confirmed; skipping withdraw, claim and redeem`);
+  const positionBefore = config.deposit != null ? await client.fetchLpPosition(marketPk, owner) : null;
+  let depositConfirmed = true;
+  if (config.deposit != null) {
+    const rawDeposit = BigInt(Math.floor(config.deposit * 10 ** decimals));
+    const depositIx = await client.ix.depositLiquidity({ signer: owner, market: marketPk, amount: rawDeposit });
+    let depositSig = null;
+    if (send) {
+      const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: CU_HEAVY }), ...await ataPreIxs(connection, owner, [marketBefore.collateralMint]), depositIx];
+      const r = await sendSigned({ connection, keypair, ixs, sleep });
+      depositSig = r.signature;
+      signatures.push(r.signature);
+      depositConfirmed = r.status === "confirmed";
+      log(depositConfirmed
+        ? `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} (confirmed)`
+        : `deposit: sent ${r.signature} ${SOLSCAN(r.signature)} ${r.status}: not confirmed; skipping withdraw, claim and redeem`);
+    } else {
+      log(`deposit: dry-run would send depositLiquidity signer=${owner.toBase58()} amount=${rawDeposit} raw (${config.deposit} mUSDC); not sent`);
+    }
+    state.deposit = { human: config.deposit, raw: String(rawDeposit), signature: depositSig };
   } else {
-    log(`deposit: dry-run would send depositLiquidity signer=${owner.toBase58()} amount=${rawDeposit} raw (${config.deposit} mUSDC); not sent`);
+    log("deposit: none requested");
   }
 
   const position = await client.fetchLpPosition(marketPk, owner);
   const sharesNum = position ? i80f48ToNumber(position.shares) : 0;
   const sharesBeforeRaw = positionBefore ? BigInt(positionBefore.shares.toString()) : 0n;
   const sharesAfterRaw = position ? BigInt(position.shares.toString()) : 0n;
-  const sharesThisRunRaw = sharesAfterRaw - sharesBeforeRaw;
+  const sharesThisRunRaw = config.deposit != null ? sharesAfterRaw - sharesBeforeRaw : 0n;
   const sharesThisRun = Number(sharesThisRunRaw) / 2 ** 48;
   log(position
     ? `lp position: shares=${sharesNum.toFixed(4)} thisRun=${sharesThisRun.toFixed(4)} cumulative=${i80f48ToNumber(position.collateralDeposited).toFixed(4)} excessYes=${i80f48ToNumber(position.excessYes).toFixed(4)} excessNo=${i80f48ToNumber(position.excessNo).toFixed(4)}`
     : "lp position: none");
-  state.deposit = { human: config.deposit, raw: String(rawDeposit), signature: depositSig, sharesThisRun };
+  if (config.deposit != null) state.deposit.sharesThisRun = sharesThisRun;
   state.lpPosition = position
     ? { shares: sharesNum, sharesThisRun, collateralDeposited: i80f48ToNumber(position.collateralDeposited), excessYes: i80f48ToNumber(position.excessYes), excessNo: i80f48ToNumber(position.excessNo) }
     : null;
@@ -306,7 +323,7 @@ async function main(argv, { io = { log: (l) => console.log(l), err: (l) => conso
   if (config.error) {
     io.err(`${config.error}`);
     io.err(USAGE);
-    return 1;
+    return config.code ?? 1;
   }
   const connection = new Connection(config.rpc, "confirmed");
   const client = PmAmmClient.readOnly(connection, PROGRAM_ID, USDC_MINT);
