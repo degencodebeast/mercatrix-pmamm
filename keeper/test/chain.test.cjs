@@ -77,7 +77,7 @@ const make = (over = {}) => {
   const sdk = over.sdk ?? stubSdk(markets);
   const signer = over.signer ?? countingSigner();
   const journal = over.journal ?? createJournal(memoryStore());
-  const chain = createChain({ connection, signer, journal, client: sdk, nowS: () => NOW, sleep: async () => {} });
+  const chain = createChain({ connection, signer, journal, client: sdk, nowS: () => NOW, sleep: async () => {}, ...(over.chainOpts ?? {}) });
   return { chain, connection, sdk, signer, journal };
 };
 const SWAP = { pda: Keypair.generate().publicKey.toBase58(), direction: "usdcToYes", amountIn: 5 * USDC, minOut: 1, intentId: "intent-a" };
@@ -384,4 +384,41 @@ test("a swap journals its pool, direction, amount and burner on the signed recor
   assert.equal(rec.direction, SWAP.direction);
   assert.equal(rec.amountIn, SWAP.amountIn);
   assert.equal(rec.burner, signer.publicKey.toBase58());
+});
+
+test("recentSignatures pages back with before while a page is full and still inside the window", async () => {
+  const payer = Keypair.generate().publicKey;
+  const connection = stubConnection();
+  const all = Array.from({ length: 250 }, (_, i) => ({ signature: `sig${249 - i}`, err: null, blockTime: NOW }));
+  const calls = [];
+  connection.getSignaturesForAddress = async (_pda, opts) => {
+    calls.push(opts);
+    const at = opts.before ? all.findIndex((s) => s.signature === opts.before) + 1 : 0;
+    return all.slice(at, at + Math.min(opts.limit, 100));
+  };
+  const batches = [];
+  connection.getTransactions = async (sigs) => { batches.push(sigs.length); return sigs.map(() => ({ transaction: { message: { staticAccountKeys: [payer] } } })); };
+  const { chain } = make({ connection, chainOpts: { signaturePage: 100 } });
+  const seen = await chain.recentSignatures(SWAP.pda, NOW - 10);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].before, "sig150");
+  assert.equal(seen.length, 250);
+  assert.deepEqual(seen.map((s) => s.signature), Array.from({ length: 250 }, (_, i) => `sig${i}`));
+  assert.ok(batches.every((n) => n <= 10));
+});
+
+test("recentSignatures stops paging once a full page reaches back before the window", async () => {
+  const connection = stubConnection();
+  const all = Array.from({ length: 300 }, (_, i) => ({ signature: `sig${299 - i}`, err: null, blockTime: i >= 250 ? NOW - 500 : NOW }));
+  let calls = 0;
+  connection.getSignaturesForAddress = async (_pda, opts) => {
+    calls++;
+    const at = opts.before ? all.findIndex((s) => s.signature === opts.before) + 1 : 0;
+    return all.slice(at, at + 100);
+  };
+  connection.getTransactions = async (sigs) => sigs.map(() => ({ transaction: { message: { staticAccountKeys: [Keypair.generate().publicKey] } } }));
+  const { chain } = make({ connection, chainOpts: { signaturePage: 100 } });
+  const seen = await chain.recentSignatures(SWAP.pda, NOW - 10);
+  assert.equal(calls, 3);
+  assert.equal(seen.length, 250);
 });

@@ -9,7 +9,7 @@ const { intentId, actionIntentId, createJournal, memoryStore } = require("../src
 const { fileStore } = require("../src/node/journal.cjs");
 
 test("intentId is a stable sha256 hex that changes with every field", async () => {
-  const base = ["run1", "pdaA", 3, "yes", 5_000_000];
+  const base = ["run1", "pdaA", 3, "yes", 5_000_000, "trader", 1];
   const id = await intentId(...base);
   assert.match(id, /^[0-9a-f]{64}$/);
   assert.equal(await intentId(...base), id);
@@ -18,6 +18,11 @@ test("intentId is a stable sha256 hex that changes with every field", async () =
     changed[i] = typeof changed[i] === "number" ? changed[i] + 1 : `${changed[i]}x`;
     assert.notEqual(await intentId(...changed), id, `field ${i}`);
   }
+});
+
+test("intentId defaults to the keeper signer and leg 0", async () => {
+  assert.equal(await intentId("r", "p", 1, "yes", 5), await intentId("r", "p", 1, "yes", 5, "keeper", 0));
+  assert.notEqual(await intentId("r", "p", 1, "yes", 5), await intentId("r", "p", 1, "yes", 5, "trader", 0));
 });
 
 test("actionIntentId is stable per run, action and fields", async () => {
@@ -139,8 +144,9 @@ async function startPeer(file) {
     pid,
     runNow() {
       fs.writeFileSync(go, "");
-      for (let i = 0; i < 1000 && !fs.existsSync(out); i++) pause(5);
-      return fs.readFileSync(out, "utf8");
+      const read = () => (fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "");
+      for (let i = 0; i < 2000 && !read(); i++) pause(5);
+      return read();
     },
     stopNow() {
       if (running()) process.kill(pid, "SIGTERM");

@@ -1,0 +1,336 @@
+{
+  "schema": "mercatrix.state/1",
+  "writtenAt": "2026-12-08T10:41:20Z",
+  "run": {
+    "id": "run-20261208-1000",
+    "status": "live",
+    "network": "devnet",
+    "keeperPollSecs": 5,
+    "traderOrder": "before the keeper in each step (the hard case)",
+    "notes": "Every pool has the same strike, end time and 200 mUSDC deposit. The informed trader and the fault are scripts."
+  },
+  "market": {
+    "question": "BTC above $47,780 at 11:00 UTC?",
+    "asset": "BTC",
+    "strike": 47780,
+    "startTs": 1796724000,
+    "endTs": 1796727600,
+    "secondsLeft": 1120
+  },
+  "fair": {
+    "price": {
+      "value": 0.214,
+      "label": "Live"
+    },
+    "uncertainty": {
+      "value": 0.006,
+      "label": "Live"
+    },
+    "sigmaAnnual": {
+      "value": 0.47,
+      "label": "Live"
+    },
+    "spot": [
+      {
+        "source": "coinbase",
+        "price": {
+          "value": 47612.4,
+          "label": "Live"
+        },
+        "at": "2026-12-08T10:41:18Z",
+        "ageS": {
+          "value": 2,
+          "label": "Live"
+        }
+      },
+      {
+        "source": "kraken",
+        "price": {
+          "value": 47608.9,
+          "label": "Live"
+        },
+        "at": "2026-12-08T10:41:17Z",
+        "ageS": {
+          "value": 2,
+          "label": "Live"
+        }
+      }
+    ],
+    "sourcesAgree": true
+  },
+  "pools": [
+    {
+      "id": "mercatrix",
+      "title": "Mercatrix",
+      "role": "Seeded at fair, kept by the agent",
+      "marketPda": "ExampleMercatrixPda1111111111111111111111111",
+      "seedPrice": {
+        "value": 0.231,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.218,
+        "label": "Devnet"
+      },
+      "gap": {
+        "value": 0.004,
+        "label": "Devnet"
+      },
+      "creator": {
+        "basis": "mark_to_fair",
+        "total": {
+          "value": -4.6,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -9.1,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": 2.9,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 1.6,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 31,
+        "label": "Devnet"
+      }
+    },
+    {
+      "id": "naive",
+      "title": "Naive script",
+      "role": "Seeded at fair, a timer script swaps toward one price source",
+      "marketPda": "ExampleNaivePda111111111111111111111111111111",
+      "seedPrice": {
+        "value": 0.231,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.241,
+        "label": "Scripted fault"
+      },
+      "gap": {
+        "value": 0.027,
+        "label": "Scripted fault"
+      },
+      "creator": {
+        "basis": "mark_to_fair",
+        "total": {
+          "value": -14.8,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -12.0,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": -6.1,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 3.3,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 128,
+        "label": "Devnet"
+      }
+    },
+    {
+      "id": "seeded",
+      "title": "Seeded only",
+      "role": "Seeded at fair, nobody keeps it",
+      "marketPda": "ExampleSeededPda11111111111111111111111111111",
+      "seedPrice": {
+        "value": 0.231,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.239,
+        "label": "Devnet"
+      },
+      "gap": {
+        "value": 0.025,
+        "label": "Devnet"
+      },
+      "creator": {
+        "basis": "mark_to_fair",
+        "total": {
+          "value": -11.2,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -12.1,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": 0,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 0.9,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 9,
+        "label": "Devnet"
+      }
+    }
+  ],
+  "lastAction": {
+    "pool": "mercatrix",
+    "kind": "Trade",
+    "reason": "Gap 1.9% above cost 1.6% (net fee 1.0% + slippage 0.3% + uncertainty 0.3%). Bought NO for 6.2 mUSDC.",
+    "at": "2026-12-08T10:41:15Z",
+    "signature": "ExampleSig1111111111111111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "controls": {
+    "mode": "live",
+    "limits": {
+      "maxTrade": {
+        "value": 20,
+        "label": "Devnet"
+      },
+      "maxLoss": {
+        "value": 30,
+        "label": "Devnet"
+      },
+      "minEdge": {
+        "value": 0.003,
+        "label": "Devnet"
+      }
+    },
+    "status": "Running",
+    "statusReason": "Trading is on; limits not reached.",
+    "since": "2026-12-08T10:00:05Z",
+    "stale": {
+      "holdsInWindow": {
+        "value": 1,
+        "label": "Live"
+      },
+      "staleSources": [],
+      "breaker": false,
+      "reason": null,
+      "rule": "Hold if a price is more than 10 s old. Breaker after 3 stale holds in 10 minutes, or one source stale for more than 60 s."
+    },
+    "keep": true
+  },
+  "actions": [
+    {
+      "at": "2026-12-08T10:41:15Z",
+      "kind": "Trade",
+      "reason": "Gap 1.9% above cost 1.6%."
+    },
+    {
+      "at": "2026-12-08T10:41:10Z",
+      "kind": "Skip",
+      "reason": "Gap 0.8% below cost 1.6%."
+    },
+    {
+      "at": "2026-12-08T10:35:40Z",
+      "kind": "Hold",
+      "reason": "Stale price: kraken is 14 s old."
+    },
+    {
+      "at": "2026-12-08T10:30:05Z",
+      "kind": "Hold",
+      "reason": "Sources disagree: coinbase 47,850.1 vs kraken 47,611.0 (0.50% > 0.20%)."
+    }
+  ],
+  "trades": [
+    {
+      "at": "2026-12-08T10:41:15Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 6.2,
+      "priceBefore": 0.237,
+      "priceAfter": 0.218,
+      "intentId": "9f2c4a1e0b7d",
+      "signature": "ExampleSig1111111111111111111111111111111111111111111111111111111111111111111111111111",
+      "markouts": {
+        "m1": 0.12,
+        "m5": null,
+        "m15": null,
+        "m60": null
+      }
+    },
+    {
+      "at": "2026-12-08T10:30:10Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 20.0,
+      "priceBefore": 0.214,
+      "priceAfter": 0.263,
+      "intentId": "1b7e33d09c42",
+      "signature": "ExampleSig2222222222222222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "at": "2026-12-08T10:30:20Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 14.5,
+      "priceBefore": 0.263,
+      "priceAfter": 0.239,
+      "intentId": "5d0a8e7f2b13",
+      "signature": "ExampleSig3333333333333333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "at": "2026-12-08T10:39:02Z",
+      "pool": "mercatrix",
+      "actor": "Visitor",
+      "label": "Devnet",
+      "side": "YES",
+      "usdcIn": 5.0,
+      "priceBefore": 0.214,
+      "priceAfter": 0.237,
+      "intentId": null,
+      "signature": "ExampleSig4444444444444444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "fault": {
+    "source": "coinbase",
+    "size": 0.005,
+    "from": "2026-12-08T10:30:00Z",
+    "to": "2026-12-08T10:31:00Z",
+    "label": "Scripted fault"
+  },
+  "burner": {
+    "pool": "mercatrix",
+    "visitorTrades": {
+      "value": 1,
+      "label": "Devnet"
+    },
+    "lastVisitorSignature": "ExampleSig4444444444444444444444444444444444444444444444444444444444444444444444444444",
+    "enabled": true
+  },
+  "commit": {
+    "hash": "sha256:3b1f0c9e7d2a4f6b8c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b",
+    "writtenAt": "2026-12-08T09:59:40Z",
+    "beforeCreate": true,
+    "record": {
+      "strike": 47780,
+      "endTs": 1796727600,
+      "fair": 0.231,
+      "uncertainty": 0.006,
+      "sigmaAnnual": 0.47,
+      "spot": {
+        "coinbase": 47640.2,
+        "kraken": 47638.7
+      }
+    },
+    "score": null
+  },
+  "settlement": null
+}

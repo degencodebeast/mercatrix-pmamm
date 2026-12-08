@@ -89,6 +89,7 @@ function createChain({
   nowS = () => Math.floor(Date.now() / 1000),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   publicConnection = () => new Connection(FALLBACK_URL, "confirmed"),
+  signaturePage = 1000,
 }) {
   assertDevnetUrl(connection.rpcEndpoint);
   const sdk = client ?? PmAmmClient.fromProvider(new AnchorProvider(connection, signer, { commitment: "confirmed" }), PROGRAM_ID, USDC_MINT);
@@ -283,7 +284,15 @@ function createChain({
 
     async recentSignatures(pda, sinceS) {
       return withHistory(async (c) => {
-        const list = await c.getSignaturesForAddress(new PublicKey(pda), { limit: 100 }, "confirmed");
+        const address = new PublicKey(pda);
+        const list = [];
+        for (let before; ;) {
+          const page = await c.getSignaturesForAddress(address, before ? { limit: signaturePage, before } : { limit: signaturePage }, "confirmed");
+          list.push(...page);
+          const last = page[page.length - 1];
+          if (page.length < signaturePage || (last.blockTime != null && last.blockTime < sinceS)) break;
+          before = last.signature;
+        }
         const fresh = list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).reverse();
         if (!fresh.length) return [];
         const txs = [];
