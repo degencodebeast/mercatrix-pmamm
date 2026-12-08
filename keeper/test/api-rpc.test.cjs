@@ -10,7 +10,7 @@ const { scanText } = require("../src/secretscan.cjs");
 const { build } = require("../scripts/build-dashboard.cjs");
 
 const KEY = "k3y-0123456789-abcdef-SECRET";
-const UP = "https://rpc.example-provider.test/path";
+const UP = "https://devnet.example-provider.test/path";
 const ENV = { RPC_URL: UP, RPC_KEY: KEY };
 const seen = []; // every response, for the secret scan
 const rpc = (method, params = [], id = 1) => ({ jsonrpc: "2.0", id, method, params });
@@ -19,7 +19,7 @@ function mkReq(body, { method = "POST", ip = "1.2.3.4", headers = {} } = {}) {
   const text = typeof body === "string" ? body : JSON.stringify(body);
   const req = Readable.from(text === undefined ? [] : [Buffer.from(text)]);
   req.method = method;
-  req.headers = { "x-forwarded-for": `${ip}, 10.0.0.1`, ...headers };
+  req.headers = { ...(ip ? { "x-real-ip": ip } : {}), ...headers };
   return req;
 }
 function run(handler, req) {
@@ -33,7 +33,7 @@ function run(handler, req) {
 function stub(replies) {
   const calls = [];
   const f = async (url, init) => {
-    calls.push({ url: String(url), headers: init.headers, body: init.body });
+    calls.push({ url: String(url), headers: init.headers, body: init.body, redirect: init.redirect });
     const r = replies[calls.length - 1] ?? replies[replies.length - 1];
     if (r === "hang") return new Promise((_, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted"))));
     return { status: r.status, text: async () => r.text };
@@ -211,4 +211,100 @@ test("committed dashboard/api/rpc.js equals a fresh build, and holds no key or h
   const committed = fs.readFileSync(path.join(__dirname, "..", "..", "dashboard", "api", "rpc.js"), "utf8");
   assert.equal(fs.readFileSync(fresh, "utf8"), committed);
   assert.deepEqual(scanText(committed, KEY, KEY), []);
+});
+
+// ---- fix round ----
+test("duplicate-key body: what is forwarded is what was checked (also text/plain)", async () => {
+  const dup = '{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","method":"getSlot"}';
+  for (const headers of [{}, { "content-type": "text/plain" }]) {
+    const f = stub([ok()]);
+    assert.equal((await run(mk(f), mkReq(dup, { headers }))).status, 200);
+    assert.equal(JSON.parse(f.calls[0].body).method, "getSlot");
+    assert.equal(f.calls[0].body.includes("getProgramAccounts"), false);
+  }
+  const rev = '{"method":"getSlot","method":"getProgramAccounts"}';
+  const f = stub([ok()]);
+  assert.equal((await run(mk(f), mkReq(rev))).status, 403);
+  assert.equal(f.calls.length, 0);
+});
+
+test("RPC_URL host must name devnet (allow rule)", () => {
+  for (const u of ["https://rpc.helius.xyz/?x=1", "https://solana-api.projectserum.com", "https://rpc.example-provider.test"])
+    assert.throws(() => createRpcHandler({ env: { RPC_URL: u, RPC_KEY: KEY } }), (e) => !e.message.includes("helius") && !e.message.includes(KEY), u);
+  for (const u of ["https://devnet.helius-rpc.com", "https://devnet.rpc.orbitflare.com", "https://api.devnet.solana.com"])
+    assert.doesNotThrow(() => createRpcHandler({ env: { RPC_URL: u, RPC_KEY: KEY } }), u);
+});
+
+test("upstream fetch uses redirect:error; a redirect failure falls back without the key", async () => {
+  const f = stub([ok()]);
+  await run(mk(f), mkReq(rpc("getSlot")));
+  assert.equal(f.calls[0].redirect, "error");
+  const calls = [];
+  const g = async (url, init) => {
+    calls.push({ url: String(url), headers: init.headers, redirect: init.redirect });
+    if (init.redirect !== "error") return { status: 302, text: async () => "" };
+    if (calls.length === 1) throw new TypeError("redirect mode is set to error");
+    return { status: 200, text: async () => JSON.stringify({ result: 3 }) };
+  };
+  const r = await run(mk(g), mkReq(rpc("getSlot")));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["x-rpc-fallback"], "1");
+  assert.equal(calls[1].redirect, "error");
+  assert.equal(JSON.stringify(calls[1]).includes(KEY), false);
+});
+
+test("rate limit counts each call in a batch", async () => {
+  const batch = Array.from({ length: 10 }, (_, i) => rpc("getSlot", [], i));
+  const h = mk(stub([ok()]), { now: () => 5_000_000 });
+  for (let i = 1; i <= 12; i++) assert.equal((await run(h, mkReq(batch))).status, 200, `batch ${i}`);
+  assert.equal((await run(h, mkReq(batch))).status, 429);
+  assert.equal((await run(h, mkReq(rpc("getSlot")))).status, 429);
+});
+
+test("client ip order: x-vercel-forwarded-for, x-real-ip, socket, then last x-forwarded-for entry", async () => {
+  const h = mk(stub([ok()]), { max: 1, now: () => 7_000_000 });
+  const go = (headers, sock) => { const r = mkReq(rpc("getSlot"), { ip: null, headers }); if (sock) r.socket = { remoteAddress: sock }; return run(h, r); };
+  // vercel header wins over a spoofed leading xff entry
+  assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "6.6.6.1" })).status, 200);
+  assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "6.6.6.2" })).status, 429);
+  assert.equal((await go({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "6.6.6.3" })).status, 200);
+  assert.equal((await go({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "6.6.6.4" })).status, 429);
+  assert.equal((await go({ "x-forwarded-for": "6.6.6.5" }, "3.3.3.3")).status, 200);
+  assert.equal((await go({ "x-forwarded-for": "6.6.6.6" }, "3.3.3.3")).status, 429);
+  // xff only: a spoofed first entry does not dodge the limit, the last entry is the key
+  assert.equal((await go({ "x-forwarded-for": "7.0.0.1, 4.4.4.4" })).status, 200);
+  assert.equal((await go({ "x-forwarded-for": "7.0.0.2, 4.4.4.4" })).status, 429);
+});
+
+test("limiter at capacity evicts the oldest entry instead of clearing everyone", () => {
+  const { createLimiter } = require("../src/server/_lib/limit.cjs");
+  const allow = createLimiter({ max: 2, windowMs: 60000, now: () => 1000 });
+  for (let i = 0; i < 20000; i++) allow(`ip${i}`);
+  assert.equal(allow("ip19999"), true); // n=2
+  assert.equal(allow("ip20000"), true); // at capacity: evicts ip0 only
+  assert.equal(allow("ip19999"), false); // still counted, not reset
+});
+
+test("oversized stream stops being read and answers 413", async () => {
+  let delivered = 0;
+  async function* chunks() { for (let i = 0; i < 400; i++) { yield Buffer.alloc(1024, 97); await new Promise((r) => setImmediate(r)); } }
+  const req = Readable.from(chunks());
+  req.method = "POST";
+  req.headers = { "x-forwarded-for": "8.8.8.8" };
+  req.on("data", () => { delivered++; });
+  const r = await run(mk(stub([ok()])), req);
+  assert.equal(r.status, 413);
+  await new Promise((res) => setTimeout(res, 50));
+  assert.ok(delivered < 100, `read ${delivered} chunks`);
+});
+
+test("a 200 body that only mentions a provider host is returned; one with the key is not", async () => {
+  const mention = JSON.stringify({ result: { data: "see https://rpc.helius.xyz and mainnet.helius-rpc.com" } });
+  const r = await run(mk(stub([{ status: 200, text: mention }])), mkReq(rpc("getAccountInfo")));
+  assert.equal(r.status, 200);
+  assert.equal(r.body, mention);
+  seen.splice(seen.indexOf(r), 1); // the global scan would flag the host text this test sends on purpose
+  const bad = await run(mk(stub([{ status: 200, text: JSON.stringify({ r: `x${KEY}y` }) }])), mkReq(rpc("getSlot")));
+  assert.equal(bad.status, 502);
+  assert.deepEqual(JSON.parse(bad.body), { error: "rpc unavailable" });
 });

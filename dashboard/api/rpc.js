@@ -5,7 +5,6 @@ function __req(id) { if (!(id in __cache)) { const m = { exports: {} }; __cache[
 __defs["server/rpc.cjs"] = function (module, exports) {
 "use strict";
 // /api/rpc: JSON-RPC proxy so the browser never sees the RPC key. Plain (req, res) handler, no Vercel types.
-const { scanText } = __req("secretscan.cjs");
 const { createLimiter } = __req("server/_lib/limit.cjs");
 const { FALLBACK_URL, loadCfg, upstream } = __req("server/_lib/upstream.cjs");
 
@@ -38,10 +37,19 @@ function send(res, status, body, extra = {}) {
 }
 const fail = (res, kind) => send(res, ERR[kind][0], JSON.stringify({ error: ERR[kind][1] }), kind === "method" ? { allow: "POST" } : {});
 
+// These headers are trusted only behind Vercel, which sets them itself and overwrites client values.
+// Anywhere else a client can forge them. x-forwarded-for is the last resort, and then only its LAST entry
+// (the hop our edge appended), never the first (client-controlled).
 function clientIp(req) {
-  const xff = req.headers && req.headers["x-forwarded-for"];
-  const first = (Array.isArray(xff) ? xff[0] : xff || "").split(",")[0].trim();
-  return first || (req.socket && req.socket.remoteAddress) || "unknown";
+  const h = req.headers || {};
+  const one = (v) => (Array.isArray(v) ? v[0] : v || "").trim();
+  const vercel = one(h["x-vercel-forwarded-for"]).split(",")[0].trim();
+  if (vercel) return vercel;
+  const real = one(h["x-real-ip"]);
+  if (real) return real;
+  if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
+  const xff = one(h["x-forwarded-for"]).split(",");
+  return xff[xff.length - 1].trim() || "unknown";
 }
 
 // Resolves to the body text, or null when it is over the cap.
@@ -55,39 +63,41 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    req.on("data", (c) => {
+    const onData = (c) => {
       size += c.length;
-      if (size > MAX_BODY) { chunks.length = 0; resolve(null); return; }
+      if (size > MAX_BODY) { chunks.length = 0; req.removeListener("data", onData); req.pause(); resolve(null); return; }
       chunks.push(c);
-    });
+    };
+    req.on("data", onData);
     req.on("end", () => resolve(size > MAX_BODY ? null : Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
   });
 }
 
-// "ok" | "bad" | "batch" | "forbidden"
+// -> { verdict: "ok" | "bad" | "batch" | "forbidden", parsed, n }. Callers forward JSON.stringify(parsed),
+// so the object that was checked is exactly what goes upstream (duplicate keys cannot differ).
 function checkCalls(text) {
   let j;
-  try { j = JSON.parse(text); } catch { return "bad"; }
+  try { j = JSON.parse(text); } catch { return { verdict: "bad" }; }
   const calls = Array.isArray(j) ? j : [j];
-  if (calls.length === 0) return "bad";
-  if (calls.length > MAX_BATCH) return "batch";
-  for (const c of calls) if (!c || typeof c !== "object" || typeof c.method !== "string") return "bad";
-  for (const c of calls) if (!ALLOWED.has(c.method)) return "forbidden";
-  return "ok";
+  if (calls.length === 0) return { verdict: "bad" };
+  if (calls.length > MAX_BATCH) return { verdict: "batch" };
+  for (const c of calls) if (!c || typeof c !== "object" || typeof c.method !== "string") return { verdict: "bad" };
+  for (const c of calls) if (!ALLOWED.has(c.method)) return { verdict: "forbidden" };
+  return { verdict: "ok", parsed: j, n: calls.length };
 }
 
 async function post(fetchFn, url, headers, body, timeoutMs) {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const r = await fetchFn(url, { method: "POST", headers, body, signal: ac.signal });
+    const r = await fetchFn(url, { method: "POST", headers, body, signal: ac.signal, redirect: "error" });
     return { status: r.status, text: await r.text() };
   } catch { return { status: 0, text: "" }; } // network error or timeout: treated as retryable
   finally { clearTimeout(timer); }
 }
 
-// opts: { env, fetch, now, timeoutMs, max, windowMs }. Throws at creation if RPC_URL is mainnet.
+// opts: { env, fetch, now, timeoutMs, max, windowMs }. Throws at creation unless RPC_URL is a devnet host.
 function createRpcHandler(opts = {}) {
   const cfg = loadCfg(opts.env || process.env);
   const up = upstream(cfg);
@@ -98,52 +108,29 @@ function createRpcHandler(opts = {}) {
 
   return async function handler(req, res) {
     try {
-      if (!allow(clientIp(req))) return fail(res, "rate");
+      const ip = clientIp(req);
+      if (!allow(ip)) return fail(res, "rate"); // every request costs 1; a batch pays the rest below
       if (req.method !== "POST") return fail(res, "method");
       const text = await readBody(req);
       if (text === null) return fail(res, "large");
-      const verdict = checkCalls(text);
+      const { verdict, parsed, n } = checkCalls(text);
       if (verdict !== "ok") return fail(res, verdict);
+      if (n > 1 && !allow(ip, n - 1)) return fail(res, "rate");
+      const body = JSON.stringify(parsed);
 
-      let r = up ? await post(fetchFn, up.url, up.headers, text, timeoutMs) : null;
+      let r = up ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
       let fellBack = !up;
       if (!r || r.status === 0 || RETRY_STATUS(r.status)) {
         fellBack = true;
-        r = await post(fetchFn, pub.url, pub.headers, text, timeoutMs);
+        r = await post(fetchFn, pub.url, pub.headers, body, timeoutMs);
       }
-      if (r.status !== 200 || scanText(r.text, cfg.key, cfg.key).length > 0) return fail(res, "upstream");
+      if (r.status !== 200 || (cfg.key && r.text.includes(cfg.key))) return fail(res, "upstream");
       send(res, 200, r.text, fellBack ? { "x-rpc-fallback": "1" } : {});
     } catch { fail(res, "upstream"); }
   };
 }
 
 module.exports = { createRpcHandler, ALLOWED };
-
-};
-__defs["secretscan.cjs"] = function (module, exports) {
-"use strict";
-// Deploy guard: the page must never ship an RPC key or host (OrbitFlare, Helius). Pure scan over file contents.
-// Patterns: the exact license key (if known), anything shaped like an OrbitFlare license, the OrbitFlare host.
-const LICENSE_SHAPE = /ORBIT-[A-Z0-9]{4,}-\d{4,}-\d{4,}/;
-const HOST = /orbitflare\.com/i;
-const HELIUS_HOST = /helius-rpc\.com|helius\.xyz/i;
-
-function scanText(text, key, heliusKey) {
-  const hits = [];
-  if (key && key.length >= 8 && text.includes(key)) hits.push("license key");
-  if (heliusKey && heliusKey.length >= 8 && text.includes(heliusKey)) hits.push("helius key");
-  if (HELIUS_HOST.test(text)) hits.push("helius host");
-  if (LICENSE_SHAPE.test(text)) hits.push("license-shaped string");
-  if (HOST.test(text)) hits.push("orbitflare host");
-  return hits;
-}
-
-// files: [{ path, text }]. Returns [{ path, hits }] for files with any hit. Never returns the matched text.
-function scanFiles(files, key, heliusKey) {
-  return files.map((f) => ({ path: f.path, hits: scanText(f.text, key, heliusKey) })).filter((r) => r.hits.length > 0);
-}
-
-module.exports = { scanText, scanFiles };
 
 };
 __defs["server/_lib/limit.cjs"] = function (module, exports) {
@@ -154,15 +141,15 @@ const MAX_IPS = 20000;
 
 function createLimiter({ max, windowMs, now = Date.now }) {
   const hits = new Map(); // ip -> { start, n }
-  return function allow(ip) {
+  return function allow(ip, cost = 1) {
     const t = now();
     if (hits.size >= MAX_IPS) {
       for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
-      if (hits.size >= MAX_IPS) hits.clear();
+      if (hits.size >= MAX_IPS) hits.delete(hits.keys().next().value); // oldest first (Map keeps insertion order)
     }
     const h = hits.get(ip);
-    if (!h || t - h.start >= windowMs) { hits.set(ip, { start: t, n: 1 }); return true; }
-    h.n += 1;
+    if (!h || t - h.start >= windowMs) { hits.delete(ip); hits.set(ip, { start: t, n: cost }); return cost <= max; }
+    h.n += cost;
     return h.n <= max;
   };
 }
@@ -178,11 +165,12 @@ const FALLBACK_URL = "https://api.devnet.solana.com";
 // Throws a fixed message. Never put the URL in an error: logs and responses must not carry it.
 function loadCfg(env) {
   const raw = (env.RPC_URL || "").trim();
-  if (/mainnet/i.test(raw)) throw new Error("rpc: mainnet RPC_URL refused (devnet only)");
-  let parsed = null;
   if (raw) {
+    let parsed;
     try { parsed = new URL(raw); } catch { throw new Error("rpc: RPC_URL is not a valid URL"); }
     if (parsed.protocol !== "https:") throw new Error("rpc: RPC_URL must be https");
+    // Allow rule, not a deny-list: only a host that names devnet is accepted (mainnet and unknown hosts are refused).
+    if (!/devnet/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
   }
   return { url: raw, key: (env.RPC_KEY || "").trim() };
 }
