@@ -491,8 +491,9 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-main { padding-top: 18px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 36px; }
 .px-top { display: flex; flex-direction: column; gap: 18px; }
 .px-h1 { font-size: 44px; line-height: 1.06; font-weight: 700; font-stretch: 100%; letter-spacing: -0.005em; margin: 0; max-width: 1200px; }
-.px-tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); }
-.px-tab { font: inherit; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 22px 9px; min-height: 44px; background: transparent; color: var(--ink); border: 2px solid var(--ink); margin: 0 -2px -2px 0; cursor: pointer; border-radius: 0; }
+.px-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; border-bottom: 2px solid var(--ink); }
+.px-tab { font: inherit; text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 22px 9px; min-height: 44px; background: transparent; color: var(--ink); border: 2px solid var(--ink); margin: 0 0 -2px 0; cursor: pointer; border-radius: 0; }
+.px-tab + .px-tab { margin-left: -2px; }
 .px-tab b { font-size: 18px; line-height: 1.15; font-weight: 700; }
 .px-tab .small { font-size: 12px; font-weight: 500; color: var(--ink2); }
 .px-tab[aria-selected="true"] { background: var(--ink); color: var(--page); }
@@ -524,7 +525,7 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
   .px-main { padding-top: 14px; gap: 28px; }
   .px-top { gap: 14px; }
   .px-h1 { font-size: 27px; }
-  .px-tab { flex: 1 1 0; padding: 8px 12px; }
+  .px-tab { padding: 8px 12px; }
   .px-tab b { font-size: 15px; }
   .px-tab .small { display: none; }
 }
