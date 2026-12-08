@@ -114,6 +114,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using an airdropped devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks BTC markets with 7 to 60 minutes left, the horizons our backtest covers. Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using a temporary devnet wallet and airdropped test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks BTC markets with 7 to 60 minutes left, the horizons our backtest covers. Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
   return root;
 }
