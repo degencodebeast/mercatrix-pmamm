@@ -25,6 +25,7 @@ const ENV = { RPC_URL: UP, RPC_KEY: KEY, SPONSOR_SECRET_KEY: SP.secret };
 const NOW = 1_800_000_000_000;
 const SOL = 1_000_000_000;
 const seen = [];
+const recentSigs = (n, age) => Array.from({ length: n }, (_, i) => ({ signature: `s${i}`, blockTime: NOW / 1000 - age, err: null }));
 
 function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [] } = {}) {
   const st = { bal: { [SP.address]: sponsorBal }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [] };
@@ -223,4 +224,97 @@ test("a provider JSON-RPC error (no history) falls back to the public devnet nod
   assert.equal(r.status, 200);
   assert.equal(inner.st.sent.length, 1);
   assert.ok(inner.st.urls.includes("https://api.devnet.solana.com"));
+});
+
+test("10 concurrent drips with 19 used this hour send exactly one (cap)", async () => {
+  const f = chain({ sponsorBal: 5 * SOL, sponsorSigs: recentSigs(19, 60) });
+  const h = mk(f);
+  const rs = await Promise.all(Array.from({ length: 10 }, () => drip(h, fresh())));
+  assert.equal(rs.filter((r) => r.status === 200).length, 1);
+  assert.equal(rs.filter((r) => r.status === 429).length, 9);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("10 concurrent drips with 0.2 SOL send exactly one (balance floor)", async () => {
+  const f = chain({ sponsorBal: 0.2 * SOL });
+  const h = mk(f);
+  const rs = await Promise.all(Array.from({ length: 10 }, () => drip(h, fresh())));
+  assert.equal(rs.filter((r) => r.status === 200).length, 1);
+  assert.equal(rs.filter((r) => r.status === 503).length, 9);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("10 concurrent drips with 19 used and 0.2 SOL send exactly one", async () => {
+  const f = chain({ sponsorBal: 0.2 * SOL, sponsorSigs: recentSigs(19, 60) });
+  const h = mk(f);
+  const rs = await Promise.all(Array.from({ length: 10 }, () => drip(h, fresh())));
+  assert.equal(rs.filter((r) => r.status === 200).length, 1);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("a refused or failed drip frees its pending slot", async () => {
+  const f = chain({ sponsorBal: 5 * SOL, sponsorSigs: recentSigs(19, 60) });
+  let fail = true;
+  const g = async (url, init) => {
+    if (fail && JSON.parse(init.body).method === "getLatestBlockhash") return { status: 500, text: async () => "" };
+    return f(url, init);
+  };
+  const h = mk(g);
+  assert.equal((await drip(h, fresh())).status, 502);
+  fail = false;
+  assert.equal((await drip(h, fresh())).status, 200);
+});
+
+function withStatuses(f, statuses) {
+  const calls = { n: 0 };
+  const g = async (url, init) => {
+    const { method, id } = JSON.parse(init.body);
+    if (method === "getSignatureStatuses") {
+      const s = statuses(calls.n++);
+      if (s === "error") return { status: 500, text: async () => "" };
+      return { status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id, result: { value: [s] } }) };
+    }
+    return f(url, init);
+  };
+  g.calls = calls;
+  g.st = f.st;
+  return g;
+}
+
+test("a status-poll failure after a successful send still returns 200 with the signature", async () => {
+  const g = withStatuses(chain(), () => "error");
+  const r = await drip(mk(g), fresh());
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.body).signature, g.st.sent[0].name);
+});
+
+test("polling continues past processed until confirmed", async () => {
+  const g = withStatuses(chain(), (i) => ({ confirmationStatus: i < 2 ? "processed" : "confirmed" }));
+  const r = await drip(mk(g), fresh());
+  assert.equal(r.status, 200);
+  assert.equal(g.calls.n, 3);
+});
+
+test("an immediate repeat is 409 even when the chain does not show the funds yet; the entry expires after 10 minutes", async () => {
+  const f = chain();
+  const stale = async (url, init) => {
+    const { method } = JSON.parse(init.body);
+    if (method === "sendTransaction") {
+      const bal = { ...f.st.bal }, sigs = { ...f.st.sigs };
+      const out = await f(url, init);
+      f.st.bal = bal; f.st.sigs = sigs;
+      return out;
+    }
+    return f(url, init);
+  };
+  stale.st = f.st;
+  let t = NOW;
+  const h = mk(stale, { now: () => t });
+  const to = fresh();
+  assert.equal((await drip(h, to)).status, 200);
+  assert.equal((await drip(h, to)).status, 409);
+  assert.equal(f.st.sent.length, 1);
+  t += 11 * 60 * 1000;
+  assert.equal((await drip(h, to)).status, 200);
+  assert.equal(f.st.sent.length, 2);
 });
