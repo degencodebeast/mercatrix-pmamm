@@ -94,14 +94,25 @@ function fairCard(s) {
   const kr = spots.find((x) => x.source === "kraken");
   const mid = spots.length === 2 ? (cb.price + kr.price) / 2 : null;
   const b = BACKTEST;
+  const loP = lo * 100, hiP = hi * 100;
+  let aLo = Math.max(0, Math.floor((loP - 5) / 10) * 10), aHi = Math.min(100, Math.ceil((hiP + 5) / 10) * 10);
+  while (aHi - aLo < 30) { if (aLo > 0) aLo -= 10; if (aHi - aLo < 30 && aHi < 100) aHi += 10; }
+  const at = (v) => `${(((v - aLo) / (aHi - aLo)) * 100).toFixed(2)}%`;
+  const ticks = []; for (let v = aLo; v <= aHi; v += 10) ticks.push(v);
+  const trow = (k, ...v) => h("div", { class: "px-frow" }, h("span", { class: "small" }, k), h("div", { class: "px-c", "data-label": "Live" }, ...v));
   return h("div", { class: "px-fairbox", id: "fair-card" },
     h("p", { class: "label" }, head),
     h("div", { class: "px-fairrow" }, h("div", { class: "px-c", "data-label": "Live" }, h("b", { class: "px-fair px-huge" }, num(pct(p.F))), " YES ", chip("Live")),
-      h("div", { class: "px-c", "data-label": "Live" }, p.u < 0.001 ? [h("b", {}, num("under 0.1 pts")), " uncertainty band at launch; the keeper widens it for old prices "] : [h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band at launch; the keeper widens it for old prices "], chip("Live"))),
-    mid !== null ? h("p", { class: "px-c", "data-label": "Live" }, "BTC, two exchanges ", num(usd(mid)), `: mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
-    h("p", { class: "px-c", "data-label": "Live" }, "Realized volatility ", num(pct(p.sigma)), " a year: EWMA of 1-minute closes ", chip("Live")),
-    h("p", {}, `Strike, time ${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`),
-    h("p", { class: "px-c small", "data-label": "Backtest" }, "Backtest: fair price scored a Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. Not tested on 7-minute markets. ", chip("Backtest")),
+      h("div", { class: "px-bandbox px-c", "data-label": "Live" },
+        h("p", {}, p.u < 0.001 ? [h("b", {}, num("under 0.1 pts")), " uncertainty band at launch"] : [h("b", {}, num(`${loP.toFixed(1)}–${hiP.toFixed(1)}%`)), " (±", num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band at launch"], " ", chip("Live")),
+        h("div", { class: "px-band-bar", role: "img", "aria-label": `Uncertainty band ${loP.toFixed(1)} to ${hiP.toFixed(1)} percent` }, h("i", { class: "band", style: `left:${at(loP)};width:calc(${at(hiP)} - ${at(loP)})` }), h("i", { class: "tick", style: `left:${at(p.F * 100)}` })),
+        h("div", { class: "px-band-ax" }, ticks.map((v) => h("span", { style: `left:${at(v)}` }, `${v}%`))),
+        h("p", { class: "small" }, "The keeper widens the band for old prices."))),
+    h("div", { class: "px-ftable" },
+      mid !== null ? trow("BTC, two exchanges", num(usd(mid)), ` mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
+      trow("Realized volatility", num(pct(p.sigma)), " a year, EWMA of 1-minute closes ", chip("Live")),
+      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Strike, time"), h("div", {}, `${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`)),
+      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Tested"), h("div", { class: "px-c", "data-label": "Backtest" }, "Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. Not tested on 7-minute markets. ", chip("Backtest")))),
     p.reason ? h("p", { class: "px-error", role: "status" }, `${p.reason} Launch waits.`) : h("p", {}, h("b", {}, "The pool opens at this price.")));
 }
 
@@ -112,18 +123,19 @@ function marketCard(s, a) {
   return h("section", { class: "px-step-card", id: "step-market" },
     h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "2"), "Set your market"),
     h("p", { class: "small" }, "BTC above the strike at the end time"),
-    h("div", { class: "px-fields" },
-      field("f-strike", "Strike", f.strike || "", "USD", {}, (v) => a.setForm({ strike: v }), locked),
-      field("f-minutes", "Minutes", f.minutes, "min", {}, (v) => a.setForm({ minutes: v }), locked),
-      field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v) => a.setForm({ deposit: v }), locked)),
-    h("p", { class: "small" }, `At least ${s.minutesFloor} minutes (the program refuses less than 6). Deposit 1 to ${s.maxDeposit} mUSDC: a fresh burner holds 5.`),
-    h("div", { class: "px-keep" },
-      h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || null, onclick: () => a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
-      h("p", { class: "small" }, "Helps only on busy markets. Leave off for most markets. The keeper never re-prices in the last 10 minutes, so on a 7-minute market it will not trade."),
-      f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
-        field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),
-        field("l-loss", "Max loss", lim.maxLoss, "mUSDC", {}, (v) => a.setForm({ limits: { maxLoss: Number(v) || 2 } }), locked),
-        field("l-edge", "Min edge", lim.minEdge, "prob.", {}, (v) => a.setForm({ limits: { minEdge: Number(v) || 0.01 } }), locked)) : null),
+    h("div", { class: "px-mrow" },
+      h("div", { class: "px-fields" },
+        field("f-strike", "Strike", f.strike || "", "USD", {}, (v) => a.setForm({ strike: v }), locked),
+        field("f-minutes", "Minutes", f.minutes, "min", {}, (v) => a.setForm({ minutes: v }), locked),
+        field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v) => a.setForm({ deposit: v }), locked),
+        h("p", { class: "small" }, `At least ${s.minutesFloor} minutes (the program refuses less than 6). Deposit 1 to ${s.maxDeposit} mUSDC: a fresh burner holds 5.`)),
+      h("div", { class: "px-keep" },
+        h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || null, onclick: () => a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
+        h("p", { class: "small" }, "Helps only on busy markets. Leave off for most markets. The keeper never re-prices in the last 10 minutes, so on a 7-minute market it will not trade."),
+        f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
+          field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),
+          field("l-loss", "Max loss", lim.maxLoss, "mUSDC", {}, (v) => a.setForm({ limits: { maxLoss: Number(v) || 2 } }), locked),
+          field("l-edge", "Min edge", lim.minEdge, "prob.", {}, (v) => a.setForm({ limits: { minEdge: Number(v) || 0.01 } }), locked)) : null)),
     fairCard(s));
 }
 
