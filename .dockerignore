@@ -7,6 +7,8 @@
 **/*.env
 **/.env.*
 **/*keypair*
+# The keypair module is source, not a key file: keep it (the image check below requires it).
+!keeper/src/node/keypair.cjs
 **/*-devnet.json
 **/id.json
 logs
