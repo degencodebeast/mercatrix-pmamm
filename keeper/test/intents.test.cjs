@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawnSync } = require("child_process");
 const { intentId, createJournal, memoryStore } = require("../src/intents.cjs");
 const { fileStore } = require("../src/node/journal.cjs");
 
@@ -42,9 +43,11 @@ test("journal: a final intent cannot change, and a signature cannot be swapped",
 
 test("file journal survives a restart and only appends", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
-  const j1 = createJournal(fileStore(file));
+  const s1 = fileStore(file);
+  const j1 = createJournal(s1);
   j1.add("a", { status: "signed", signature: "S", lastValidBlockHeight: 9 });
   j1.add("a", { status: "sent" });
+  s1.close();
   const before = fs.readFileSync(file, "utf8");
   const j2 = createJournal(fileStore(file));
   assert.deepEqual([j2.get("a").status, j2.get("a").signature, j2.get("a").lastValidBlockHeight], ["sent", "S", 9]);
@@ -61,7 +64,28 @@ test("file journal: a torn last line does not swallow the next record", () => {
   const j1 = createJournal(s1);
   assert.equal(j1.has("A"), false);
   j1.add("A", { status: "signed", signature: "S", lastValidBlockHeight: 1 });
-  s1.close?.();
+  s1.close();
   const j2 = createJournal(fileStore(file));
   assert.deepEqual([j2.get("A").status, j2.get("A").signature], ["signed", "S"]);
+});
+
+test("file journal: a second store on the same file throws until the first closes", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+  const first = fileStore(file);
+  assert.throws(() => fileStore(file), /locked by pid/);
+  createJournal(first).add("B", { status: "signed", signature: "X" });
+  first.close();
+  const second = fileStore(file);
+  assert.equal(createJournal(second).get("B").signature, "X");
+  second.close();
+});
+
+test("file journal: a lock left by a dead process is taken over", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+  const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+  fs.writeFileSync(`${file}.lock`, String(dead));
+  const s = fileStore(file);
+  assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.pid));
+  s.close();
+  assert.equal(fs.existsSync(`${file}.lock`), false);
 });
