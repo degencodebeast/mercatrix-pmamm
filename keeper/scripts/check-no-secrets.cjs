@@ -30,7 +30,9 @@ const secrets = [];
 for (const name of ["pmamm-sponsor-devnet.json", "pmamm-devnet.json"]) {
   const p = path.join(os.homedir(), ".config", "solana", name);
   if (!fs.existsSync(p)) continue;
-  const bytes = JSON.parse(fs.readFileSync(p, "utf8"));
+  let bytes;
+  try { bytes = JSON.parse(fs.readFileSync(p, "utf8")); } catch { bytes = null; }
+  if (!Array.isArray(bytes) || !bytes.every((n) => Number.isInteger(n) && n >= 0 && n < 256)) { console.log(`FAIL ${name}: unreadable keypair file`); process.exit(1); }
   secrets.push(b58encode(Buffer.from(bytes)), JSON.stringify(bytes), bytes.join(", "));
 }
 const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "", process.env.HELIUS_API_KEY || "", secrets);
