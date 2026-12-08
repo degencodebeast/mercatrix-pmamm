@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// First check for the browser bundle: a fresh burner in headless Chromium gets SOL from /api/sponsor and mUSDC
-// from the pm-AMM devnet faucet, reads a pool and does one small swap through /api/rpc. Devnet only.
 const http = require("http");
 const fs = require("fs");
 const os = require("os");

@@ -11,7 +11,6 @@ function readAll(storage) {
   }
 }
 
-// An append-only list of intent records, kept as one JSON array under one key.
 function createJournal(storage) {
   return {
     list: () => readAll(storage),

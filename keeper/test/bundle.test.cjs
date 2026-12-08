@@ -19,6 +19,12 @@ test("the bundle holds no URL, key or secret", () => {
   assert.ok(!/helius|orbitflare|api[-_]?key|SPONSOR_SECRET|RPC_KEY/i.test(text));
 });
 
+test("the only UUID-shaped strings in the bundle are the uuid package's DNS, URL and nil constants", () => {
+  const joined = fs.readFileSync(BROWSER_BUNDLE, "utf8").replace(/(["'])([0-9a-f-]+)\1\+\1([0-9a-f]+)\1/gi, (_, q, head, tail) => `${q}${head}${tail}${q}`);
+  const found = new Set(joined.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi).map((u) => u.toLowerCase()));
+  assert.deepEqual(found, new Set(["6ba7b810-9dad-11d1-80b4-00c04fd430c8", "6ba7b811-9dad-11d1-80b4-00c04fd430c8", "00000000-0000-0000-0000-000000000000"]));
+});
+
 test("the bundle loads in a page with no Node globals and matches Node on curve and fair", async (t) => {
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());

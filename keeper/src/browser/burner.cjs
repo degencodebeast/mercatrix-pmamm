@@ -21,7 +21,7 @@ const signOne = (kp, tx) => {
   return tx;
 };
 
-// The wallet shape AnchorProvider expects.
+// Anchor's Wallet interface: @anchor-lang/core/dist/cjs/provider.d.ts.
 function burnerWallet(kp) {
   return {
     publicKey: kp.publicKey,

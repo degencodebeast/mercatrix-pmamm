@@ -12,7 +12,6 @@ const { loadOrCreateBurner, forgetBurner, burnerWallet } = require("./burner.cjs
 const { createJournal } = require("./journal.cjs");
 const { createConnection, DEVNET_WS } = require("./connection.cjs");
 
-// Exposed on window.Mercatrix by the bundle (see build-dashboard.cjs).
 module.exports = {
   curve, fair, policy, controls, sdkMath,
   loadOrCreateBurner, forgetBurner, burnerWallet, createJournal, createConnection, DEVNET_WS,

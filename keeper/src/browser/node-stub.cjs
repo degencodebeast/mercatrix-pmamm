@@ -1,3 +1,3 @@
 "use strict";
-// Stands in for Node-only modules that Anchor requires on code paths a browser never runs (AnchorProvider.local).
+// Anchor's browser build requires fs and process only inside NodeWallet.local: @anchor-lang/core/dist/browser/index.js.
 module.exports = {};
