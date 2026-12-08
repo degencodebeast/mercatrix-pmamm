@@ -11,6 +11,7 @@ import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
 import { sentUsdc } from "./trade.mjs";
 import { createLaunchTrader } from "./launchtrade.mjs";
+import { openTour, maybeAutoTour, isTourOpen } from "./tour.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -35,6 +36,10 @@ const HEADLINES = {
   evidence: HEADLINE,
 };
 
+let tour = null;
+const tourDeps = () => ({ query: (sel) => document.querySelector(sel), selectTab: (id) => { if (app.tab !== id || app.market) selectTab(id); }, storage: localStorage, doc: document, win: window, waitMs: FIXTURE ? 600 : 4000, restoreFocus: () => document.getElementById("tour-link")?.focus() });
+const startTour = () => { if (!isTourOpen()) tour = openTour(tourDeps()); };
+
 const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
 const app = { market: marketOf(), launchFix: null, tab: marketOf() ? "scan" : TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "launch", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
@@ -50,7 +55,7 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
+      h("div", { class: "px-hdr-r" }, h("button", { class: "px-tour-link", type: "button", id: "tour-link", onclick: () => startTour() }, "Take the tour"), h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
 }
 
 const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";
@@ -226,6 +231,7 @@ function draw() {
   root.replaceChildren(...next.childNodes);
   if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
   window.scrollTo(0, y);
+  if (isTourOpen()) tour?.refresh();
 }
 
 async function getJson(url) {
@@ -248,6 +254,7 @@ async function loadState() {
 draw();
 await Promise.all([pollScan(), loadState()]);
 document.documentElement.setAttribute("data-ready", "1");
+if (!marketOf()) tour = maybeAutoTour(tourDeps());
 if (!FIXTURE) setInterval(pollScan, POLL_MS);
 if (!FIXTURE) {
   if (localStorage.getItem(RECORD_KEY) || app.tab === "launch") ensureLaunch();

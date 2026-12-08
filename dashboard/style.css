@@ -488,6 +488,11 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-hdr-r > span { white-space: nowrap; }
 .px-hdr-r b { color: var(--ink); font-weight: 600; }
 .px-hdr-r .mono { color: var(--ink); }
+.px-tour-link { font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); background: transparent; border: 1px solid var(--ink); padding: 0 6px; line-height: 16px; cursor: pointer; }
+.px-tour-link:hover { background: var(--ink); color: var(--page); } .px-tour-link:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.px-tour-card { border-width: 1px; box-shadow: 0 6px 24px rgba(10, 11, 12, 0.18); max-height: calc(100vh - 16px); overflow-y: auto; }
+.px-tour-card .tour-n { display: inline-block; font-size: 10px; line-height: 14px; padding: 0 4px; border: 1px solid var(--ink); color: var(--ink); }
+.px-tour-card .tour-skip { border: 0; text-transform: uppercase; }
 .px-main { padding-top: 18px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 36px; }
 .px-top { display: flex; flex-direction: column; gap: 18px; }
 .px-h1 { font-size: 44px; line-height: 1.06; font-weight: 700; font-stretch: 100%; letter-spacing: -0.005em; margin: 0; max-width: 1200px; }

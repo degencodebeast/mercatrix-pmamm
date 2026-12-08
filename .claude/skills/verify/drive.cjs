@@ -102,8 +102,10 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const shot = async (page, name) => { const f = path.join(OUT, `${mode}-${name}.png`); await page.screenshot({ path: f }); check(`screenshot ${name}`, fs.statSync(f).size > 5000); };
-  const open = async (viewport, query, hash = "#scan", quiet = false) => {
+  const TOUR_KEY = "mercatrix.pmamm.tour.v1";
+  const open = async (viewport, query, hash = "#scan", quiet = false, tour = false) => {
     const page = await browser.newPage({ viewport });
+    if (!tour) await page.addInitScript((k) => { try { localStorage.setItem(k, "1"); } catch {} }, TOUR_KEY);
     if (quiet) { await page.goto(`${origin}/pmamm.html${query}${hash}`); await page.waitForSelector("html[data-ready]", { timeout: 30000 }); return page; }
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
     let lastRun404 = false;
@@ -207,9 +209,63 @@ async function main() {
     await labelCheck(page, "launch live settled");
     await page.close();
   }
+  async function tourChecks() {
+    const card = (pg) => pg.locator(".tour-card");
+    const title = (pg) => pg.locator(".tour-title").innerText();
+    const next = async (pg, want) => { await pg.click(".tour-next"); await pg.waitForFunction((w) => document.querySelector(".tour-title")?.textContent === w, want, { timeout: 5000 }); };
+    const setup = async (pg) => { await pg.evaluate(() => window.mxFixture.setLaunch("setup")); await pg.waitForSelector("#step-wallet"); };
+    let page = await open(D, fx("list"), "#launch", true, true);
+    await card(page).waitFor({ timeout: 5000 });
+    check("tour: shows on a fresh profile with the headline step", (await title(page)) === "WHAT THIS IS" && /1 OF 5/.test(await page.locator(".tour-n").innerText()));
+    check("tour: card is a labelled modal dialog", await page.evaluate(() => { const c = document.querySelector(".tour-card"); return c.getAttribute("role") === "dialog" && c.getAttribute("aria-modal") === "true" && !!document.getElementById(c.getAttribute("aria-labelledby")); }));
+    check("tour: focus is on the Next button", await page.evaluate(() => document.activeElement?.classList.contains("tour-next")));
+    check("tour: Back is off on step 1", await page.locator(".tour-back").isDisabled());
+    await shot(page, "tour-1-1440");
+    await setup(page);
+    await next(page, "STEP 1, YOUR WALLET");
+    await next(page, "STEP 2, THE FAIR PRICE");
+    await next(page, "STEP 3, LAUNCH IT");
+    await shot(page, "tour-4-1440");
+    await next(page, "THE EVIDENCE");
+    check("tour: the last step switched to the Evidence tab", await page.evaluate(() => document.getElementById("tab-evidence").getAttribute("aria-selected") === "true"));
+    check("tour: last step button says Done", (await page.locator(".tour-next").innerText()) === "Done");
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForFunction(() => document.querySelector(".tour-title")?.textContent === "STEP 3, LAUNCH IT", null, { timeout: 5000 });
+    check("tour: ArrowLeft goes back one step", true);
+    await page.keyboard.press("Escape");
+    check("tour: Esc closes it", (await page.locator(".tour-overlay").count()) === 0);
+    check("tour: focus returns to the Take the tour link", await page.evaluate(() => document.activeElement?.id === "tour-link"));
+    check("tour: closed tour does not block the page", await (async () => { await page.click("#tab-scan"); return page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"); })());
+    await page.reload();
+    await page.waitForSelector("html[data-ready]");
+    await page.waitForTimeout(500);
+    check("tour: does not come back after a reload", (await page.locator(".tour-overlay").count()) === 0);
+    await page.click("#tour-link");
+    await card(page).waitFor({ timeout: 5000 });
+    check("tour: Take the tour restarts it at step 1", (await title(page)) === "WHAT THIS IS");
+    await page.click(".tour-skip");
+    check("tour: Skip closes it at any step", (await page.locator(".tour-overlay").count()) === 0);
+    await page.close();
+    const M = { width: 390, height: 844 };
+    page = await open(M, fx("list"), "#launch", true, true);
+    await card(page).waitFor({ timeout: 5000 });
+    await setup(page);
+    const fits = async () => page.evaluate(() => { const r = document.querySelector(".tour-card").getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= window.innerHeight && document.documentElement.scrollWidth <= 390; });
+    check("tour 390 px: step 1 fits the screen", await fits());
+    await next(page, "STEP 1, YOUR WALLET");
+    await next(page, "STEP 2, THE FAIR PRICE");
+    await shot(page, "tour-3-390");
+    check("tour 390 px: step 3 fits the screen, no overflow", await fits());
+    await next(page, "STEP 3, LAUNCH IT");
+    check("tour 390 px: step 4 fits the screen", await fits());
+    await next(page, "THE EVIDENCE");
+    check("tour 390 px: step 5 fits the screen", await fits());
+    await page.close();
+  }
   const fx = (v, st = "state.json") => `?scan=/__v/scan-${v}.json&state=/__v/${st}&now=${NOW}`;
   try {
     if (mode === "fixture") {
+      await tourChecks();
       let page = await open(D, fx("list"));
       const text = () => page.evaluate(() => document.body.innerText);
       check("tab order is Launch your market, Mispriced markets, Evidence", await page.evaluate(() => [...document.querySelectorAll(".px-tab")].map((t) => t.textContent.split(/live|7, 30|backtest/)[0].trim()).join("|").startsWith("Launch your market") && document.querySelectorAll(".px-tab")[1].textContent.startsWith("Mispriced markets") && document.querySelectorAll(".px-tab")[2].textContent.startsWith("Evidence")));
