@@ -12,7 +12,7 @@ Everything runs on Solana devnet with test tokens. No real money moves.
 
 On pm-AMM, anyone can open a short BTC price market. The creator picks the opening price and decides the outcome. On devnet that goes wrong in two ways.
 
-- Most pools open at a guess. Of 13,460 markets on the pm-AMM devnet program, 6,550 (49%) opened at exactly 50%.
+- About half the pools open at a coin flip. Of 13,460 markets on the pm-AMM devnet program, 6,550 (49%) opened at exactly 50%.
 - Many markets never settle. 1,428 expired markets were never resolved, a median of 80 hours past their end time.
 
 A pool that opens far from the real chance loses money to informed traders. A market that never settles locks everyone's tokens.
