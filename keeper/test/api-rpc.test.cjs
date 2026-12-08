@@ -304,3 +304,36 @@ test("a 200 body that only mentions a provider host is returned; one with the ke
   assert.equal(bad.status, 502);
   assert.deepEqual(JSON.parse(bad.body), { error: "rpc unavailable" });
 });
+
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+function genesisAware(genesis, inner = ok(7)) {
+  const calls = [];
+  const f = async (url, init) => {
+    const { method } = JSON.parse(init.body);
+    calls.push(method);
+    const r = method === "getGenesisHash" ? { status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1, result: genesis }) } : inner;
+    return { status: r.status, text: async () => r.text };
+  };
+  f.calls = calls;
+  return f;
+}
+
+test("sendTransaction on a non-devnet node is refused with a fixed 503 and is not forwarded", async () => {
+  const f = genesisAware(MAINNET_GENESIS);
+  const r = await run(mk(f), mkReq(rpc("sendTransaction", ["AAAA"])));
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
+  assert.equal(f.calls.includes("sendTransaction"), false);
+});
+
+test("sendTransaction on devnet passes; the check is cached; other methods skip it", async () => {
+  const f = genesisAware(DEVNET_GENESIS);
+  const h = mk(f);
+  assert.equal((await run(h, mkReq(rpc("sendTransaction", ["AAAA"])))).status, 200);
+  assert.equal((await run(h, mkReq([rpc("getSlot"), rpc("sendTransaction", ["AAAA"], 2)]))).status, 200);
+  assert.equal(f.calls.filter((m) => m === "getGenesisHash").length, 1);
+  const g = genesisAware(MAINNET_GENESIS);
+  assert.equal((await run(mk(g), mkReq(rpc("getSlot")))).status, 200);
+  assert.equal(g.calls.includes("getGenesisHash"), false);
+});

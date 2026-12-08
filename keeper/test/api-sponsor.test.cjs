@@ -24,17 +24,19 @@ const UP = "https://devnet.example-provider.test/path";
 const ENV = { RPC_URL: UP, RPC_KEY: KEY, SPONSOR_SECRET_KEY: SP.secret };
 const NOW = 1_800_000_000_000;
 const SOL = 1_000_000_000;
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 const seen = [];
 const recentSigs = (n, age) => Array.from({ length: n }, (_, i) => ({ signature: `s${i}`, blockTime: NOW / 1000 - age, err: null }));
 
 function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [] } = {}) {
-  const st = { bal: { [SP.address]: sponsorBal }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [] };
+  const st = { bal: { [SP.address]: sponsorBal }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [], genesis: DEVNET_GENESIS };
   const f = async (url, init) => {
     st.urls.push(String(url));
     const { method, params, id } = JSON.parse(init.body);
     let result;
     if (method === "getBalance") result = { value: st.bal[params[0]] || 0 };
     else if (method === "getSignaturesForAddress") result = (st.sigs[params[0]] || []).slice(0, params[1].limit);
+    else if (method === "getGenesisHash") result = st.genesis;
     else if (method === "getLatestBlockhash") result = { value: { blockhash: b58encode(Buffer.alloc(32, 7)) } };
     else if (method === "getSignatureStatuses") result = { value: [{ confirmationStatus: "confirmed" }] };
     else if (method === "sendTransaction") {
@@ -317,4 +319,26 @@ test("an immediate repeat is 409 even when the chain does not show the funds yet
   t += 11 * 60 * 1000;
   assert.equal((await drip(h, to)).status, 200);
   assert.equal(f.st.sent.length, 2);
+});
+
+test("a non-devnet genesis hash gives a fixed 503 and no send", async () => {
+  const f = chain();
+  f.st.genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+  const r = await drip(mk(f), fresh());
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
+  assert.equal(f.st.sent.length, 0);
+});
+
+test("the genesis hash is checked once per instance and before any send", async () => {
+  const f = chain({ sponsorBal: 5 * SOL });
+  const h = mk(f);
+  for (let i = 0; i < 3; i++) assert.equal((await drip(h, fresh())).status, 200);
+  const methods = [];
+  const g = async (url, init) => { methods.push(JSON.parse(init.body).method); return f(url, init); };
+  const h2 = mk(g);
+  await drip(h2, fresh());
+  await drip(h2, fresh());
+  assert.equal(methods.filter((m) => m === "getGenesisHash").length, 1);
+  assert.ok(methods.indexOf("getGenesisHash") < methods.indexOf("sendTransaction"));
 });
