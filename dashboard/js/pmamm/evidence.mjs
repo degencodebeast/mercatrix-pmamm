@@ -20,7 +20,7 @@ function backtest() {
       " for a flat 50% launch, across ", num(b.events.text), " one-hour BTC events."),
     more: h("div", { class: "px-block" },
       claim(b.label, "Lower is better. Measured over one 30-day window when BTC fell ", num(`${b.fall.text}%`), "."),
-      claim(b.label, "Shorter markets, same method: ", ...[7, 30, 60].flatMap((m) => [num(b.horizons[m].events.text), ` ${m}-minute events scored a Brier of `, num(b.horizons[m].ewma.text), " against ", num(b.horizons[m].fifty.text), m === 60 ? ". " : "; "]), "Nearby events overlap, so the error bars are too narrow."),
+      claim(b.label, "Shorter markets, by the same method. ", ...[7, 30, 60].flatMap((m) => [num(b.horizons[m].events.text), ` ${m}-minute events scored a Brier of `, num(b.horizons[m].ewma.text), " against ", num(b.horizons[m].fifty.text), m === 60 ? ". " : "; "]), "Nearby events overlap, so the error bars are too narrow."),
       src(b)),
   };
 }
@@ -43,7 +43,7 @@ function keeping() {
   rows.push(row("All orders informed (separate keeper rerun)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
   return { line: claimLine(SIMULATION.label, "With no informed orders, keeping beat seeding alone by ", num(k.rows[0].diff.text), " ± ", num(k.rows[0].se.text), " mUSDC per run. When all orders were informed, it lost by ", num(k.allInformed.diff.text.replace("-", "")), " ± ", num(k.allInformed.se.text), " mUSDC. That test assumed heavy uninformed flow."), more: h("div", { class: "px-block" },
     claim(SIMULATION.label, "In 60-minute simulations, keeping beat seeding alone up to 30% informed flow, and lost when all orders were informed. That test assumed ",
-      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above real devnet flow. It also gave the keeper true volatility within 10%, which a live keeper does not have. Real implied volatility did not help in the backtest. Because a creator cannot know how much flow is informed, keeping stays off by default."),
+      num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above real devnet flow, where the effect is near zero. These runs do not show that keeping pays on real pm-AMM flow. It also gave the keeper true volatility within 10%, which a live keeper does not have. Real implied volatility did not help in the backtest. Because a creator cannot know how much flow is informed, keeping stays off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
       head(["Informed share", "Keeping minus seeded only (per run)", "Keeping better in"]), h("tbody", {}, rows))),
     src(k)) };

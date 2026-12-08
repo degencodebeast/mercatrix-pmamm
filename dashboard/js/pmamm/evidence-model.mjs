@@ -231,7 +231,7 @@ function run2Model(state, run1) {
     },
     restart: {
       source: `Source: ${RUN2_DIR}/restarts.log (restarts n=1 at 09:48:13Z and n=2 at 10:34:22Z), ${RUN2_DIR}/live.log ("fetch failed"), resolve transaction times from chain (Mercatrix 10:34:17Z, naive 10:34:33Z, seeded 10:34:42Z); run folder, not in git.`,
-      sourceLink: { label: "run 2 restart and chain logs", path: LAST_RUN },
+      sourceLink: { label: "run 2 record", path: LAST_RUN },
     },
   };
 }
