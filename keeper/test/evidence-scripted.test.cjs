@@ -10,16 +10,16 @@ const { USDC, T0, recordedFeed, fakeClock, fakeChain, memoryRunStore } = require
 
 const MAIN = "KeeperWallet1111111111111111111111111111111";
 const TRADER = "TraderWallet11111111111111111111111111111111";
-const ok = { main: { lamports: 1e9, usdc: 600 * USDC }, trader: { lamports: 0.05e9, usdc: 40 * USDC } };
+const ok = { main: { lamports: 1e9, usdc: 470 * USDC }, trader: { lamports: 0.05e9, usdc: 60 * USDC } };
 
 test("funding limits: the run starts at exactly the limits and refuses below any one of them", () => {
   assert.equal(checkFunding(ok).ok, true);
   const low = (path, v) => { const x = structuredClone(ok); x[path[0]][path[1]] = v; return checkFunding(x); };
   for (const [path, v, text] of [
-    [["main", "lamports"], 0.99e9, /main wallet needs 1 SOL/],
-    [["main", "usdc"], 599.99 * USDC, /main wallet needs 600 mUSDC/],
+    [["main", "lamports"], 0.49e9, /main wallet needs 0.5 SOL/],
+    [["main", "usdc"], 469.99 * USDC, /main wallet needs 470 mUSDC/],
     [["trader", "lamports"], 0.049e9, /trader wallet needs 0.05 SOL/],
-    [["trader", "usdc"], 39.99 * USDC, /trader wallet needs 40 mUSDC/],
+    [["trader", "usdc"], 59.99 * USDC, /trader wallet needs 60 mUSDC/],
   ]) {
     const r = low(path, v);
     assert.equal(r.ok, false);
@@ -43,7 +43,7 @@ test("the fault marks only coinbase readings inside its window, and says so", ()
 });
 
 function pool(price, endTs) {
-  return { ...require("../src/curve.cjs").seedPool({ price, depositRaw: 200 * USDC, nowS: 0, endTs }), pda: "p" };
+  return { ...require("../src/curve.cjs").seedPool({ price, depositRaw: 120 * USDC, nowS: 0, endTs }), pda: "p" };
 }
 
 test("the trader buys the cheap side above a 2.5% gap, once per pool per minute, and stops under 10 mUSDC", async () => {
@@ -52,7 +52,7 @@ test("the trader buys the cheap side above a 2.5% gap, once per pool per minute,
   const t = makeTrader({ strike: 100_000, rawSpots: () => raw, balanceRaw: async () => bal });
   const views = { cheap: pool(0.3, 3600), rich: pool(0.7, 3600), near: pool(0.5, 3600) };
   const orders = await t({ nowMs: 0, pools: views, fair: { sigma: 0.5 } });
-  assert.deepEqual(orders.map((o) => [o.pool, o.direction, o.amountIn]), [["cheap", "usdcToYes", 4 * USDC], ["rich", "usdcToNo", 4 * USDC]]);
+  assert.deepEqual(orders.map((o) => [o.pool, o.direction, o.amountIn]), [["cheap", "usdcToYes", 3 * USDC], ["rich", "usdcToNo", 3 * USDC]]);
   for (const o of orders) { assert.equal(o.signer, "trader"); assert.equal(o.label, "Scripted trader"); assert.equal(o.actor, "Scripted trader"); }
   assert.deepEqual(await t({ nowMs: 30_000, pools: views, fair: { sigma: 0.5 } }), [], "same minute");
   bal = 9.99 * USDC;
@@ -104,4 +104,13 @@ test("three pools: trader orders go out on the trader wallet, rows are labeled, 
   for (const t of naive) assert.equal(t.label, inFault(t) ? "Scripted fault" : "Devnet");
   assert.ok(run.actions.concat(logs.filter((e) => e.step === "action")).some((a) => a.pool === "mercatrix" && a.kind === "Hold" && /disagree/i.test(a.reason)), "Mercatrix held on the disagreement");
   assert.ok(!run.trades.some((t) => t.pool === "seeded" && t.actor !== "Scripted trader"));
+});
+
+test("the evidence config is run 2: 3 pools of 120 mUSDC, 45 minutes, a 50 mUSDC keeper budget, and the notes say so", () => {
+  const c = evidenceConfig({ runId: "x", strike: 1, fault: {} });
+  assert.equal(c.depositUsdc, 120);
+  assert.equal(c.minutes, 45);
+  assert.equal(FAULT_AT_MIN, 15);
+  assert.equal(c.limits.maxLoss, 50 * USDC);
+  assert.match(c.notes, /120 mUSDC each \(the simulation used 200\)/);
 });
