@@ -45,7 +45,6 @@ function wordTiles(word) {
   return h("span", { class: "flap m", role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
 }
 
-// ---- step cards ----
 function walletCard(s, a) {
   const w = s.wallet;
   const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "1"), "Get a devnet burner wallet")];
@@ -143,7 +142,6 @@ function terminalCard(a) {
   return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")), h("pre", { class: "mono" }, cmd));
 }
 
-// ---- after launch ----
 function stripOf(r) {
   const k = KINDS[r.kind];
   const word = typeof k.word === "function" ? k.word(r) : k.word;

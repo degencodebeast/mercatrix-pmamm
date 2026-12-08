@@ -1,6 +1,3 @@
-// Browser run model for tab 2. One pool, one burner, settlement from 1-minute candle closes.
-// All chain work goes through the bundle (window.Mercatrix, injected as deps.M); the record lives in localStorage
-// so a tab switch, a reload or a second tab picks the run up again from the journal and this record.
 
 export const RECORD_KEY = "mercatrix.launch.v1";
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
@@ -20,7 +17,6 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const fmt = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const hhmm = (ms) => iso(ms).slice(11, 16);
 
-// ---- price sources (public, browser-readable, no key) ----
 const getJson = async (fetchFn, url) => {
   const r = await fetchFn(url, { headers: { accept: "application/json" } });
   if (!r.ok) throw new Error(`http ${r.status}`);
@@ -64,7 +60,6 @@ export function browserFeed(fetchFn) {
   };
 }
 
-// ---- settlement from candle closes: pure ----
 export const SETTLE_RULE = "YES if the mean of the Coinbase and Kraken 1-minute closes is at or above the strike. If the two closes differ by more than 0.2%, retry once after 1 minute, then do not resolve.";
 
 export function settleCandles({ strike, closes, limit = AGREE_LIMIT }) {
@@ -103,7 +98,6 @@ export function clampForm(f) {
   };
 }
 
-// ---- the controller ----
 export function createLaunch(deps) {
   const { M, storage, fetchFn, origin, now = () => Date.now(), onChange = () => {} } = deps;
   const feed = deps.feed ?? browserFeed(fetchFn);
@@ -125,7 +119,6 @@ export function createLaunch(deps) {
     storage.setItem(RECORD_KEY, lastRaw);
   };
 
-  // The record in storage is shared by every tab. A step reads it again inside the run lock and writes it back before the lock is released.
   // Chromium delivers a localStorage write to other tabs late, so a tab that waited for the lock pauses before it reads (see journal.cjs).
   const STORAGE_SYNC_MS = 250;
   async function locked(fn) {
@@ -178,7 +171,6 @@ export function createLaunch(deps) {
     changed();
   }
 
-  // ---- wallet (step 1) ----
   async function post(url, body) {
     try {
       const r = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -227,7 +219,6 @@ export function createLaunch(deps) {
     return wallet;
   }
 
-  // ---- fair price (step 2) ----
   async function buildEwma(nowMs) {
     const w = new M.fair.EwmaVol(EWMA.prior, EWMA.halfLifeS, EWMA.floor);
     for (const c of await feed.history(nowMs)) if (c.atMs <= nowMs) w.update(c.price, c.atMs);
@@ -257,7 +248,6 @@ export function createLaunch(deps) {
     changed();
   }
 
-  // ---- start ----
   async function start({ dry = false } = {}) {
     if (busy) return;
     busy = true;
@@ -328,7 +318,6 @@ export function createLaunch(deps) {
     changed();
   }
 
-  // ---- one step of the run ----
   async function create() {
     const out = await withChain(async (chain) => {
       if (!R.walletStart) {
@@ -480,7 +469,6 @@ export function createLaunch(deps) {
     }
   }
 
-  // ---- what the page draws ----
   function snapshot() {
     const nowMs = now();
     const run = R && {

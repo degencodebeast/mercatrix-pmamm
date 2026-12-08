@@ -1,4 +1,3 @@
-// Recorded launch-tab snapshots for the driver. Same shape as createLaunch().snapshot().
 import { runKind } from "./launchrun.mjs";
 
 const SIG = (c) => c.repeat(88);
