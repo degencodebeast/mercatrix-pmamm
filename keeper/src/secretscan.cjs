@@ -12,6 +12,9 @@ const API_KEY_QUERY = /[?&]api[-_]key=[^&\s"']{8,}/i;
 const ARRAY_SHAPE = /\[\s*(?:\d{1,3}\s*,\s*){63}\d{1,3}\s*\]/g;
 const isKeypairShaped = (text) => (text.match(ARRAY_SHAPE) || []).some((m) => m.match(/\d+/g).every((n) => Number(n) <= 255));
 
+// A base58-encoded 64-byte Solana secret key is 86-88 characters.
+const BASE58_SECRET = /(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{86,88}(?![A-Za-z0-9])/;
+
 function scanText(text, key, heliusKey) {
   const hits = [];
   if (key && key.length >= 8 && text.includes(key)) hits.push("license key");
@@ -22,6 +25,7 @@ function scanText(text, key, heliusKey) {
   if (LICENSE_SHAPE.test(text)) hits.push("license-shaped string");
   if (HOST.test(text)) hits.push("orbitflare host");
   if (isKeypairShaped(text)) hits.push("keypair-shaped array");
+  if (BASE58_SECRET.test(text)) hits.push("base58 secret-key-shaped string");
   return hits;
 }
 
