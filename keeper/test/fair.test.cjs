@@ -40,15 +40,12 @@ test("EwmaVol ignores a repeated source timestamp (a frozen feed adds no zero re
   assert.equal(frozen.sigma, fresh.sigma);
 });
 
-const baseInput = (over = {}) => {
-  const ewma = new EwmaVol(0.5, 3600, 0.05);
-  return {
-    spots: [{ source: "coinbase", price: 47600, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }],
-    strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW, ewma, ...over,
-  };
-};
+const baseInput = (over = {}) => ({
+  spots: [{ source: "coinbase", price: 47600, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }],
+  strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW, sigma: 0.5, ...over,
+});
 
-test("fairPrice: F from the mean spot and EWMA sigma; u has a band and an age term", () => {
+test("fairPrice: F from the mean spot and the given sigma; u has a band and an age term", () => {
   const r = fairPrice(baseInput());
   assert.equal(r.sigma, 0.5);
   assert.equal(r.F, digitalProb(47605, 47600, 0.5, 3600 / (365 * 86400)));
@@ -65,23 +62,23 @@ test("one-way rule: mark IV only widens u and never changes F or sigma", () => {
   const r = rng(7);
   for (let i = 0; i < 500; i++) {
     const spot = 20_000 + r() * 100_000;
-    const ewma = new EwmaVol(0.05 + r() * 1.5, 3600, 0.05);
+    const sigma = new EwmaVol(0.05 + r() * 1.5, 3600, 0.05).sigma;
     const shared = {
       spots: [{ source: "coinbase", price: spot, atMs: NOW - r() * 10_000 }, { source: "kraken", price: spot * (1 + (r() - 0.5) * 0.004), atMs: NOW - r() * 10_000 }],
       strike: spot * (0.97 + r() * 0.06), endMs: NOW + 60_000 + r() * 7_200_000, nowMs: NOW,
     };
-    const without = fairPrice({ ...shared, ewma });
+    const without = fairPrice({ ...shared, sigma });
     const markIv = 0.05 + r() * 2;
-    const withIv = fairPrice({ ...shared, ewma, markIv, markIvAtMs: NOW - r() * IV_MAX_AGE_MS });
+    const withIv = fairPrice({ ...shared, sigma, markIv, markIvAtMs: NOW - r() * IV_MAX_AGE_MS });
     assert.equal(withIv.ivUsed, true);
     assert.equal(withIv.F, without.F);
     assert.equal(withIv.sigma, without.sigma);
     assert.ok(withIv.u >= without.u, `case ${i}: ${withIv.u} < ${without.u}`);
-    const stale = fairPrice({ ...shared, ewma, markIv, markIvAtMs: NOW - IV_MAX_AGE_MS - 1 });
+    const stale = fairPrice({ ...shared, sigma, markIv, markIvAtMs: NOW - IV_MAX_AGE_MS - 1 });
     assert.equal(stale.ivUsed, false);
     assert.equal(stale.u, without.u);
     for (const bad of [Infinity, -Infinity, 1e308, 1e-9, NaN, "0.9", 0, -0.5, 5.01, null]) {
-      const b = fairPrice({ ...shared, ewma, markIv: bad, markIvAtMs: NOW - 1000 });
+      const b = fairPrice({ ...shared, sigma, markIv: bad, markIvAtMs: NOW - 1000 });
       assert.equal(b.ivUsed, false, `case ${i}: markIv ${String(bad)}`);
       assert.equal(b.F, without.F);
       assert.equal(b.u, without.u);
@@ -139,7 +136,7 @@ function runLeaky(feed) {
   ewma.update(feed[0][0].price, feed[0][0].atMs);
   return feed.map((spots, i) => {
     if (feed[i + 1]) ewma.update(feed[i + 1][0].price, feed[i + 1][0].atMs);
-    return fairPrice({ spots, strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW + i * 5000 + 500, ewma });
+    return fairPrice({ spots, strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW + i * 5000 + 500, sigma: ewma.sigma });
   });
 }
 
