@@ -117,6 +117,28 @@ test("claims-ok skips a line", () => {
   assert.equal(findings[0].line, 2);
 });
 
+test("FIRST fires only on claim shapes (packet 2, task 0)", () => {
+  const flagged = [
+    "We are the first to run a maker bot here.",
+    "The first-ever fair pm-AMM launcher.",
+    "The first keeper on Solana devnet.",
+    "A world's first for prediction markets.",
+  ];
+  for (const line of flagged) {
+    const findings = checkText(line, "first.md");
+    assert.equal(findings.length, 1, `expected one finding for: ${line}`);
+    assert.equal(findings[0].rule, "FIRST");
+  }
+  const plain = [
+    "The first design put the full UAID in every Decision record.",
+    "Its hash is the first HCS record.",
+    "Before the first LIVE run, one small real order proves the path.",
+  ];
+  for (const line of plain) {
+    assert.deepEqual(checkText(line, "first.md"), [], `expected no finding for: ${line}`);
+  }
+});
+
 function tmpFile(name, text) {
   const p = path.join(__dirname, "fixtures", name);
   fs.writeFileSync(p, text);

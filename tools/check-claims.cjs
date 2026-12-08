@@ -30,7 +30,14 @@ const RULES = [
   {
     id: "FIRST",
     reason: 'No "first" claims',
-    test: (l) => l.includes("first to") || l.includes("the first") || l.includes("first-ever"),
+    test: (l) => {
+      if (l.includes("first to")) return true;
+      if (l.includes("first-ever") || l.includes("first ever")) return true;
+      if (l.includes("first of its kind")) return true;
+      if (l.includes("world's first") || l.includes("world first")) return true;
+      const at = l.indexOf("the first");
+      return at !== -1 && /on solana|on devnet|on pm-amm|in the hackathon/.test(l.slice(at));
+    },
   },
   {
     id: "MARKOUT",
