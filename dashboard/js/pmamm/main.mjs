@@ -4,6 +4,7 @@ import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./placeholders.mjs";
 import { renderEvidence } from "./evidence.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
+import { runTrade } from "./tradeflow.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -28,9 +29,9 @@ const HEADLINES = {
   evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
-const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), tradeReady: false };
+const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
-if (FIXTURE) window.mxFixture = { get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
+if (FIXTURE) window.mxFixture = { get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
 const root = document.getElementById("app");
 
@@ -72,10 +73,49 @@ function panel() {
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   return renderScan({
-    model, expanded: app.expanded, trades: app.trades, tradeReady: app.tradeReady,
+    model, expanded: app.expanded, trades: app.trades,
     onToggle: () => { app.expanded = !app.expanded; draw(); },
-    onTrade: () => {}, onRetry: (pda) => { app.trades.delete(pda); draw(); },
+    onTrade: startTrade, onRetry: (pda) => { app.trades.delete(pda); draw(); },
   });
+}
+
+let bundle = null;
+function loadBundle() {
+  bundle ??= new Promise((resolve, reject) => {
+    if (window.Mercatrix) return resolve(window.Mercatrix);
+    const s = document.createElement("script");
+    s.src = "/js/keeper.bundle.js";
+    s.onload = () => resolve(window.Mercatrix);
+    s.onerror = () => { bundle = null; reject(new Error("bundle")); };
+    document.head.append(s);
+  });
+  return bundle;
+}
+
+const FIXTURE_ERRORS = {
+  slippage: { kind: "slippage", poolNow: 0.412, quote: 0.38 },
+  sponsor: { kind: "sponsor", address: "5hTrVz4cExampleAddress11111111111111111111" },
+  faucet: { kind: "faucet" }, unknown: { kind: "unknown", signature: "5hTrPendingSignature11111111111111111111111111111111111111111111111111111111" }, rpc: { kind: "rpc" }, failed: { kind: "failed" },
+};
+const FIXTURE_STEP = { slippage: 3, sponsor: 2, faucet: 2, unknown: 3, rpc: 3, failed: 3 };
+
+async function fixtureTrade({ row, report }) {
+  for (const step of [1, 2, 3]) report({ status: "running", step });
+  const e = FIXTURE_ERRORS[app.outcome];
+  if (e) return report({ status: "failed", step: FIXTURE_STEP[app.outcome], error: e });
+  const after = row.priceAfter.value;
+  report({ status: "done", step: 4, done: { side: row.side, usdc: row.suggestedUsdc.value, before: row.poolPrice.value, after, gapNow: Math.abs(after - row.fair.value), signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
+}
+
+function startTrade(row) {
+  if (app.trades.get(row.pda)?.status === "running" || !app.scan) return;
+  const now = clock();
+  const fresh = prepareScan(app.scan, { nowMs: now, sponsorEmpty: app.sponsorEmpty }).rows.find((r) => r.pda === row.pda);
+  if (!fresh || !fresh.tradable) return draw();
+  const report = (t) => { app.trades.set(row.pda, t); draw(); if (t.status === "done" && !FIXTURE) pollScan(); };
+  report({ status: "running", step: 1 });
+  const deps = { loadBundle, storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin };
+  (FIXTURE ? fixtureTrade : runTrade)({ row: fresh, nowMs: now, report, deps });
 }
 
 let shown = null;

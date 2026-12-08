@@ -9,11 +9,13 @@ const fair = require("../fair.cjs");
 const policy = require("../policy.cjs");
 const controls = require("../controls.cjs");
 const { loadOrCreateBurner, forgetBurner, burnerWallet } = require("./burner.cjs");
-const { createJournal } = require("./journal.cjs");
+const intents = require("../intents.cjs");
+const { createChain, keypairSigner } = require("../chain.cjs");
+const { createJournal, createIntentStore, withSendLock } = require("./journal.cjs");
 const { createConnection, DEVNET_WS } = require("./connection.cjs");
 
 module.exports = {
   curve, fair, policy, controls, sdkMath,
-  loadOrCreateBurner, forgetBurner, burnerWallet, createJournal, createConnection, DEVNET_WS,
+  loadOrCreateBurner, forgetBurner, burnerWallet, createJournal, createIntentStore, withSendLock, intents, createChain, keypairSigner, createConnection, DEVNET_WS,
   web3, anchor, sdk, splToken,
 };

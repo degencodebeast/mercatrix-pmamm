@@ -1,12 +1,17 @@
 import { h, flap } from "../dom.mjs";
 import { DEFAULT_ROWS } from "./scan.mjs";
 import { idleAgo, pct, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
-import { STATE_WORD, doneMessage, slippageMessage, stepList, stepStates } from "./trade.mjs";
+import { ERROR_COPY, STATE_WORD, doneMessage, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
 const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
 const cell = (head, label, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label }, ...kids, chip(label));
 const num = (text, cls = "") => h("span", { class: `px-n ${cls}`.trim(), "data-num": "" }, text);
+
+function tradeResult(trade) {
+  return h("p", { class: "px-result", "data-label": "Devnet" }, doneMessage(trade.done), " ",
+    h("a", { href: solscanTx(trade.done.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(trade.done.signature)}, Solscan ↗`), " ", chip("Devnet"));
+}
 
 function tradePanel(row, trade, view) {
   const states = stepStates(trade);
@@ -16,14 +21,15 @@ function tradePanel(row, trade, view) {
       h("div", {}, h("b", {}, s.title), h("div", { class: "small" }, states[i] === "progress" || states[i] === "waiting" || states[i] === "failed" ? STATE_WORD[states[i]] : `${STATE_WORD.done} ${s.note}`))));
   const out = [h("ol", { class: "px-steps" }, steps)];
   if (trade.status === "done") {
-    out.push(h("p", { class: "px-result", "data-label": "Devnet" }, doneMessage(trade.done), " ",
-      h("a", { href: solscanTx(trade.done.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(trade.done.signature)}, Solscan ↗`), " ", chip("Devnet")));
+    out.push(tradeResult(trade));
   }
   if (trade.status === "failed") {
     const e = trade.error;
     out.push(h("div", { class: "px-error", role: "alert" },
       e.kind === "slippage"
         ? h("p", {}, slippageMessage(e))
+        : ERROR_COPY[e.kind]
+        ? h("p", {}, ERROR_COPY[e.kind], e.kind === "unknown" && e.signature ? [" ", h("a", { href: solscanTx(e.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(e.signature)}, Solscan ↗`)] : null)
         : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " and paste your address: ", h("span", { class: "mono" }, e.address || ""), "."),
       h("button", { class: "btn ghost", type: "button", id: `retry-${row.pda}`, onclick: () => view.onRetry(row.pda) }, "Try again")));
   }
@@ -35,12 +41,10 @@ function action(row, trade, view) {
     return h("div", { class: "px-c px-blocked", "data-h": "" }, h("b", {}, "Can’t trade: "), row.blockedReason);
   }
   const busy = trade && trade.status === "running";
-  const ready = view.tradeReady;
   // aria-disabled, not disabled: the button keeps keyboard focus and a redraw can restore it.
-  const off = busy || !ready;
   return h("div", { class: "px-c", "data-h": "" },
-    h("button", { class: "btn px-trade-btn", type: "button", id: `trade-${row.pda}`, "aria-disabled": off ? "true" : null, title: ready ? null : "One-tap trading arrives with the chain adapter", onclick: () => { if (!off) view.onTrade(row); } },
-      ready ? `Trade ${row.side}` : "Trade opens soon"));
+    h("button", { class: "btn px-trade-btn", type: "button", id: `trade-${row.pda}`, "aria-disabled": busy ? "true" : null, onclick: () => { if (!busy) view.onTrade(row); } },
+      busy ? "Trading…" : `Trade ${row.side}`));
 }
 
 function rowView(row, view) {
@@ -101,6 +105,8 @@ export function renderScan(view) {
         view.expanded ? `Show top ${DEFAULT_ROWS} only` : `Show all ${rows.length} flagged`));
     }
   }
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC."));
+  const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
+  if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC."));
   return root;
 }

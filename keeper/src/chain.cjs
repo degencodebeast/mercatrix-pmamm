@@ -5,7 +5,7 @@ const { PmAmmClient, decodeName } = require("@pm-amm/sdk");
 const { i80f48ToNumber } = require("@pm-amm/sdk/math");
 const { quoteSwap } = require("./curve.cjs");
 const { FINAL } = require("./intents.cjs");
-const { FALLBACK_URL, loadCfg } = require("./server/_lib/upstream.cjs");
+const { FALLBACK_URL, isDevnetHttps } = require("./server/_lib/devnet-host.cjs");
 
 const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
 const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
@@ -32,7 +32,7 @@ function assertDevnetUrl(endpoint) {
   try { u = new URL(endpoint); } catch { throw new ChainError("chain: refused: RPC endpoint is not a valid URL"); }
   if (/mainnet/i.test(u.hostname)) throw new ChainError("chain: refused: mainnet RPC host");
   if (u.pathname.replace(/\/+$/, "") === "/api/rpc") return;
-  try { loadCfg({ RPC_URL: endpoint }); } catch { throw new ChainError("chain: refused: RPC host must be an https devnet host"); }
+  if (!isDevnetHttps(endpoint)) throw new ChainError("chain: refused: RPC host must be an https devnet host");
 }
 
 function keypairSigner(keypair) {
@@ -250,7 +250,7 @@ function createChain({
         }
         const sig = await sdk.send.swap(new PublicKey(pda), direction, amountIn, minOut);
         return { signature: requireSignature(sig, "swap"), status: "confirmed", sent: true, minOut, quotedOut };
-      });
+      }, () => ({ burner: signer.publicKey.toBase58(), pda, direction, amountIn }));
     },
 
     resolve: async (pda, side, intentId) => {
