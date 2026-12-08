@@ -159,3 +159,20 @@ test("a run that reports holds never shows a 0 holds stat in Controls", async ()
   delete bare.controls.stale.holdsInFaultWindow;
   assert.deepEqual(m.devnetModel(bare, m.LAST_RUN, data("run1.json")).controls.limits.filter(([t]) => /holds/i.test(t)), []);
 });
+
+test("a settled market shows the outcome and last pool price, not fair and gap; the ranking line comes from the pools", async () => {
+  const fx = await import("../../dashboard/tests/helpers.mjs");
+  fx.installFakeDom();
+  const { poolCards } = await import("../../dashboard/js/pmamm/evidence-cards.mjs");
+  const { devnetModel } = await model();
+  const settled = devnetModel(state("state.settled.example.json"), "x");
+  const text = (m) => fx.textOf(poolCards(m)[0]) + fx.textOf(poolCards(m)[1]);
+  const t = text(settled);
+  assert.match(t, /OUTCOME\s*NO/);
+  assert.match(t, /LAST POOL PRICE/);
+  assert.doesNotMatch(t, /FAIR|GAP/);
+  const run = devnetModel(data("last-run.json"), "x", data("run1.json"));
+  assert.match(fx.textOf(poolCards(run)[0]), /^In this single devnet run the naive script ended ahead on money \(lost 18\.2 vs 22\.6 mUSDC\)\. .*The run tests the bad-data hold; the 300-run simulation tests money\./);
+  const live = devnetModel(state("state.example.json"), "x");
+  assert.doesNotMatch(fx.textOf(poolCards(live)), /single devnet run/);
+});

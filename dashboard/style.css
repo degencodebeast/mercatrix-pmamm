@@ -959,3 +959,10 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-launch .px-dur[aria-checked="true"] .small { color: var(--page); }
 .px-launch .px-durwrap { display: inline-flex; flex-direction: column; gap: 2px; }
 .px-launch .px-switch[disabled] { opacity: 0.55; cursor: not-allowed; }
+.px-launch .px-explain { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--ink); background: var(--band); font-size: 13px; line-height: 1.4; color: var(--ink2); max-width: 1200px; text-wrap: pretty; }
+.px-launch .px-fold > summary { cursor: pointer; font-size: 16px; font-weight: 700; }
+.px-launch .px-fold[open] > summary { margin-bottom: 8px; }
+.px-ev .px-rank { margin: 0 0 8px; font-size: 13.5px; line-height: 1.4; }
+.px-ev .px-rank .px-c { display: inline; }
+.px-ev .px-rank .px-c > .px-chip { display: inline-block; margin: 0 6px 0 0; vertical-align: 1px; }
+.px-ev .px-fold > summary { cursor: pointer; font-weight: 700; }

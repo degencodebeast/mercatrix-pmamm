@@ -57,7 +57,7 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("div", { class: "px-hdr-r" }, h("button", { class: "px-tour-link", type: "button", id: "tour-link", onclick: () => startTour() }, "Take the tour"), h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
+      h("div", { class: "px-hdr-r" }, h("button", { class: "px-tour-link", type: "button", id: "tour-link", onclick: () => startTour() }, "Take the tour"), h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state && app.tab === "evidence" ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
 }
 
 const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";

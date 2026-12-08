@@ -94,7 +94,7 @@ export function renderScan(view) {
   if (header.stale) root.append(banner("stale", "STALE FEED", header.staleNote));
   if (header.sponsorEmpty) root.append(banner("sponsor", "SPONSOR EMPTY", "One-tap trades are paused. The sponsor wallet is empty or busy. Get devnet SOL at faucet.solana.com, or try again later."));
 
-  root.append(h("p", { class: "px-intro" }, "Live BTC, SOL, and ETH markets on devnet. Sorted by gap to fair price, with tested markets at the top."));
+  root.append(h("p", { class: "px-intro" }, "Live BTC, SOL, and ETH markets on devnet. Sorted by gap to fair price, with tested markets at the top. Flagged when the pool price differs from our fair price by more than our uncertainty range plus the 2% fee. Not tested on SOL or ETH."));
 
   if (header.flagged === 0 || rows.length === 0) {
     root.append(h("div", { class: "px-empty", "data-label": "Devnet" }, h("b", {}, "No market is further from fair than its band plus the fee."),

@@ -54,9 +54,11 @@ function wordTiles(word, size = "m") {
   return h("span", { class: `flap ${size}`, role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
 }
 
+const BURNER_NOTE = "A burner is a temporary wallet kept in this browser. mUSDC is free devnet test money with no real value.";
+
 function walletCard(s, a, retry = false) {
   const w = s.wallet;
-  const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "1"), "Get a devnet burner wallet")];
+  const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "1"), "Get free devnet test funds")];
   if (w.status === "ready" || (w.status === "error" && w.address)) {
     kids.push(
       h("p", { class: "px-c" }, h("span", { class: "label" }, "Address"), " ", w.address ? link(solscanAccount(w.address), `${shortKey(w.address)} ↗`) : ""),
@@ -71,11 +73,11 @@ function walletCard(s, a, retry = false) {
     if (w.address) kids.push(h("p", { class: "mono small", id: "wallet-address" }, w.address), h("button", { class: "btn ghost", type: "button", id: "wallet-copy", onclick: () => a.copy(w.address) }, "Copy address"));
     kids.push(h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance again"));
   } else if (w.status === "ready") {
-    kids.push(h("p", { class: "small" }, "0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit. The key stays in this browser."),
+    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} 0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit. The key stays in this browser.`),
       h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save wallet key"),
       retry ? h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance and top up") : null);
   } else {
-    kids.push(h("p", { class: "small" }, "This browser creates a new burner wallet. The Mercatrix sponsor sends 0.05 devnet SOL for fees and 5 test mUSDC for your pool."),
+    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} The Mercatrix sponsor sends 0.05 devnet SOL for fees and 5 test mUSDC for your pool.`),
       h("button", { class: "btn ghost", type: "button", id: "wallet-btn", disabled: w.status === "asking" || null, onclick: a.getWallet }, w.status === "asking" ? "Asking the sponsor…" : "Get a devnet burner wallet"));
   }
   return h("section", { class: "px-step-card", id: "step-wallet" }, ...kids);
@@ -88,15 +90,16 @@ function field(id, label, value, unit, attrs, onchange, locked) {
 
 let asked = 0;
 const grouped = (t) => Number(t).toLocaleString("en-US");
-const MINUTE_WORD = { 7: "seven-minute", 30: "thirty-minute", 60: "one-hour" };
-function durationTag(m) {
-  const z = BACKTEST.horizons[m];
-  return `Backtested on ${grouped(z.events.text)} ${MINUTE_WORD[m]} BTC events (Brier ${z.ewma.text} vs ${z.fifty.text}${m === 7 ? " for a 50% guess" : ""})`;
+function briers() {
+  const H = BACKTEST.horizons;
+  const part = (m, i) => [num(H[m].ewma.text), ` (${m} min, `, num(grouped(H[m].events.text)), i === 0 ? " events)" : ")", i < 2 ? ", " : " "];
+  return h("p", { class: "small px-c", id: "dur-brier", "data-label": "Backtest" }, "Backtested fair price. Brier ", ...[7, 30, 60].flatMap(part), "vs ", num(H[7].fifty.text), " for a 50% guess. ", chip("Backtest"));
 }
 function durationPick(f, a, locked) {
   return h("div", { class: "px-field", id: "f-duration", role: "radiogroup", "aria-label": "Market length" }, h("span", { class: "label" }, "Length"),
     DURATIONS.map((m) => h("span", { class: "px-durwrap" },
-      h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => { asked = Number(f.deposit); a.setForm({ minutes: m }); } }, `${m} min`, h("span", { class: "small" }, ` ${durationTag(m)} `), chip("Backtest")))),
+      h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => { asked = Number(f.deposit); a.setForm({ minutes: m }); } }, `${m} min`, chip("Backtest")))),
+    briers(),
     h("p", { class: "small", id: "dur-limit" }, HORIZON_LIMIT, " ", h("a", { class: "small px-durlink", id: "dur-src", href: HORIZON_SOURCE_URL, target: "_blank", rel: "noopener" }, "Source: backtest ↗")));
 }
 
@@ -152,7 +155,7 @@ function marketCard(s, a) {
         h("p", { class: "small", id: "budget-split" }, `Deposit ${fmt(f.deposit, 0)} mUSDC · keeper budget ${fmt(plan.budget, 0)} mUSDC`)),
       h("div", { class: "px-keep" },
         h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || !canKeep || null, onclick: () => { if (!canKeep) return; asked = Number(f.deposit); a.setForm({ keep: !f.keep }); } }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
-        h("p", { class: "small", id: "keep-note" }, canKeep ? "Only helps with heavy uninformed flow. Off by default. Keep this tab open. Never re-prices in the last 10 minutes." : "Only helps with heavy uninformed flow. Off by default. Not available on 7-minute markets because the keeper stops 10 minutes before close."),
+        h("p", { class: "small", id: "keep-note" }, canKeep ? "Only helps when casual bets outnumber fast informed traders. Off by default. Keep this tab open. Never re-prices in the last 10 minutes." : "Only helps when casual bets outnumber fast informed traders. Off by default. Not available on 7-minute markets because the keeper stops 10 minutes before close."),
         f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
           field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),
           field("l-loss", "Max loss", lim.maxLoss, "mUSDC", {}, (v) => a.setForm({ limits: { maxLoss: Number(v) || 2 } }), locked),
@@ -180,8 +183,8 @@ function launchCard(s, a) {
 
 function terminalCard(a) {
   const cmd = "git clone https://github.com/degencodebeast/mercatrix-pmamm && cd mercatrix-pmamm/keeper && npm ci && node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your devnet keypair> --dry-run";
-  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")),
-    h("p", { class: "small" }, "Devnet only. Run from the repo. This dry run sends nothing; drop --dry-run to launch."), h("pre", { class: "mono" }, cmd));
+  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("details", { class: "px-fold", id: "terminal-fold" }, h("summary", {}, "Run from your terminal (devnet CLI)"),
+    h("div", { class: "px-trow" }, h("p", { class: "small" }, "Devnet only. Run from the repo. This dry run sends nothing; drop --dry-run to launch."), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")), h("pre", { class: "mono" }, cmd)));
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -384,13 +387,16 @@ function newRun(a) {
   return h("p", {}, h("button", { class: "btn ghost", type: "button", id: "new-run", onclick: busyClick(a.reset) }, "Launch another market"));
 }
 
+const EXPLAIN = "On pm-AMM, whoever creates a market funds its pool and settles the winner. Mercatrix opens your pool at a fair BTC price, waits while price data is bad or stale, and settles from Coinbase and Kraken closes anyone can recheck. Devnet test money. You sign the result; it is not an oracle.";
+const explainer = () => h("p", { class: "px-explain", id: "launch-explain" }, EXPLAIN);
+
 export function renderLaunch(s, a) {
   if (s.run && s.run.kind) {
     const r = s.run;
     const done = ["settled", "settled-held", "failed", "dry-ended"].includes(r.kind);
     const retry = ["failed", "dry-ended"].includes(r.kind);
     return h("section", { class: "px-launch", id: "launch-root", "data-kind": r.kind },
-      r.mode === "dry-run" ? dryBar() : null,
+      explainer(), r.mode === "dry-run" ? dryBar() : null,
       stripOf(r), keepBar(r, a),
       h("div", { class: "px-cards" }, poolCard(r), tradeCard(r, s, a), guardCard(r, s)),
       resultStrip(r) || lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
@@ -398,5 +404,6 @@ export function renderLaunch(s, a) {
       retry ? [walletCard(s, a, true), h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);
   }
   return h("section", { class: "px-launch", id: "launch-root", "data-kind": s.wallet.status === "error" ? "sponsor-error" : s.wallet.status === "ready" ? "wallet" : "setup" },
+    explainer(),
     h("div", { class: "px-three" }, walletCard(s, a), marketCard(s, a), h("div", {}, launchCard(s, a), terminalCard(a))));
 }

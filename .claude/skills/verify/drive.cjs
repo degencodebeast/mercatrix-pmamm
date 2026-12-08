@@ -81,6 +81,9 @@ function makeServer() {
 async function labelCheck(page, name) {
   const bad = await page.evaluate((labels) => {
     const out = [];
+    const folds = [...document.querySelectorAll("details")].filter((d) => !d.open);
+    folds.forEach((d) => { d.open = true; });
+    setTimeout(() => folds.forEach((d) => { d.open = false; }), 0);
     for (const n of document.querySelectorAll("[data-num]")) {
       const cell = n.closest("[data-label]");
       if (!cell) { out.push(`no label: ${n.textContent}`); continue; }
@@ -287,6 +290,7 @@ async function main() {
       let page = await open(D, fx("list"));
       const text = () => page.evaluate(() => document.body.innerText);
       check("tab order is Launch your market, Mispriced markets, Evidence", await page.evaluate(() => [...document.querySelectorAll(".px-tab")].map((t) => t.textContent.split(/live|7, 30|backtest/)[0].trim()).join("|").startsWith("Launch your market") && document.querySelectorAll(".px-tab")[1].textContent.startsWith("Mispriced markets") && document.querySelectorAll(".px-tab")[2].textContent.startsWith("Evidence")));
+      check("the header run id is hidden outside the Evidence tab", await page.evaluate(() => !document.querySelector(".px-runid")));
       check("#scan selects the scanner tab", await page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"));
       for (const [hash, want] of [["", "launch"], ["#bogus", "launch"], ["#launch", "launch"], ["#evidence", "evidence"]]) {
         const dp = await open(D, fx("list"), hash, true);
@@ -467,7 +471,7 @@ async function main() {
           check("launch setup: length 7 min by default, deposit at most 4", await page.evaluate(() => document.querySelector("#dur-7").getAttribute("aria-checked") === "true" && document.querySelector("#f-deposit").value === "4"));
           check("launch setup: keeping is disabled at 7 minutes", await page.evaluate(() => document.querySelector("#keep-switch").disabled));
           await page.click("#dur-30");
-          check("launch setup: 30 min enables keeping, 7, 30 and 60 min are labelled backtested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /Backtested on 720 one-hour BTC events/.test(document.querySelector("#dur-60").textContent) && /Backtested on 1,441 thirty-minute/.test(document.querySelector("#dur-30").textContent) && /Backtested on 6,179/.test(document.querySelector("#dur-7").textContent)));
+          check("launch setup: 30 min enables keeping, 7, 30 and 60 min are labelled backtested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && [7, 30, 60].every((m) => new RegExp(`^${m} min\\s*BACKTEST$`).test(document.querySelector("#dur-" + m).textContent.trim())) && /Brier 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess/.test(document.querySelector("#dur-brier").textContent) && !!document.querySelector("#dur-brier ~ #dur-limit") && /^On pm-AMM, whoever creates a market/.test(document.querySelector("#launch-explain").textContent) && /Get free devnet test funds/.test(document.querySelector("#step-wallet").textContent) && /temporary wallet kept in this browser/.test(document.querySelector("#step-wallet").textContent) && document.querySelector("#terminal-fold").open === false && /casual bets outnumber fast informed traders/.test(document.querySelector("#keep-note").textContent)));
           await page.click("#keep-switch");
           check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
@@ -536,9 +540,11 @@ async function main() {
       // Published devnet data: no state= parameter, so the page reads dashboard/data/last-run.json (run 2) and run1.json.
       page = await open(D, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
       {
+        check("tab 3 run 2 data: the audit log is closed by default and the run id shows in the header", await page.evaluate(() => document.querySelector("#audit-log").open === false && !!document.querySelector(".px-runid")));
+        await page.evaluate(() => { document.querySelector("#audit-log").open = true; });
         const t = await text();
         check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("resolves NO"));
-        for (const want of ["Amendment 1, proposed at 09:52 UTC and not applied", "Run 1 (invalid)", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22 UTC", "pools of 200 mUSDC"]) {
+        for (const want of ["Amendment 1, proposed at 09:52 UTC and not applied", "Run 1 (invalid)", "22-minute gap", "Run 1 was invalid and is excluded. Amendment 1 was proposed and not applied. Details in the audit log.", "In this single devnet run the naive script ended ahead on money (lost 18.2 vs 22.6 mUSDC)", "the 300-run simulation tests money", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "differs by 0 raw units", "10:34:22 UTC", "pools of 200 mUSDC"]) {
           check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
         }
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
