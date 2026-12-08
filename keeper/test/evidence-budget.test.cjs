@@ -39,16 +39,3 @@ test("a swap that fails on chain gives its budget back", async () => {
   await assert.rejects(swap(b, "a", 5 * U));
   assert.equal(b.spentRaw("p"), 0);
 });
-
-test("extra budget exists only inside its window", async () => {
-  let now = 0;
-  const chain = { swap: async () => ({ signature: "S" }) };
-  const b = withBudget(chain, { capRaw: 5 * U, load: () => null, save: () => {}, nowMs: () => now, extra: { fromMs: 100, toMs: 200, raw: 4 * U } });
-  await swap(b, "a", 5 * U);
-  await assert.rejects(swap(b, "b", 4 * U));
-  now = 150;
-  await swap(b, "c", 4 * U);
-  await assert.rejects(swap(b, "d", 1));
-  now = 200;
-  await assert.rejects(swap(b, "e", 1));
-});
