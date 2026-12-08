@@ -20,3 +20,9 @@ test("results never include the matched text", () => {
   const r = scanFiles([{ path: "a.json", text: KEY }], KEY);
   assert.equal(JSON.stringify(r).includes(KEY), false);
 });
+
+test("the Helius key and host are caught", () => {
+  const HK = "0123abcd-4567-89ef-0123-456789abcdef";
+  assert.deepEqual(scanText(`x=${HK}`, "", HK), ["helius key"]);
+  assert.deepEqual(scanText('{"rpc":"https://devnet.helius-rpc.com/?api-key=REDACTED"}', "", ""), ["helius host"]);
+});

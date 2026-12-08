@@ -22,7 +22,7 @@ walk(dash, (n) => /\.(js|mjs|json|html|css)$/.test(n));          // everything t
 walk(path.join(keeper, "runs"), (n) => n === "state.json" || n.endsWith(".state.json"));
 
 const seen = new Set(), unique = files.filter((f) => (seen.has(f.path) ? false : seen.add(f.path)));
-const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "");
+const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "", process.env.HELIUS_API_KEY || "");
 if (!process.env.ORBITFLARE_LICENSE_KEY) console.log("note: ORBITFLARE_LICENSE_KEY not set; scanning for shape and host only");
 if (bad.length) { for (const b of bad) console.log(`FAIL ${b.path}: ${b.hits.join(", ")}`); process.exit(1); }
-console.log(`ok: ${unique.length} files scanned, no OrbitFlare key, license-shaped string or host`);
+console.log(`ok: ${unique.length} files scanned, no OrbitFlare or Helius key, license-shaped string or RPC host`);
