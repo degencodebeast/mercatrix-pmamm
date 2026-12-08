@@ -83,6 +83,33 @@ test("one-way rule: mark IV only widens u and never changes F or sigma", () => {
     const stale = fairPrice({ ...shared, ewma, markIv, markIvAtMs: NOW - IV_MAX_AGE_MS - 1 });
     assert.equal(stale.ivUsed, false);
     assert.equal(stale.u, without.u);
+    // implausible or non-number IV (outside 0.05..5 annualized): u unchanged, ivUsed false, F identical
+    for (const bad of [Infinity, -Infinity, 1e308, 1e-9, NaN, "0.9", 0, -0.5, 5.01, null]) {
+      const b = fairPrice({ ...shared, ewma, markIv: bad, markIvAtMs: NOW - 1000 });
+      assert.equal(b.ivUsed, false, `case ${i}: markIv ${String(bad)}`);
+      assert.equal(b.F, without.F);
+      assert.equal(b.u, without.u);
+      assert.equal(b.uParts.iv, 0);
+    }
+  }
+});
+
+test("mark IV timestamp in the future or not finite is not fresh: ivUsed false, u unchanged", () => {
+  const without = fairPrice(baseInput());
+  for (const at of [NOW + 1, NOW + IV_MAX_AGE_MS, Infinity, -Infinity, NaN, undefined, "0"]) {
+    const r = fairPrice(baseInput({ markIv: 0.9, markIvAtMs: at }));
+    assert.equal(r.ivUsed, false, `markIvAtMs ${String(at)}`);
+    assert.equal(r.u, without.u);
+    assert.equal(r.F, without.F);
+  }
+  // control: the same IV at a fresh past timestamp is used
+  assert.equal(fairPrice(baseInput({ markIv: 0.9, markIvAtMs: NOW })).ivUsed, true);
+});
+
+test("fairPrice throws RangeError on a NaN, non-finite or non-positive mean spot (the keeper holds on it)", () => {
+  for (const price of [NaN, Infinity, -Infinity, 0, -47600, undefined]) {
+    const spots = [{ source: "coinbase", price, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }];
+    assert.throws(() => fairPrice(baseInput({ spots })), { name: "RangeError", message: "fairPrice: spot must be finite and positive" }, `price ${String(price)}`);
   }
 });
 
