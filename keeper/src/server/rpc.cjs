@@ -5,7 +5,7 @@ const { FALLBACK_URL, loadCfg, upstream } = require("./_lib/upstream.cjs");
 const ALLOWED = new Set([
   "getAccountInfo", "getMultipleAccounts", "getLatestBlockhash", "getBalance", "getTokenAccountBalance",
   "getSignatureStatuses", "getSignaturesForAddress", "simulateTransaction", "sendTransaction", "getSlot",
-  "getMinimumBalanceForRentExemption",
+  "getMinimumBalanceForRentExemption", "getBlockHeight", "getTransaction", "getGenesisHash", "getTokenSupply",
 ]);
 const MAX_BATCH = 10;
 const MAX_BODY = 64 * 1024;
