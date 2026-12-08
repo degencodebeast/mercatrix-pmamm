@@ -536,3 +536,14 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
   .px-hdr-r { margin-left: 0; }
   .px-steps { grid-template-columns: 1fr; }
 }
+
+.px-ev h2 { font-size: 22px; margin: 22px 0 10px; }
+.px-ev h3 { font-size: 16px; margin: 0 0 8px; }
+.px-block { border-top: 2px solid var(--ink); padding: 10px 0 14px; margin-bottom: 8px; }
+.px-claim { max-width: 1100px; }
+.px-claim p { margin: 0 0 4px; }
+.px-source { margin: 6px 0 0; overflow-wrap: anywhere; }
+.px-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px 12px; margin-top: 8px; }
+.px-scroll { overflow-x: auto; }
+.px-list { margin: 0 0 8px; padding-left: 18px; }
+.px-limits { border-top: 1px solid var(--rule); padding-top: 10px; max-width: 1100px; }
