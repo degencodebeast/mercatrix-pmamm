@@ -4,6 +4,8 @@
 //
 // Pool shape (plain numbers, raw 6-dp units, times in unix seconds), as read from the Market account:
 //   { reserveYes, reserveNo, lZero, endTs, lastAccrualTs, winningSide? }   winningSide: 0 open, 1 YES, 2 NO
+// Resolution is modeled by `winningSide` only: 1 or 2 means resolved (price 1 or 0, no swaps). The helper's separate
+// `resolved` flag is not used; a pool with `resolved: true` and winningSide 0 quotes as open until it expires.
 // Reserves are stored as of `lastAccrualTs`. Liquidity decays as L_eff = lZero * sqrt(endTs - t), and every swap
 // first rescales the reserves to now, so all quotes rescale too (marketState).
 //

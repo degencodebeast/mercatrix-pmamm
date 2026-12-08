@@ -72,3 +72,14 @@ test("resolved or expired pools refuse quotes", () => {
   assert.throws(() => quoteSwap(devnetPool(), "usdcToYes", USDC, NOW + 420));
   assert.equal(price({ ...devnetPool(), winningSide: 2 }), 0);
 });
+
+test("resolution comes from winningSide only: a separate resolved flag changes nothing", () => {
+  const open = devnetPool();
+  const flagged = { ...open, resolved: true };
+  assert.equal(price(flagged), price(open));
+  const { after: a1, ...q1 } = quoteSwap(flagged, "usdcToYes", USDC, NOW);
+  const { after: a2, ...q2 } = quoteSwap(open, "usdcToYes", USDC, NOW);
+  assert.deepEqual(q1, q2);
+  assert.equal(a1.reserveYes, a2.reserveYes);
+  assert.equal(price({ ...open, resolved: false, winningSide: 1 }), 1);
+});
