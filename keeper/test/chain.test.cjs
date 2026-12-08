@@ -251,3 +251,12 @@ test("restart: a status that appears on the lookup after blockhash expiry is con
   assert.equal(journal.get(SWAP.intentId).status, "confirmed");
   assert.equal(connection.sends, 0);
 });
+
+test("readPools and balances check the genesis hash before reading", async () => {
+  const connection = stubConnection({ genesis: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" });
+  connection.getBalance = async () => { connection.calls.push("getBalance"); return 0; };
+  const { chain } = make({ connection });
+  await assert.rejects(chain.readPools([SWAP.pda]), /genesis hash is not devnet/);
+  await assert.rejects(chain.balances(), /genesis hash is not devnet/);
+  assert.deepEqual(connection.calls.filter((c) => c !== "getGenesisHash"), []);
+});
