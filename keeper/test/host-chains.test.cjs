@@ -34,3 +34,15 @@ test("without traderKeyFile there is no trader chain", () => {
   const opened = openChains({ connection, runDir: dir, keyFile: keyFile(dir, "k.json") });
   try { assert.equal(opened.chains, undefined); } finally { opened.close(); }
 });
+
+test("the wallet audit retries a rate-limited history call and gives up on other errors", async () => {
+  const { walletAudit } = require("../src/node/walletdelta.cjs");
+  const owner = "11111111111111111111111111111111";
+  let calls = 0;
+  const connection = { getTransaction: async () => { if (++calls < 3) throw new Error("429 Too Many Requests"); return { meta: { preTokenBalances: [], postTokenBalances: [] } }; } };
+  const audit = walletAudit(owner, connection, { waitMs: 0, pauseMs: 0, sleep: async () => {} });
+  assert.deepEqual(await audit.changes(["sigA"]), { sigA: 0 });
+  assert.equal(calls, 3);
+  const broken = walletAudit(owner, { getTransaction: async () => { throw new Error("boom"); } }, { waitMs: 0, pauseMs: 0, sleep: async () => {} });
+  await assert.rejects(broken.changes(["sigB"]), /boom/);
+});

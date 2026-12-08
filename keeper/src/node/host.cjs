@@ -35,7 +35,7 @@ function openChains({ connection, runDir, keyFile, traderKeyFile }) {
   const build = (file, name) => {
     const store = fileStore(path.join(runDir, name));
     stores.push(store);
-    return createChain({ connection, signer: loadKeypairSigner(file), journal: createJournal(store) });
+    return createChain({ connection, signer: loadKeypairSigner(file), journal: createJournal(store), historyPauseMs: 300 });
   };
   try {
     const chain = build(keyFile, "journal.jsonl");

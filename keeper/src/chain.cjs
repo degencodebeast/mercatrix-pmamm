@@ -90,6 +90,7 @@ function createChain({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   publicConnection = () => new Connection(FALLBACK_URL, "confirmed"),
   signaturePage = 1000,
+  historyPauseMs = 0,
 }) {
   assertDevnetUrl(connection.rpcEndpoint);
   const sdk = client ?? PmAmmClient.fromProvider(new AnchorProvider(connection, signer, { commitment: "confirmed" }), PROGRAM_ID, USDC_MINT);
@@ -115,11 +116,24 @@ function createChain({
   };
 
   let fallback = null;
+  const isRateLimit = (e) => /429|too many requests/i.test(String(e?.message ?? e));
   const withHistory = async (fn) => {
-    try { return await fn(historyConnection); } catch (e) {
-      if (!isNoHistory(e)) throw e;
-      fallback ??= publicConnection();
-      return fn(fallback);
+    let useFallback = false;
+    for (let i = 1; ; i++) {
+      try {
+        if (!useFallback) {
+          try { return await fn(historyConnection); } catch (e) {
+            if (!isNoHistory(e)) throw e;
+            useFallback = true;
+          }
+        }
+        fallback ??= publicConnection();
+        return await fn(fallback);
+      } catch (e) {
+        if (!isRateLimit(e) || i >= 10) throw e;
+        if (i >= 2) useFallback = true;
+        await sleep(Math.min(3000 * i, 20_000));
+      }
     }
   };
 
@@ -296,9 +310,16 @@ function createChain({
         const fresh = list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).reverse();
         if (!fresh.length) return [];
         const txs = [];
-        for (let i = 0; i < fresh.length; i += TX_BATCH) {
-          const batch = fresh.slice(i, i + TX_BATCH).map((s) => s.signature);
-          txs.push(...(await c.getTransactions(batch, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })));
+        const opts = { commitment: "confirmed", maxSupportedTransactionVersion: 0 };
+        if (historyPauseMs) {
+          for (const [i, s] of fresh.entries()) {
+            if (i > 0) await sleep(historyPauseMs);
+            txs.push(await c.getTransaction(s.signature, opts));
+          }
+        } else {
+          for (let i = 0; i < fresh.length; i += TX_BATCH) {
+            txs.push(...(await c.getTransactions(fresh.slice(i, i + TX_BATCH).map((x) => x.signature), opts)));
+          }
         }
         return fresh.map((s, i) => {
           const msg = txs[i]?.transaction.message;

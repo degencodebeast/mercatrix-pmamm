@@ -24,12 +24,15 @@ const secrets = [process.env.HELIUS_API_KEY, process.env.ORBITFLARE_LICENSE_KEY,
 const redact = (s) => {
   let t = String(s);
   for (const k of secrets) t = t.split(k).join("<redacted>");
+  t = t.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>");
   return t.replace(/https?:\/\/[^\s"'<>\\]+/g, (u) => { try { return new URL(u).host; } catch { return "<url>"; } });
 };
 const say = (o) => console.log(redact(JSON.stringify(o)));
 
 async function main() {
-  const runId = `a6-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}`;
+  const ri = process.argv.indexOf("--resume");
+  const resuming = ri > 0;
+  const runId = resuming ? process.argv[ri + 1] : `a6-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}`;
   const runDir = path.join(RUNS, runId);
   const { connection } = connectionFromEnv(process.env);
   const probe = (file) => createChain({ connection, signer: loadKeypairSigner(file), journal: createJournal(memoryStore()) });
@@ -38,14 +41,25 @@ async function main() {
   const [mb, tb] = [await mainChain.balances(), await traderProbe.balances()];
   say({ step: "balances", runId, main: { sol: mb.lamports / 1e9, usdc: mb.usdc / 1e6 }, trader: { sol: tb.lamports / 1e9, usdc: tb.usdc / 1e6 } });
   const funding = checkFunding({ main: mb, trader: tb });
-  if (!funding.ok) { say({ step: "stop", reason: funding.need }); process.exit(1); }
+  if (!resuming && !funding.ok) { say({ step: "stop", reason: funding.need }); process.exit(1); }
 
-  const spots = await liveFeed({ asset: "BTC" }).spots();
-  if (spots.length !== 2) throw new Error("need both spot sources to pick a strike");
-  const strike = Math.round((spots[0].price + spots[1].price) / 2 / 10) * 10;
-  const t0 = Date.now();
-  const fault = makeFault({ source: "coinbase", size: FAULT_SIZE, fromMs: t0 + FAULT_AT_MIN * 60_000, toMs: t0 + (FAULT_AT_MIN + FAULT_MIN) * 60_000 });
-  const trader = makeTrader({ strike, rawSpots: fault.rawSpots, balanceRaw: async () => (await traderProbe.balances()).usdc });
+  let strike;
+  let window;
+  if (resuming) {
+    const saved = JSON.parse(fs.readFileSync(path.join(runDir, "run.json"), "utf8"));
+    strike = saved.strike;
+    window = { fromMs: Date.parse(saved.fault.from), toMs: Date.parse(saved.fault.to) };
+  } else {
+    const spots = await liveFeed({ asset: "BTC" }).spots();
+    if (spots.length !== 2) throw new Error("need both spot sources to pick a strike");
+    strike = Math.round((spots[0].price + spots[1].price) / 2 / 10) * 10;
+    const t0 = Date.now();
+    window = { fromMs: t0 + FAULT_AT_MIN * 60_000, toMs: t0 + (FAULT_AT_MIN + FAULT_MIN) * 60_000 };
+  }
+  const fault = makeFault({ source: "coinbase", size: FAULT_SIZE, ...window });
+  // A failed balance read means no order this minute.
+  const balanceRaw = async () => { try { return (await traderProbe.balances()).usdc; } catch (e) { say({ step: "trader balance unavailable", error: e.message }); return 0; } };
+  const trader = makeTrader({ strike, rawSpots: fault.rawSpots, balanceRaw });
   const config = evidenceConfig({ runId, strike, fault: fault.config });
   say({ step: "start", runId, strike, fault: fault.config });
 
