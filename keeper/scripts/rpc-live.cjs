@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Live check of the /api/rpc handler on localhost. Run: node --env-file=.env scripts/rpc-live.cjs
-// Needs RPC_URL (devnet) and a key: RPC_KEY, or HELIUS_API_KEY / ORBITFLARE_LICENSE_KEY by host.
-// Prints statuses and pass/fail only: never a key, a URL or a response body.
 const http = require("http");
 const { createRpcHandler } = require("../src/server/rpc.cjs");
 const { scanText } = require("../src/secretscan.cjs");

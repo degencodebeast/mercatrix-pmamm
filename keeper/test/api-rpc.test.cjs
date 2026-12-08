@@ -12,7 +12,7 @@ const { build } = require("../scripts/build-dashboard.cjs");
 const KEY = "k3y-0123456789-abcdef-SECRET";
 const UP = "https://devnet.example-provider.test/path";
 const ENV = { RPC_URL: UP, RPC_KEY: KEY };
-const seen = []; // every response, for the secret scan
+const seen = [];
 const rpc = (method, params = [], id = 1) => ({ jsonrpc: "2.0", id, method, params });
 
 function mkReq(body, { method = "POST", ip = "1.2.3.4", headers = {} } = {}) {
@@ -29,7 +29,6 @@ function run(handler, req) {
     handler(req, res).catch(reject);
   });
 }
-// upstream stub: replies by URL host. calls[] records url + headers + body.
 function stub(replies) {
   const calls = [];
   const f = async (url, init) => {
@@ -142,7 +141,7 @@ test("rate limit trips on call 121 within the window and resets after", async ()
   const h = mk(stub([ok()]), { now: () => t });
   for (let i = 1; i <= 120; i++) assert.equal((await run(h, mkReq(rpc("getSlot")))).status, 200, `call ${i}`);
   assert.equal((await run(h, mkReq(rpc("getSlot")))).status, 429);
-  assert.equal((await run(h, mkReq(rpc("getSlot"), { ip: "9.9.9.9" }))).status, 200); // other IP unaffected
+  assert.equal((await run(h, mkReq(rpc("getSlot"), { ip: "9.9.9.9" }))).status, 200);
   t += 59_000;
   assert.equal((await run(h, mkReq(rpc("getSlot")))).status, 429);
   t += 1_001;
@@ -213,7 +212,6 @@ test("committed dashboard/api/rpc.js equals a fresh build, and holds no key or h
   assert.deepEqual(scanText(committed, KEY, KEY), []);
 });
 
-// ---- fix round ----
 test("duplicate-key body: what is forwarded is what was checked (also text/plain)", async () => {
   const dup = '{"jsonrpc":"2.0","id":1,"method":"getProgramAccounts","method":"getSlot"}';
   for (const headers of [{}, { "content-type": "text/plain" }]) {
@@ -264,14 +262,12 @@ test("rate limit counts each call in a batch", async () => {
 test("client ip order: x-vercel-forwarded-for, x-real-ip, socket, then last x-forwarded-for entry", async () => {
   const h = mk(stub([ok()]), { max: 1, now: () => 7_000_000 });
   const go = (headers, sock) => { const r = mkReq(rpc("getSlot"), { ip: null, headers }); if (sock) r.socket = { remoteAddress: sock }; return run(h, r); };
-  // vercel header wins over a spoofed leading xff entry
   assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "6.6.6.1" })).status, 200);
   assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "6.6.6.2" })).status, 429);
   assert.equal((await go({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "6.6.6.3" })).status, 200);
   assert.equal((await go({ "x-real-ip": "2.2.2.2", "x-forwarded-for": "6.6.6.4" })).status, 429);
   assert.equal((await go({ "x-forwarded-for": "6.6.6.5" }, "3.3.3.3")).status, 200);
   assert.equal((await go({ "x-forwarded-for": "6.6.6.6" }, "3.3.3.3")).status, 429);
-  // xff only: a spoofed first entry does not dodge the limit, the last entry is the key
   assert.equal((await go({ "x-forwarded-for": "7.0.0.1, 4.4.4.4" })).status, 200);
   assert.equal((await go({ "x-forwarded-for": "7.0.0.2, 4.4.4.4" })).status, 429);
 });
@@ -280,9 +276,9 @@ test("limiter at capacity evicts the oldest entry instead of clearing everyone",
   const { createLimiter } = require("../src/server/_lib/limit.cjs");
   const allow = createLimiter({ max: 2, windowMs: 60000, now: () => 1000 });
   for (let i = 0; i < 20000; i++) allow(`ip${i}`);
-  assert.equal(allow("ip19999"), true); // n=2
-  assert.equal(allow("ip20000"), true); // at capacity: evicts ip0 only
-  assert.equal(allow("ip19999"), false); // still counted, not reset
+  assert.equal(allow("ip19999"), true);
+  assert.equal(allow("ip20000"), true);
+  assert.equal(allow("ip19999"), false);
 });
 
 test("oversized stream stops being read and answers 413", async () => {
@@ -303,7 +299,7 @@ test("a 200 body that only mentions a provider host is returned; one with the ke
   const r = await run(mk(stub([{ status: 200, text: mention }])), mkReq(rpc("getAccountInfo")));
   assert.equal(r.status, 200);
   assert.equal(r.body, mention);
-  seen.splice(seen.indexOf(r), 1); // the global scan would flag the host text this test sends on purpose
+  seen.splice(seen.indexOf(r), 1);
   const bad = await run(mk(stub([{ status: 200, text: JSON.stringify({ r: `x${KEY}y` }) }])), mkReq(rpc("getSlot")));
   assert.equal(bad.status, 502);
   assert.deepEqual(JSON.parse(bad.body), { error: "rpc unavailable" });

@@ -4,7 +4,6 @@ const __defs = {}, __cache = {};
 function __req(id) { if (!(id in __cache)) { const m = { exports: {} }; __cache[id] = m; __defs[id](m, m.exports); } return __cache[id].exports; }
 __defs["server/rpc.cjs"] = function (module, exports) {
 "use strict";
-// /api/rpc: JSON-RPC proxy so the browser never sees the RPC key. Plain (req, res) handler, no Vercel types.
 const { createLimiter } = __req("server/_lib/limit.cjs");
 const { FALLBACK_URL, loadCfg, upstream } = __req("server/_lib/upstream.cjs");
 
@@ -17,7 +16,6 @@ const MAX_BATCH = 10;
 const MAX_BODY = 64 * 1024;
 const RETRY_STATUS = (s) => s === 401 || s === 403 || s === 429 || s >= 500;
 
-// Fixed strings only. Nothing from the upstream (it can hold the URL or key) ever reaches a response.
 const ERR = {
   rate: [429, "rate limit"],
   method: [405, "method not allowed"],
@@ -38,8 +36,7 @@ function send(res, status, body, extra = {}) {
 const fail = (res, kind) => send(res, ERR[kind][0], JSON.stringify({ error: ERR[kind][1] }), kind === "method" ? { allow: "POST" } : {});
 
 // These headers are trusted only behind Vercel, which sets them itself and overwrites client values.
-// Anywhere else a client can forge them. x-forwarded-for is the last resort, and then only its LAST entry
-// (the hop our edge appended), never the first (client-controlled).
+// Anywhere else a client can forge them.
 function clientIp(req) {
   const h = req.headers || {};
   const one = (v) => (Array.isArray(v) ? v[0] : v || "").trim();
@@ -52,9 +49,8 @@ function clientIp(req) {
   return xff[xff.length - 1].trim() || "unknown";
 }
 
-// Resolves to the body text, or null when it is over the cap.
 function readBody(req) {
-  if (req.body !== undefined && req.body !== null) { // already parsed by a host
+  if (req.body !== undefined && req.body !== null) {
     const t = typeof req.body === "string" ? req.body : Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body);
     return Promise.resolve(Buffer.byteLength(t) > MAX_BODY ? null : t);
   }
@@ -74,8 +70,6 @@ function readBody(req) {
   });
 }
 
-// -> { verdict: "ok" | "bad" | "batch" | "forbidden", parsed, n }. Callers forward JSON.stringify(parsed),
-// so the object that was checked is exactly what goes upstream (duplicate keys cannot differ).
 function checkCalls(text) {
   let j;
   try { j = JSON.parse(text); } catch { return { verdict: "bad" }; }
@@ -93,11 +87,10 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   try {
     const r = await fetchFn(url, { method: "POST", headers, body, signal: ac.signal, redirect: "error" });
     return { status: r.status, text: await r.text() };
-  } catch { return { status: 0, text: "" }; } // network error or timeout: treated as retryable
+  } catch { return { status: 0, text: "" }; }
   finally { clearTimeout(timer); }
 }
 
-// opts: { env, fetch, now, timeoutMs, max, windowMs }. Throws at creation unless RPC_URL is a devnet host.
 function createRpcHandler(opts = {}) {
   const cfg = loadCfg(opts.env || process.env);
   const up = upstream(cfg);
@@ -109,7 +102,7 @@ function createRpcHandler(opts = {}) {
   return async function handler(req, res) {
     try {
       const ip = clientIp(req);
-      if (!allow(ip)) return fail(res, "rate"); // every request costs 1; a batch pays the rest below
+      if (!allow(ip)) return fail(res, "rate");
       if (req.method !== "POST") return fail(res, "method");
       const text = await readBody(req);
       if (text === null) return fail(res, "large");
@@ -135,17 +128,15 @@ module.exports = { createRpcHandler, ALLOWED };
 };
 __defs["server/_lib/limit.cjs"] = function (module, exports) {
 "use strict";
-// Fixed-window per-IP counter, kept in this instance's memory. Each serverless instance counts on its own,
-// so the real limit across instances is looser than max per window. A shared store would fix that; not needed for P0.
 const MAX_IPS = 20000;
 
 function createLimiter({ max, windowMs, now = Date.now }) {
-  const hits = new Map(); // ip -> { start, n }
+  const hits = new Map();
   return function allow(ip, cost = 1) {
     const t = now();
     if (hits.size >= MAX_IPS) {
       for (const [k, v] of hits) if (t - v.start >= windowMs) hits.delete(k);
-      if (hits.size >= MAX_IPS) hits.delete(hits.keys().next().value); // oldest first (Map keeps insertion order)
+      if (hits.size >= MAX_IPS) hits.delete(hits.keys().next().value);
     }
     const h = hits.get(ip);
     if (!h || t - h.start >= windowMs) { hits.delete(ip); hits.set(ip, { start: t, n: cost }); return cost <= max; }
@@ -159,23 +150,19 @@ module.exports = { createLimiter };
 };
 __defs["server/_lib/upstream.cjs"] = function (module, exports) {
 "use strict";
-// Builds the upstream request on the server. The key lives only here and in the process env.
 const FALLBACK_URL = "https://api.devnet.solana.com";
 
-// Throws a fixed message. Never put the URL in an error: logs and responses must not carry it.
 function loadCfg(env) {
   const raw = (env.RPC_URL || "").trim();
   if (raw) {
     let parsed;
     try { parsed = new URL(raw); } catch { throw new Error("rpc: RPC_URL is not a valid URL"); }
     if (parsed.protocol !== "https:") throw new Error("rpc: RPC_URL must be https");
-    // Allow rule, not a deny-list: only a host that names devnet is accepted (mainnet and unknown hosts are refused).
     if (!/devnet/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
   }
   return { url: raw, key: (env.RPC_KEY || "").trim() };
 }
 
-// -> { url, headers } or null when no RPC_URL is set (caller then uses the public RPC only).
 function upstream(cfg) {
   if (!cfg.url) return null;
   const u = new URL(cfg.url);
@@ -192,7 +179,7 @@ module.exports = { FALLBACK_URL, loadCfg, upstream };
 };
 __defs["server/_lib/vercel.cjs"] = function (module, exports) {
 "use strict";
-// The only Vercel-shaped part: export the handler and turn off Vercel's body parser so the 64 KB cap is ours.
+// Turn off Vercel's body parser so the 64 KB cap is ours.
 function toVercel(handler) {
   handler.config = { api: { bodyParser: false } };
   return handler;

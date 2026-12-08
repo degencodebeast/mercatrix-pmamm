@@ -1,5 +1,4 @@
 "use strict";
-// /api/rpc: JSON-RPC proxy so the browser never sees the RPC key. Plain (req, res) handler, no Vercel types.
 const { createLimiter } = require("./_lib/limit.cjs");
 const { FALLBACK_URL, loadCfg, upstream } = require("./_lib/upstream.cjs");
 
@@ -12,7 +11,6 @@ const MAX_BATCH = 10;
 const MAX_BODY = 64 * 1024;
 const RETRY_STATUS = (s) => s === 401 || s === 403 || s === 429 || s >= 500;
 
-// Fixed strings only. Nothing from the upstream (it can hold the URL or key) ever reaches a response.
 const ERR = {
   rate: [429, "rate limit"],
   method: [405, "method not allowed"],
@@ -33,8 +31,7 @@ function send(res, status, body, extra = {}) {
 const fail = (res, kind) => send(res, ERR[kind][0], JSON.stringify({ error: ERR[kind][1] }), kind === "method" ? { allow: "POST" } : {});
 
 // These headers are trusted only behind Vercel, which sets them itself and overwrites client values.
-// Anywhere else a client can forge them. x-forwarded-for is the last resort, and then only its LAST entry
-// (the hop our edge appended), never the first (client-controlled).
+// Anywhere else a client can forge them.
 function clientIp(req) {
   const h = req.headers || {};
   const one = (v) => (Array.isArray(v) ? v[0] : v || "").trim();
@@ -47,9 +44,8 @@ function clientIp(req) {
   return xff[xff.length - 1].trim() || "unknown";
 }
 
-// Resolves to the body text, or null when it is over the cap.
 function readBody(req) {
-  if (req.body !== undefined && req.body !== null) { // already parsed by a host
+  if (req.body !== undefined && req.body !== null) {
     const t = typeof req.body === "string" ? req.body : Buffer.isBuffer(req.body) ? req.body.toString("utf8") : JSON.stringify(req.body);
     return Promise.resolve(Buffer.byteLength(t) > MAX_BODY ? null : t);
   }
@@ -69,8 +65,6 @@ function readBody(req) {
   });
 }
 
-// -> { verdict: "ok" | "bad" | "batch" | "forbidden", parsed, n }. Callers forward JSON.stringify(parsed),
-// so the object that was checked is exactly what goes upstream (duplicate keys cannot differ).
 function checkCalls(text) {
   let j;
   try { j = JSON.parse(text); } catch { return { verdict: "bad" }; }
@@ -88,11 +82,10 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   try {
     const r = await fetchFn(url, { method: "POST", headers, body, signal: ac.signal, redirect: "error" });
     return { status: r.status, text: await r.text() };
-  } catch { return { status: 0, text: "" }; } // network error or timeout: treated as retryable
+  } catch { return { status: 0, text: "" }; }
   finally { clearTimeout(timer); }
 }
 
-// opts: { env, fetch, now, timeoutMs, max, windowMs }. Throws at creation unless RPC_URL is a devnet host.
 function createRpcHandler(opts = {}) {
   const cfg = loadCfg(opts.env || process.env);
   const up = upstream(cfg);
@@ -104,7 +97,7 @@ function createRpcHandler(opts = {}) {
   return async function handler(req, res) {
     try {
       const ip = clientIp(req);
-      if (!allow(ip)) return fail(res, "rate"); // every request costs 1; a batch pays the rest below
+      if (!allow(ip)) return fail(res, "rate");
       if (req.method !== "POST") return fail(res, "method");
       const text = await readBody(req);
       if (text === null) return fail(res, "large");

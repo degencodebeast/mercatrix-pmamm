@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Writes the generated Vercel functions under dashboard/api/ from keeper/src/server/. Self-contained CJS files:
-// the Vercel build sees only dashboard/. Run before check:secrets. Entries for scan and sponsor go in FUNCTIONS.
-// Local requires are inlined by a tiny resolver (no npm packages are needed by these functions yet).
 const fs = require("fs");
 const path = require("path");
 
@@ -16,7 +13,7 @@ module.exports = toVercel(createRpcHandler({ env: process.env }));
 };
 
 function bundle(entrySource) {
-  const mods = new Map(); // abs path -> source
+  const mods = new Map();
   const visit = (file) => {
     if (mods.has(file)) return;
     const src = fs.readFileSync(file, "utf8");
