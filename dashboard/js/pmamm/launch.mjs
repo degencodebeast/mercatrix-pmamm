@@ -1,11 +1,11 @@
 import { h } from "../dom.mjs";
+import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
 import { SETTLE_RULE } from "./launchrun.mjs";
 
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (n) => `$${fmt(n)}`;
-const chip = (label) => h("span", { class: "px-chip" }, String(label).toUpperCase());
 const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
 const stat = (head, text, label, big = false) => h("div", { class: "px-c", "data-label": label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(text)), chip(label));
 const line = (label, text, label2) => h("p", { class: "px-c", "data-label": label2 }, text, " ", chip(label2));

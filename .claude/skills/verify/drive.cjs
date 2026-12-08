@@ -87,8 +87,6 @@ async function labelCheck(page, name) {
       const want = cell.getAttribute("data-label").toUpperCase();
       const seen = (c) => c.getClientRects().length > 0;
       const chip = [...cell.querySelectorAll(".px-chip, .tag.solid")].filter(seen).map((c) => c.textContent.trim());
-      const col = cell.dataset.h && [...document.querySelectorAll(".px-head span")].find((x) => x.firstChild && x.firstChild.textContent === cell.dataset.h);
-      if (col && seen(col)) chip.push(...[...col.querySelectorAll(".px-chip")].map((c) => c.textContent.trim()));
       if (!labels.includes(want) || !chip.some((c) => c.startsWith(want))) out.push(`label ${want} missing a chip: ${n.textContent}`);
     }
     return { out, count: document.querySelectorAll("[data-num]").length };

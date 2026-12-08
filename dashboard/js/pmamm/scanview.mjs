@@ -1,13 +1,12 @@
 import { h, flap } from "../dom.mjs";
+import { chip } from "./chip.mjs";
 import { DEFAULT_ROWS, whyAfterTrade } from "./scan.mjs";
 import { idleAgo, pct, pctFloor, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, STATE_WORD, doneMessage, sentUsdc, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
-const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
 const cell = (head, label, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label }, ...kids, chip(label));
-const colCell = (head, label, attrs, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label, ...attrs }, ...kids, h("span", { class: "px-chip px-chip-col" }, label.toUpperCase()));
-const HEAD_CHIPS = { "Size → price after": "Devnet", "Why flagged": "Live" };
+const colCell = (head, label, attrs, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label, ...attrs }, ...kids, chip(label));
 const num = (text, cls = "") => h("span", { class: `px-n ${cls}`.trim(), "data-num": "" }, text);
 
 function tradeResult(trade) {
@@ -58,7 +57,7 @@ function rowView(row, view) {
   const live = afterPriceUntilNewerScan(trade, view.scannedMs);
   const idle = h("div", { class: "small px-idle" }, "last trade ", num(idleAgo(row.idleMin)), " ago");
   return h("li", { class: "px-row", "data-pda": row.pda },
-    h("div", { class: "px-main" },
+    h("div", { class: "px-main-row" },
       h("div", { class: "px-c px-market", "data-h": "Market" },
         h("b", { class: "px-title", title: row.name || null }, row.title, " ", h("span", { class: "small mono px-mid" }, `#${String(row.marketId).slice(-4)}`)),
         h("div", { class: "px-sub" }, h("a", { class: "mono", id: `acct-${row.pda}`, href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag),
@@ -101,7 +100,7 @@ export function renderScan(view) {
     root.append(h("div", { class: "px-empty", "data-label": "Devnet" }, h("b", {}, "No market is further from fair than its band plus the fee."),
       h("p", { class: "small" }, num(header.flagged), " of ", num(header.open.toLocaleString("en-US")), " open markets flagged. The list refreshes every 15 s. "), chip("Devnet")));
   } else {
-    root.append(h("div", { class: "px-head", "aria-hidden": "true" }, ["Market", "Time left", "Pool", "Our fair ± band", "Gap", "Cheap side", "Size → price after", "Why flagged", ""].map((t) => h("span", { class: "label" }, t, HEAD_CHIPS[t] ? [" ", chip(HEAD_CHIPS[t])] : null))));
+    root.append(h("div", { class: "px-head", "aria-hidden": "true" }, ["Market", "Time left", "Pool", "Our fair ± band", "Gap", "Cheap side", "Size → price after", "Why flagged", ""].map((t) => h("span", { class: "label" }, t))));
     root.append(h("ul", { class: "px-rows" }, shown.map((r) => rowView(r, view))));
     if (rows.length > DEFAULT_ROWS) {
       root.append(h("button", { class: "btn ghost px-more", type: "button", id: "px-more", "aria-expanded": String(view.expanded), onclick: view.onToggle },
