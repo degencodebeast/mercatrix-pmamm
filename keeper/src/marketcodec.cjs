@@ -39,10 +39,11 @@ function i80f48(view, at) {
   return Number(raw / scale) + Number(raw % scale) / FRAC;
 }
 
-// bytes: Uint8Array or Buffer of one account. Throws on a wrong discriminator or a short buffer.
+// bytes: Uint8Array or Buffer of one account. Throws on a wrong discriminator or a buffer that is not exactly DATA_SIZE bytes.
 // Chain times are numbers (unix seconds), reserves and lZero are raw units as numbers, as curve.cjs expects.
 function decodeMarket(bytes) {
   if (bytes.length < MIN_LEN) throw new RangeError("decodeMarket: account too short");
+  if (bytes.length !== DATA_SIZE) throw new RangeError(`decodeMarket: account is ${bytes.length} bytes, expected ${DATA_SIZE}`);
   for (let i = 0; i < DISCRIMINATOR.length; i++) if (bytes[i] !== DISCRIMINATOR[i]) throw new TypeError("decodeMarket: not a Market account");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const key = (f) => base58(bytes.subarray(OFFSET[f], OFFSET[f] + 32));

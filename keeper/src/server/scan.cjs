@@ -117,7 +117,7 @@ function createScanHandler(opts = {}) {
         cached = entry = fresh;
       }
       const body = await entry.promise;
-      send(res, 200, body, { "cache-control": `s-maxage=${CACHE_MS / 1000}`, "x-scan-cache": hit ? "hit" : "miss" });
+      send(res, 200, body, { "cache-control": `s-maxage=${Math.ceil((CACHE_MS - (t - entry.atMs)) / 1000)}`, "x-scan-cache": hit ? "hit" : "miss" });
     } catch (e) { fail(res, e instanceof ScanError ? e.kind : "scan"); }
   };
 }
