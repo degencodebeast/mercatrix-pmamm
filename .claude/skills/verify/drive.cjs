@@ -139,10 +139,14 @@ async function main() {
     const trade = await page.locator(`.px-trade[data-pda="${pda}"]`).innerText().catch(() => "");
     await shot(page, "1-scan-trade-live-done");
     check("trade: Solscan devnet link appears", !!sig, sig ? "" : trade.replace(/\s+/g, " ").slice(0, 160));
-    let after = before;
-    for (let i = 0; sig && i < 40 && after === before; i++) { await page.waitForTimeout(1500); after = await price(pda); }
+    const receipt = await page.evaluate((p) => document.querySelector(`.px-trade[data-pda="${p}"] .px-result`)?.textContent ?? "", pda);
+    const receiptAfter = (receipt.match(/→ ([\d.]+%)\./) || [])[1] || null;
+    const after = await price(pda);
+    check("trade: the row's Pool cell shows the receipt's chain-read after-price, not the cached scan price", !!sig && !!receiptAfter && after === receiptAfter, `cell ${after}, receipt ${receiptAfter}, before ${before}`);
+    const sentUsdc = (trade.match(/buy (?:YES|NO) for ([\d.]+) mUSDC/) || [])[1];
+    const boughtUsdc = (receipt.match(/for ([\d.]+) mUSDC/) || [])[1];
+    check("trade: step 3 shows the size actually sent", !!sig && !!sentUsdc && Number(sentUsdc) === Number(boughtUsdc), `step ${sentUsdc}, receipt ${boughtUsdc}`);
     const burner = await page.evaluate(() => { try { return window.Mercatrix.loadOrCreateBurner(localStorage).publicKey.toBase58(); } catch { return null; } });
-    check("trade: the row's pool price changes on the next scan", !!sig && after !== before, `${before} -> ${after}`);
     check("trade: no page errors", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
     console.log(`trade burner ${burner}`);
     for (const c of calls) console.log(`trade ${c.kind} status ${c.status} signature ${c.sig}`);
@@ -220,7 +224,17 @@ async function main() {
         sponsorerr: { status: "failed", step: 2, error: { kind: "sponsor", address: "5hTrVz4cExampleAddress11111111111111111111" } },
       };
       for (const [name, st] of Object.entries(trades)) {
+        const poolCell = () => page.evaluate((p) => document.querySelector(`.px-row[data-pda="${p}"] [data-h="Pool"] [data-num]`).textContent, row);
+        const gapCell = () => page.evaluate((p) => document.querySelector(`.px-row[data-pda="${p}"] [data-h="Gap"]`).textContent, row);
+        const scanPool = await poolCell();
+        const scanGap = await gapCell();
         await page.evaluate(([p, s]) => window.mxFixture.setTrade(p, s), [row, st]);
+        if (name === "done") {
+          check("trade done: Pool cell shows the chain-read after-price (43.9%) while the scan is older than the trade", (await poolCell()) === "43.9%" && (await gapCell()).startsWith("2.3 pts"), `${await poolCell()} ${await gapCell()}`);
+          check("trade done: step 3 shows the size sent (12.0 mUSDC)", (await page.locator(`.px-trade[data-pda="${row}"]`).innerText()).includes(" for 12.0 mUSDC, max"));
+          await page.evaluate(([p, s]) => window.mxFixture.setTrade(p, s), [row, { ...st, doneAtMs: 0 }]);
+          check("trade done: a scan later than the trade brings the scan price and gap back", (await poolCell()) === scanPool && (await gapCell()) === scanGap, `${await poolCell()} vs ${scanPool}`);
+        }
         const want = { trading: "in progress", done: "Solscan", slippage: "1% worse than the", sponsorerr: "faucet.solana.com" }[name];
         check(`trade state ${name}`, (await page.locator(`.px-trade[data-pda="${row}"]`).innerText()).includes(want));
         await labelCheck(page, `trade ${name}`);
