@@ -55,7 +55,7 @@ const RULE_CASES = [
     rule: "UNTESTED",
     pos: "SOL markets are tested.",
     neg: "SOL: model price, not backtested",
-    reason: "Only one-hour BTC is backtested",
+    reason: "Only BTC at 7, 30 and 60 minutes is backtested",
   },
   {
     rule: "DEMAND",

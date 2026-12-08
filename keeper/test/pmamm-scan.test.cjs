@@ -119,3 +119,14 @@ test("a market whose fair is under 0.1% sorts after every other row, even a test
   const out = orderRows([row("tested-far", true, 0.0005, 0.9), row("plain", false, 0.4, 0.05), row("tested", true, 0.5, 0.1)]);
   assert.deepEqual(out.map((r) => r.id), ["tested", "plain", "tested-far"]);
 });
+
+test("fairBand shows plus or minus inside 0 to 100%, the clamped range when the band crosses an edge", async () => {
+  const { fairBand } = await fmt();
+  assert.deepStrictEqual(fairBand(0.5, 0.013), { fair: "50.0%", band: "± 1.3", clamped: false });
+  assert.strictEqual(fairBand(0.5, 0.013, " pts").band, "± 1.3 pts");
+  const lo = fairBand(0.008, 0.013);
+  assert.strictEqual(lo.fair, "0.8%");
+  assert.strictEqual(lo.band, "(0.0 to 2.1%)");
+  assert.strictEqual(lo.clamped, true);
+  assert.strictEqual(fairBand(0.99, 0.03).band, "(96.0 to 100.0%)");
+});

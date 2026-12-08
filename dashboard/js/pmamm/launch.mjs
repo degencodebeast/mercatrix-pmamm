@@ -391,7 +391,7 @@ function newRun(a) {
 }
 
 const explainer = () => h("p", { class: "px-explain", id: "launch-explain" },
-  h("b", {}, "The problem. "), "On pm-AMM, the creator funds the pool and settles the result. If it opens at a wrong price, traders buy the cheap side and the creator pays. ",
+  h("b", {}, "The problem. "), "On pm-AMM, the creator funds the pool and settles the result. If it opens at a wrong price, traders buy the cheap side and the creator pays. ", h("br", {}),
   h("b", {}, "What Mercatrix does. "), "It opens your pool at a fair BTC price, waits if the exchange feeds disagree or go stale, and settles from Coinbase and Kraken closes anyone can check. Everything here uses Solana devnet test money, and your wallet signs the outcome, not an oracle.");
 
 export function renderLaunch(s, a) {

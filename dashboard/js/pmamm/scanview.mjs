@@ -1,7 +1,7 @@
 import { h, flap } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { DEFAULT_ROWS, reasonSentence, whyAfterTrade } from "./scan.mjs";
-import { idleAgo, pct, pctFloor, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
+import { fairBand, idleAgo, pct, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, STATE_WORD, doneMessage, sentUsdc, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const marketHref = (pda) => `#market/${pda}`;
@@ -49,11 +49,16 @@ export function action(row, trade, view) {
       busy ? "Trading…" : `Trade ${row.side}`));
 }
 
+function fairLine(row) {
+  const fb = fairBand(row.fair.value, row.u.value);
+  return h("span", { class: "px-fairline" }, num(fb.fair), " ", h("span", { class: "px-band" }, num(fb.band)));
+}
+
 function rowView(row, view) {
   const trade = view.trades.get(row.pda);
   const urgent = row.secondsLeft < 120;
   const tag = row.tested
-    ? h("span", { class: "px-tested", title: "One-hour BTC market, tested on 720 events." }, "TESTED")
+    ? h("span", { class: "px-tested", title: "BTC market with 7 to 60 minutes left, the horizons our backtest covers." }, "TESTED")
     : h("span", { class: "px-untested", title: "Not tested on this market type." }, "Model price, not backtested");
   const live = afterPriceUntilNewerScan(trade, view.scannedMs);
   const why = (live ? whyAfterTrade(row, live.after) : row.why).split(/(?<=\.) (?=[A-Z])/);
@@ -64,7 +69,7 @@ function rowView(row, view) {
         h("div", { class: "px-sub" }, h("a", { class: "mono", id: `acct-${row.pda}`, href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag)),
       plain("Time left", h("span", { class: `px-left${urgent ? " accent" : ""}` }, timeLeft(row.secondsLeft)), h("span", { class: "px-idle" }, "last trade ", idleAgo(row.idleMin), " ago")),
       cell("Pool", "Devnet", h("span", { class: "px-pool" }, num(pct(live ? live.after : row.poolPrice.value)))),
-      cell("Our fair ± band", "Live", h("span", { class: "px-fairline" }, num(pctFloor(row.fair.value)), " ", h("span", { class: "px-band" }, "± ", num((row.u.value * 100).toFixed(1))))),
+      cell("Our fair ± band", "Live", fairLine(row)),
       cell("Gap", live ? "Devnet" : "Live", h("span", { class: "px-gap" }, num((Math.abs(live ? live.gapNow : row.gap.value) * 100).toFixed(1)), " pts")),
       h("div", { class: "px-c", "data-h": "Cheap side" }, flap(row.side, { size: "s" })),
       plain("Size → price after", h("span", { class: "px-size" }, sentUsdc(row).toFixed(1), " mUSDC"), h("span", { class: "px-after" }, "→ ", pct(row.priceAfter.value))),
@@ -109,6 +114,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using a sponsored devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks one-hour BTC markets, the length the scanner checks against our backtest (720 events). Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using a sponsored devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks BTC markets with 7 to 60 minutes left, the horizons our backtest covers. Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
   return root;
 }

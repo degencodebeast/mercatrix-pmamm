@@ -2,7 +2,7 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { FEE, whyAfterTrade } from "./scan.mjs";
 import { action, num, tradePanel } from "./scanview.mjs";
-import { idleAgo, pct, pctFloor, shortKey, solscanAccount, timeLeft } from "./format.mjs";
+import { fairBand, idleAgo, pct, shortKey, solscanAccount, timeLeft } from "./format.mjs";
 import { FIRST_TRADE_CAP, afterPriceUntilNewerScan, sentUsdc } from "./trade.mjs";
 
 const SOURCE = { coinbase: "Coinbase", kraken: "Kraken" };
@@ -26,9 +26,10 @@ export function renderMarket(view, pda) {
   const pool = live ? live.after : row.poolPrice.value;
   const gap = live ? live.gapNow : Math.abs(row.gap.value);
   const band = row.u.value;
+  const fb = fairBand(row.fair.value, band);
   const sent = sentUsdc(row);
   const tag = row.tested
-    ? "TESTED. One-hour BTC market, matching our 720-event backtest."
+    ? "TESTED. BTC market with 7 to 60 minutes left, the horizons our backtest covers."
     : "Model price. Not checked against our backtest.";
   return h("section", { class: "px-scan", "aria-label": "Market" },
     back,
@@ -38,7 +39,7 @@ export function renderMarket(view, pda) {
     h("div", { class: "pm-grid" },
       sec("Pool and fair price",
         kv("Pool price", "Devnet", h("span", { class: "pm-big" }, num(pct(pool)))),
-        kv("Our fair price ± band", "Live", h("span", { class: "pm-big px-fair" }, num(pctFloor(row.fair.value)), " ", h("span", { class: "px-band" }, "± ", num((band * 100).toFixed(1)), " pts"))),
+        kv("Our fair price ± band", "Live", h("span", { class: "pm-big px-fair" }, num(fb.fair), " ", h("span", { class: "px-band" }, num(fb.band), fb.clamped ? "" : " pts"))),
         h("p", {}, "Pool price comes from devnet. Fair price estimates the chance the asset finishes above the strike, using EWMA (recent volatility) of 1-minute closes and the mean of Coinbase and Kraken. The band shows how far fair price could be off."),
         spotLine(view.feed, row.asset)),
       sec("The gap",

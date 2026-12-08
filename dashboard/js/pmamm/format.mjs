@@ -1,5 +1,13 @@
 export const pct = (p) => `${(p * 100).toFixed(1)}%`;
 export const pctFloor = (p) => (p < 0.001 ? "< 0.1%" : pct(p));
+// Fair price with its give-or-take band. Inside 0 to 100% it reads "0.8% ± 1.3"; when the band would
+// cross 0% or 100% it reads the clamped range instead, "0.8% (0.0 to 2.1%)", never a negative or >100% chance.
+export function fairBand(fair, u, suffix = "") {
+  const lo = fair - u, hi = fair + u;
+  const clamped = lo < 0 || hi > 1;
+  const band = clamped ? `(${(Math.max(0, lo) * 100).toFixed(1)} to ${(Math.min(1, hi) * 100).toFixed(1)}%)` : `± ${(u * 100).toFixed(1)}${suffix}`;
+  return { fair: pctFloor(fair), band, clamped };
+}
 export const pts = (p) => `${(Math.abs(p) * 100).toFixed(1)} pts`;
 export const usdc = (n) => `${Number(n).toFixed(1)} mUSDC`;
 

@@ -192,15 +192,15 @@ test("sources that disagree mark rows not tradable", async () => {
   assert.match(body.rows[0].blockedReason, /Sources disagree/);
 });
 
-test("under 120 s left is not tradable; tested is true only for BTC with 30 to 120 minutes left", async () => {
+test("under 120 s left is not tradable; tested is true only for BTC with 7 to 60 minutes left", async () => {
   const at = (asset, left) => entry(account({ name: `${asset} > $${asset === "BTC" ? 50000 : asset === "SOL" ? 100 : 3000} at 21:00 UTC`, endTs: NOW_S + left, p: 0.9 }));
-  const w = world({ gpa: [at("BTC", 100), at("BTC", 1799), at("BTC", 1800), at("BTC", 7200), at("BTC", 7201), at("SOL", 3600)] });
+  const w = world({ gpa: [at("BTC", 100), at("BTC", 419), at("BTC", 420), at("BTC", 3600), at("BTC", 3601), at("SOL", 3600)] });
   const rows = JSON.parse((await call(mk(w))).body).rows;
   const by = (asset, left) => rows.find((r) => r.asset === asset && r.secondsLeft === left);
   assert.equal(by("BTC", 100).tradable, false);
   assert.match(by("BTC", 100).blockedReason, /Under 120 s/);
   assert.equal(by("BTC", 100).tested, false);
-  assert.deepEqual([1799, 1800, 7200, 7201].map((l) => by("BTC", l).tested), [false, true, true, false]);
+  assert.deepEqual([419, 420, 3600, 3601].map((l) => by("BTC", l).tested), [false, true, true, false]);
   assert.equal(by("SOL", 3600).tested, false);
   assert.equal(by("SOL", 3600).tradable, true);
 });

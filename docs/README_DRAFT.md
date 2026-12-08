@@ -54,8 +54,8 @@ Devnet only. No mainnet and no real money. [PRODUCT_FRAME.md "Excluded from P0"]
 
 Mercatrix settles the markets it created. Other markets on the scanner resolve only when their own creators act, and 1,428 devnet markets show what happens when they do not. [PROBE_1C.md "Devnet"]
 
-The backtest covers one-hour BTC markets.
-SOL and ETH rows carry the same model with no test behind them, and the scanner marks only BTC markets with 30 to 120 minutes left as tested. [BACKTEST_CALIBRATION.md "Set-up"; ARCHITECTURE_PLAN.md section 14] <!-- claims-ok -->
+The backtest covers BTC markets at 7-, 30- and 60-minute horizons.
+SOL and ETH rows carry the same model with no test behind them, and the scanner marks only BTC markets with 7 to 60 minutes left as tested. [BACKTEST_CALIBRATION.md "Set-up"; ARCHITECTURE_PLAN.md section 14] <!-- claims-ok -->
 
 No creator or trader was interviewed. The demand signal is an inference from public devnet data. [PRODUCT_FRAME.md "Unproved assumptions" #1]
 

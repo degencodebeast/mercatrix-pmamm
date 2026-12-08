@@ -53,7 +53,7 @@ const RULES = [
   },
   {
     id: "UNTESTED",
-    reason: "Only one-hour BTC is backtested",
+    reason: "Only BTC at 7, 30 and 60 minutes is backtested",
     test: (l) =>
       (/\bsol\b/.test(l) || /\beth\b/.test(l) || l.includes("7-min") || l.includes("7 min")) &&
       l.includes("tested") &&
