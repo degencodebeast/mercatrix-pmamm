@@ -248,6 +248,33 @@ test("an unknown send error with no status keeps the intent open until its block
   assert.equal(journal.get(SWAP.intentId).status, "expired");
 });
 
+test("expired only past lastValidBlockHeight + 32: a height from another node may lag the status node", async () => {
+  for (const [height, want] of [[100, "unknown"], [132, "unknown"], [133, "expired"]]) {
+    const { chain, journal } = make({ connection: stubConnection({ landSends: false, height }) });
+    await assert.rejects(chain.swap(SWAP), (e) => (want === "expired" ? e.status === "expired" : /confirmation unknown/.test(e.message)), `height ${height}`);
+    assert.equal(journal.get(SWAP.intentId).status, want === "expired" ? "expired" : "sent", `height ${height}`);
+  }
+});
+
+test("a second lookup that says processed keeps polling until confirmed", async () => {
+  const connection = stubConnection({ landSends: false, height: 200 });
+  const seen = [null, { confirmationStatus: "processed", err: null }, null, { confirmationStatus: "confirmed", err: null }];
+  let lookups = 0;
+  connection.getSignatureStatuses = async () => ({ value: [seen[Math.min(lookups++, seen.length - 1)]] });
+  const { chain, journal } = make({ connection });
+  assert.equal((await chain.swap(SWAP)).status, "confirmed");
+  assert.equal(journal.get(SWAP.intentId).status, "confirmed");
+  assert.equal(lookups, 4);
+});
+
+test("a -32011 error with only the message (no code) also falls back to public devnet", async () => {
+  const connection = stubConnection({ landSends: false });
+  connection.getSignatureStatuses = async () => { throw new Error("failed to get signature status: Transaction history is not available from this node (-32011)"); };
+  const pub = { getSignatureStatuses: async () => ({ value: [{ confirmationStatus: "finalized", err: null }] }) };
+  const chain = createChain({ connection, signer: countingSigner(), journal: createJournal(memoryStore()), client: stubSdk(), publicConnection: () => pub, sleep: async () => {} });
+  assert.equal(typeof (await chain.swap(SWAP)).signature, "string");
+});
+
 test("swap without minOut floors 99% of the quote (fraction .7 rounds down)", async () => {
   const pda = Keypair.generate().publicKey.toBase58();
   const pool = seedPool({ price: 0.3, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });

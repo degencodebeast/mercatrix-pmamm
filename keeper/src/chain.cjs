@@ -22,6 +22,8 @@ const MIN_DURATION_SECS = 360; // 300 s fails on chain with 6012 InvalidDuration
 const SLIPPAGE = 0.99;
 const SETTLE_POLL_MS = 1000;
 const SETTLE_MAX_POLLS = 150;
+// Height and status may come from different nodes (proxy or -32011 fallback); a lagging status node may still show the tx.
+const EXPIRY_MARGIN_BLOCKS = 32;
 
 class ChainError extends Error {
   constructor(message, { signature = null, status = null } = {}) {
@@ -143,7 +145,7 @@ function createChain({
     for (let i = 0; i < SETTLE_MAX_POLLS; i++) {
       const st = await lookupStatus(signature);
       if (landed(st)) return landed(st);
-      if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+      if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) {
         const again = await lookupStatus(signature); // it may have landed between the two reads
         if (landed(again)) return landed(again);
         if (!again) return { status: "expired" };
