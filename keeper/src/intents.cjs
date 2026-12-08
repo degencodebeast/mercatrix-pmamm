@@ -23,6 +23,7 @@ function createJournal(store) {
   return {
     has: (id) => latest.has(id),
     get: (id) => latest.get(id),
+    entries: () => [...latest.values()],
     add(id, fields) {
       if (!STATUSES.includes(fields.status)) throw new TypeError(`journal: unknown status ${fields.status}`);
       const prev = latest.get(id);

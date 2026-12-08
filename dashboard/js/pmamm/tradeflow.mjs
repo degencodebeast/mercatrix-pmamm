@@ -14,6 +14,8 @@ class TradeFail extends Error {
 }
 
 const rawUsdc = (mUsdc) => Math.round(mUsdc * 1e6);
+const MIN_TRADE_RAW = 1_000_000;
+const UNRESOLVED = new Set(["signed", "sent"]);
 
 async function post(fetchFn, url, body) {
   try {
@@ -45,7 +47,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
     try { M = await loadBundle(); } catch { throw new TradeFail("rpc"); }
     const burner = M.loadOrCreateBurner(storage);
     const address = burner.publicKey.toBase58();
-    const amountIn = rawUsdc(row.suggestedUsdc.value);
+    let amountIn = rawUsdc(row.suggestedUsdc.value);
     const direction = DIRECTION[row.side];
     if (!direction || !(amountIn > 0)) throw new TradeFail("failed");
 
@@ -57,19 +59,22 @@ export async function runTrade({ row, nowMs, report, deps }) {
 
       at(2);
       let bal = await read(() => chain.balances());
+      let sponsorRaw = 0;
       if (bal.lamports === 0) {
         const s = await post(fetchFn, `${origin}/api/sponsor`, { pubkey: address });
         if (s.status === 0 || s.status === 502) throw new TradeFail("rpc");
         if (s.status !== 200 && s.status !== 409) throw new TradeFail("sponsor", { address });
+        sponsorRaw = s.status === 200 && s.json.musdc > 0 ? rawUsdc(s.json.musdc) : 0;
         bal = await until(() => read(() => chain.balances()), (b) => b.lamports >= MIN_LAMPORTS, sleep);
         if (bal.lamports < MIN_LAMPORTS) throw new TradeFail("sponsor", { address });
+        if (sponsorRaw) bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= Math.min(amountIn, sponsorRaw), sleep);
       }
-      if (bal.usdc < amountIn) {
+      if (bal.usdc < amountIn && !sponsorRaw) {
         const f = await post(fetchFn, FAUCET_URL, { wallet: address });
-        if (typeof f.json.signature !== "string") throw new TradeFail("faucet");
-        bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= amountIn, sleep);
-        if (bal.usdc < amountIn) throw new TradeFail("faucet");
+        if (typeof f.json.signature === "string") bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= amountIn, sleep);
       }
+      if (bal.usdc < MIN_TRADE_RAW) throw new TradeFail("faucet");
+      amountIn = Math.min(amountIn, bal.usdc);
 
       at(3);
       const readPool = async () => {
@@ -88,6 +93,18 @@ export async function runTrade({ row, nowMs, report, deps }) {
         const now = await readPool();
         return quote(now, clickS).out < minOut ? { poolNow: M.curve.price(now), quote: before } : null;
       };
+      const pending = journal.entries().filter((r) => UNRESOLVED.has(r.status) && r.burner === address && r.pda === row.pda && r.direction === direction && r.amountIn === amountIn);
+      for (const prior of pending) {
+        try {
+          const res = await chain.swap({ pda: row.pda, direction, amountIn, intentId: prior.id });
+          const after = M.curve.price(await readPool());
+          return { side: row.side, usdc: amountIn / 1e6, before, after, gapNow: Math.abs(after - row.fair.value), signature: res.signature };
+        } catch (e) {
+          if (e && e.name === "ChainError" && UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: e.signature });
+          if (!(e && e.name === "ChainError")) throw new TradeFail("rpc");
+        }
+      }
+
       const slipped = await moved();
       if (slipped) throw new TradeFail("slippage", slipped);
 
@@ -102,12 +119,13 @@ export async function runTrade({ row, nowMs, report, deps }) {
       try {
         res = await chain.swap({ pda: row.pda, direction, amountIn, minOut, intentId });
       } catch (e) {
+        if (e && e.name === "ChainError" && UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: e.signature });
         const slip = await moved().catch(() => null);
         if (slip) throw new TradeFail("slippage", slip);
         throw e && e.name === "ChainError" ? new TradeFail("failed") : new TradeFail("rpc");
       }
       const after = M.curve.price(await readPool());
-      return { side: row.side, usdc: row.suggestedUsdc.value, before, after, gapNow: Math.abs(after - row.fair.value), signature: res.signature };
+      return { side: row.side, usdc: amountIn / 1e6, before, after, gapNow: Math.abs(after - row.fair.value), signature: res.signature };
     });
     report({ status: "done", step: 4, done });
   } catch (e) {

@@ -250,7 +250,7 @@ function createChain({
         }
         const sig = await sdk.send.swap(new PublicKey(pda), direction, amountIn, minOut);
         return { signature: requireSignature(sig, "swap"), status: "confirmed", sent: true, minOut, quotedOut };
-      });
+      }, () => ({ burner: signer.publicKey.toBase58(), pda, direction, amountIn }));
     },
 
     resolve: async (pda, side, intentId) => {

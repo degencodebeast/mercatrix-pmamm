@@ -375,3 +375,13 @@ test("recentSignatures looks up transactions in batches of at most 10 and finds 
   assert.deepEqual(seen.map((s) => s.signature), Array.from({ length: 25 }, (_, i) => `sig${i}`));
   assert.ok(seen.every((s) => s.signer === payer.toBase58()));
 });
+
+test("a swap journals its pool, direction, amount and burner on the signed record", async () => {
+  const { chain, journal, signer } = make();
+  await chain.swap(SWAP);
+  const rec = journal.get(SWAP.intentId);
+  assert.equal(rec.pda, SWAP.pda);
+  assert.equal(rec.direction, SWAP.direction);
+  assert.equal(rec.amountIn, SWAP.amountIn);
+  assert.equal(rec.burner, signer.publicKey.toBase58());
+});

@@ -20,7 +20,7 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
 
-function setup({ balances = [{ lamports: 0, usdc: 0 }], pools = [POOL, POOL, POOL], swap, sponsor = 200, faucet = { signature: GOOD_SIG }, fetchThrows = false, storage = memoryStorage() } = {}) {
+function setup({ row = ROW, sponsorMusdc, faucetStatus = 200, balances = [{ lamports: 0, usdc: 0 }], pools = [POOL, POOL, POOL], swap, sponsor = 200, faucet = { signature: GOOD_SIG }, fetchThrows = false, storage = memoryStorage() } = {}) {
   const calls = { fetch: [], swap: [], steps: [], journal: null };
   let b = 0;
   let p = 0;
@@ -42,11 +42,11 @@ function setup({ balances = [{ lamports: 0, usdc: 0 }], pools = [POOL, POOL, POO
     calls.fetch.push(url.split("/").slice(-2).join("/"));
     if (fetchThrows) throw new Error("secret network text");
     const faucetCall = url.includes("faucet");
-    return { status: faucetCall ? 200 : sponsor, json: async () => (faucetCall ? faucet : sponsor === 200 ? { signature: GOOD_SIG } : { error: "sponsor empty" }) };
+    return { status: faucetCall ? faucetStatus : sponsor, json: async () => (faucetCall ? faucet : sponsor === 200 ? { signature: GOOD_SIG, ...(sponsorMusdc ? { musdc: sponsorMusdc } : {}) } : { error: "sponsor empty" }) };
   };
   const reports = [];
   const deps = { loadBundle: async () => M, storage, fetchFn, origin: "http://x.test", sleep: async () => {} };
-  const run = async () => (await flow()).runTrade({ row: ROW, nowMs: NOW, report: (t) => { reports.push(t); calls.steps.push(`${t.status}${t.step}`); }, deps });
+  const run = async (opts = {}) => (await flow()).runTrade({ row, nowMs: opts.nowMs ?? NOW, report: (t) => { reports.push(t); calls.steps.push(`${t.status}${t.step}`); }, deps });
   return { calls, reports, run, storage, last: () => reports[reports.length - 1] };
 }
 
@@ -144,4 +144,132 @@ test("the same click in the same minute reuses its intent; a failed intent gets 
   const retry = setup({ balances: funded, storage: first.storage });
   await retry.run();
   assert.notEqual(retry.calls.swap[0].intentId, id);
+});
+
+const { ChainError } = require("../src/chain.cjs");
+
+function realishSwap(getJournal, { sends = ["unknown"], resume = "unknown" } = {}) {
+  const state = { sends: 0 };
+  const swap = async (a) => {
+    const j = getJournal();
+    const prev = j.get(a.intentId);
+    if (prev) {
+      if (intents.FINAL.has(prev.status)) {
+        if (prev.status === "confirmed") return { signature: prev.signature, status: "confirmed", sent: false };
+        throw new ChainError("final", { signature: prev.signature, status: prev.status });
+      }
+      if (resume === "unknown") throw new ChainError("unresolved", { signature: prev.signature, status: prev.status });
+      j.add(a.intentId, { status: resume });
+      if (resume === "confirmed") return { signature: prev.signature, status: "confirmed", sent: false };
+      throw new ChainError("final", { signature: prev.signature, status: resume });
+    }
+    const outcome = sends[Math.min(state.sends++, sends.length - 1)];
+    const signature = String(state.sends).repeat(88).slice(0, 88);
+    j.add(a.intentId, { status: "sent", signature, burner: "BurnerKey", pda: a.pda, direction: a.direction, amountIn: a.amountIn });
+    if (outcome === "unknown") throw new ChainError("unknown", { signature, status: "sent" });
+    j.add(a.intentId, { status: "confirmed" });
+    return { signature, status: "confirmed", sent: true };
+  };
+  return { state, swap };
+}
+const FUNDED = [{ lamports: 50_000_000, usdc: 20_000_000 }];
+const NEXT_BUCKET = NOW + 61_000;
+
+test("unknown outcome then Try again in a later minute sends no second swap", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal);
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  assert.deepEqual(first.last().error, { kind: "unknown", signature: "1".repeat(88) });
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.equal(fake.state.sends, 1);
+  assert.equal(second.calls.swap[0].intentId, first.calls.swap[0].intentId);
+  assert.equal(second.last().error.kind, "unknown");
+  assert.equal(second.last().error.signature, "1".repeat(88));
+});
+
+test("a pending intent that confirms on resume finishes the trade without a new swap", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal, { resume: "confirmed" });
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.equal(fake.state.sends, 1);
+  assert.equal(second.last().status, "done");
+  assert.equal(second.last().done.signature, "1".repeat(88));
+});
+
+test("a pending intent that resolves failed lets a new attempt send", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal, { sends: ["unknown", "confirmed"], resume: "failed" });
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.equal(fake.state.sends, 2);
+  assert.notEqual(second.calls.swap[1].intentId, first.calls.swap[0].intentId);
+  assert.equal(second.last().status, "done");
+});
+
+test("the unknown state never says failed and links the pending signature", async () => {
+  const { stepStates, STATE_WORD, ERROR_COPY } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
+  const t = { status: "failed", step: 3, error: { kind: "unknown", signature: GOOD_SIG } };
+  const states = stepStates(t);
+  assert.ok(!states.includes("failed"));
+  assert.ok(!STATE_WORD[states[2]].includes("failed"));
+  assert.equal(ERROR_COPY.unknown, "Not confirmed yet. Check Solscan before you try again.");
+});
+
+test("a swap that ends sent and unknown is never labelled slippage, even when the pool moved", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal);
+  const s = setup({ balances: FUNDED, pools: [POOL, POOL, MOVED], swap: fake.swap });
+  cur = s;
+  await s.run();
+  assert.equal(s.last().error.kind, "unknown");
+});
+
+test("sponsor that sends mUSDC with the SOL skips the faucet", async () => {
+  const s = setup({ sponsorMusdc: 10, balances: [{ lamports: 0, usdc: 0 }, { lamports: 50_000_000, usdc: 10_000_000 }] });
+  await s.run();
+  assert.deepEqual(s.calls.fetch, ["api/sponsor"]);
+  assert.equal(s.calls.swap[0].amountIn, 10_000_000);
+  assert.equal(s.last().status, "done");
+});
+
+test("sponsor mUSDC below the suggested size caps the trade at the balance and skips the faucet", async () => {
+  const s = setup({ sponsorMusdc: 5, balances: [{ lamports: 0, usdc: 0 }, { lamports: 50_000_000, usdc: 5_000_000 }] });
+  await s.run();
+  assert.deepEqual(s.calls.fetch, ["api/sponsor"]);
+  assert.equal(s.calls.swap[0].amountIn, 5_000_000);
+  assert.equal(s.last().done.usdc, 5);
+});
+
+test("sponsor 409 with no mUSDC tries the faucet; both failing shows the faucet state", async () => {
+  const ok = setup({ sponsor: 409, balances: [{ lamports: 0, usdc: 0 }, { lamports: 50_000_000, usdc: 0 }, { lamports: 50_000_000, usdc: 20_000_000 }] });
+  await ok.run();
+  assert.deepEqual(ok.calls.fetch, ["api/sponsor", "api/faucet"]);
+  assert.equal(ok.last().status, "done");
+  const bad = setup({ sponsor: 409, faucet: {}, balances: [{ lamports: 0, usdc: 0 }, { lamports: 50_000_000, usdc: 0 }] });
+  await bad.run();
+  assert.deepEqual(bad.last(), { status: "failed", step: 2, error: { kind: "faucet" } });
+});
+
+test("a balance between 1 mUSDC and the suggested size caps the trade; under 1 mUSDC stops", async () => {
+  const cap = setup({ faucet: {}, balances: [{ lamports: 50_000_000, usdc: 4_000_000 }] });
+  await cap.run();
+  assert.equal(cap.calls.swap[0].amountIn, 4_000_000);
+  assert.equal(cap.last().done.usdc, 4);
+  const low = setup({ faucet: {}, balances: [{ lamports: 50_000_000, usdc: 500_000 }] });
+  await low.run();
+  assert.deepEqual(low.last().error, { kind: "faucet" });
+  assert.equal(low.calls.swap.length, 0);
 });

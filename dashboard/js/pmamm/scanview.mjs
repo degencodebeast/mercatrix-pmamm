@@ -29,7 +29,7 @@ function tradePanel(row, trade, view) {
       e.kind === "slippage"
         ? h("p", {}, slippageMessage(e))
         : ERROR_COPY[e.kind]
-        ? h("p", {}, ERROR_COPY[e.kind])
+        ? h("p", {}, ERROR_COPY[e.kind], e.kind === "unknown" && e.signature ? [" ", h("a", { href: solscanTx(e.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(e.signature)}, Solscan ↗`)] : null)
         : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " and paste your address: ", h("span", { class: "mono" }, e.address || ""), "."),
       h("button", { class: "btn ghost", type: "button", id: `retry-${row.pda}`, onclick: () => view.onRetry(row.pda) }, "Try again")));
   }
@@ -107,6 +107,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC."));
   return root;
 }
