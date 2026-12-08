@@ -328,3 +328,41 @@ test("a landed first trade that spent the balance resumes to its result instead 
   assert.equal(second.last().status, "done");
   assert.equal(second.last().done.signature, "1".repeat(88));
 });
+
+test("a plain error after the swap was sent is unknown with its signature, not rpc", async () => {
+  let cur;
+  const swap = async (a) => {
+    cur.calls.journal.add(a.intentId, { status: "sent", signature: GOOD_SIG, burner: "BurnerKey", pda: a.pda, direction: a.direction, amountIn: a.amountIn });
+    throw new Error("getSignatureStatuses down");
+  };
+  const s = setup({ balances: FUNDED, swap });
+  cur = s;
+  await s.run();
+  assert.deepEqual(s.last().error, { kind: "unknown", signature: GOOD_SIG });
+});
+
+test("a ChainError with no status while resuming is unknown, not a fresh send", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal);
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: async () => { throw new ChainError("validation"); } });
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.deepEqual(second.last().error, { kind: "unknown", signature: "1".repeat(88) });
+  assert.equal(second.calls.swap.length, 1);
+});
+
+test("a second click in the same minute after a confirmed trade sends a new swap with a new intent id", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal, { sends: ["confirmed"] });
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run();
+  assert.equal(fake.state.sends, 2);
+  assert.notEqual(second.calls.swap[0].intentId, first.calls.swap[0].intentId);
+  assert.equal(second.last().done.signature, "2".repeat(88));
+});

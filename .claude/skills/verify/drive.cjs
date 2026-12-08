@@ -264,7 +264,18 @@ async function main() {
       }
       page = await open({ width: 390, height: 844 }, fx("list"));
       await shot(page, "1-scan-390");
+      check("390px list has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.close();
+      for (const name of ["done", "unknown", "faucet"]) {
+        page = await open({ width: 390, height: 844 }, fx("list"));
+        const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
+        await page.evaluate((o) => window.mxFixture.setOutcome(o), name);
+        await page.click(`#trade-${pda}`);
+        await page.locator(`.px-trade[data-pda="${pda}"]`).waitFor();
+        check(`390px ${name} trade state has no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await shot(page, `1-scan-390-${name}`);
+        await page.close();
+      }
       for (const bad of ["?scan=https://evil.test/scan.json", "?scan=/api/rpc&state=/data/x.json", "?scan=/tests/../api/rpc"]) {
         page = await open(D, bad, "", true);
         check(`crafted param ${bad} is ignored`, await page.evaluate(() => !window.mxFixture && !document.body.innerText.includes("RECORDED DATA")));

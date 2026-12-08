@@ -77,7 +77,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
           const res = await chain.swap({ pda: row.pda, direction, amountIn: prior.amountIn, intentId: prior.id });
           return await settled(before, prior.amountIn, res.signature);
         } catch (e) {
-          if (!(e && e.name === "ChainError") || UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: (e && e.signature) || prior.signature });
+          if (!(e && e.name === "ChainError" && (e.status === "failed" || e.status === "expired"))) throw new TradeFail("unknown", { signature: (e && e.signature) || prior.signature });
         }
       }
 
@@ -118,13 +118,15 @@ export async function runTrade({ row, nowMs, report, deps }) {
       for (let attempt = 0; attempt < 100; attempt++) {
         intentId = await M.intents.intentId(address, row.pda, bucket * 100 + attempt, row.side, amountIn);
         const prior = journal.get(intentId);
-        if (!prior || !FINAL.has(prior.status) || prior.status === "confirmed") break;
+        if (!prior || !FINAL.has(prior.status)) break;
       }
       let res;
       try {
         res = await chain.swap({ pda: row.pda, direction, amountIn, minOut, intentId });
       } catch (e) {
         if (e && e.name === "ChainError" && UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: e.signature });
+        const rec = journal.get(intentId);
+        if (rec && UNRESOLVED.has(rec.status)) throw new TradeFail("unknown", { signature: rec.signature });
         const slip = await moved().catch(() => null);
         if (slip) throw new TradeFail("slippage", slip);
         throw e && e.name === "ChainError" ? new TradeFail("failed") : new TradeFail("rpc");
