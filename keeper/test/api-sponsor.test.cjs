@@ -3,8 +3,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { Readable } = require("node:stream");
-const { createSponsorHandler, DRIP, FEE, FLOOR } = require("../src/server/sponsor.cjs");
-const { b58encode, b58decode } = require("../src/server/_lib/solana.cjs");
+const { PublicKey, SystemProgram } = require("@solana/web3.js");
+const spl = require("@solana/spl-token");
+const { createSponsorHandler, DRIP, FEE, FLOOR, ATA_RENT, MUSDC_DROP } = require("../src/server/sponsor.cjs");
+const { b58encode, b58decode, ataAddress, MUSDC_MINT } = require("../src/server/_lib/solana.cjs");
 const { scanText } = require("../src/secretscan.cjs");
 const { build } = require("../scripts/build-dashboard.cjs");
 const fs = require("node:fs");
@@ -29,29 +31,70 @@ process.env.VERCEL = "1";
 const seen = [];
 const recentSigs = (n, age) => Array.from({ length: n }, (_, i) => ({ signature: `s${i}`, blockTime: NOW / 1000 - age, err: null }));
 
-function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [] } = {}) {
-  const st = { bal: { [SP.address]: sponsorBal }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [], genesis: DEVNET_GENESIS };
+const MINT = new PublicKey(MUSDC_MINT);
+const ataOf = (owner) => spl.getAssociatedTokenAddressSync(MINT, new PublicKey(owner), true).toBase58();
+const USDC = 1_000_000;
+
+function decodeTx(tx) {
+  let o = 0;
+  assert.equal(tx[o++], 1);
+  const sig = tx.subarray(o, o + 64); o += 64;
+  const msg = tx.subarray(o);
+  const header = [tx[o], tx[o + 1], tx[o + 2]]; o += 3;
+  const nKeys = tx[o++];
+  const keys = [];
+  for (let i = 0; i < nKeys; i++) { keys.push(new PublicKey(tx.subarray(o, o + 32))); o += 32; }
+  o += 32;
+  const nIx = tx[o++];
+  const ixs = [];
+  for (let i = 0; i < nIx; i++) {
+    const programIdx = tx[o++];
+    const nAcc = tx[o++];
+    const accs = [...tx.subarray(o, o + nAcc)]; o += nAcc;
+    const len = tx[o++];
+    const data = Buffer.from(tx.subarray(o, o + len)); o += len;
+    ixs.push({ programIdx, accs, data });
+  }
+  assert.equal(o, tx.length);
+  const [nSig, nRoRoSigned, nRoUnsigned] = header;
+  const meta = (i) => ({ isSigner: i < nSig, isWritable: i < nSig - nRoRoSigned || (i >= nSig && i < keys.length - nRoUnsigned) });
+  const resolved = ixs.map((x) => ({ programId: keys[x.programIdx], keys: x.accs.map((a) => ({ pubkey: keys[a], ...meta(a) })), data: x.data }));
+  return { sig, msg, header, keys, ixs: resolved };
+}
+const sameIx = (got, want) => {
+  assert.equal(got.programId.toBase58(), want.programId.toBase58());
+  // Writability is per message, so a key the builder marks writable must be writable here; the reverse can differ.
+  assert.deepEqual(got.keys.map((k) => [k.pubkey.toBase58(), k.isSigner]), want.keys.map((k) => [k.pubkey.toBase58(), k.isSigner]));
+  want.keys.forEach((k, i) => { if (k.isWritable) assert.ok(got.keys[i].isWritable, `key ${i} must be writable`); });
+  assert.equal(got.data.toString("hex"), Buffer.from(want.data).toString("hex"));
+};
+
+function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [], sponsorTok = 200 * USDC } = {}) {
+  const st = { bal: { [SP.address]: sponsorBal }, tok: { [ataOf(SP.address)]: sponsorTok }, sigs: { [SP.address]: [...sponsorSigs] }, sent: [], urls: [], genesis: DEVNET_GENESIS };
   const f = async (url, init) => {
     st.urls.push(String(url));
     const { method, params, id } = JSON.parse(init.body);
     let result;
     if (method === "getBalance") result = { value: st.bal[params[0]] || 0 };
-    else if (method === "getSignaturesForAddress") result = (st.sigs[params[0]] || []).slice(0, params[1].limit);
+    else if (method === "getTokenAccountBalance") {
+      if (!(params[0] in st.tok)) return { status: 200, text: async () => JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32602, message: "could not find account" } }) };
+      result = { value: { amount: String(st.tok[params[0]]), decimals: 6 } };
+    } else if (method === "getSignaturesForAddress") result = (st.sigs[params[0]] || []).slice(0, params[1].limit);
     else if (method === "getGenesisHash") result = st.genesis;
     else if (method === "getLatestBlockhash") result = { value: { blockhash: b58encode(Buffer.alloc(32, 7)) } };
     else if (method === "getSignatureStatuses") result = { value: [{ confirmationStatus: "confirmed" }] };
     else if (method === "sendTransaction") {
-      const tx = Buffer.from(params[0], "base64");
-      const sig = tx.subarray(1, 65), msg = tx.subarray(65);
+      const d = decodeTx(Buffer.from(params[0], "base64"));
       const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), SP.pub]);
-      assert.ok(crypto.verify(null, msg, crypto.createPublicKey({ key: spki, format: "der", type: "spki" }), sig));
-      assert.equal(msg.readBigUInt64LE(msg.length - 8), 50_000_000n);
-      assert.ok(msg.subarray(4, 36).equals(SP.pub));
-      const to = b58encode(msg.subarray(36, 68));
-      const name = b58encode(sig);
-      st.sent.push({ to, name });
+      assert.ok(crypto.verify(null, d.msg, crypto.createPublicKey({ key: spki, format: "der", type: "spki" }), d.sig));
+      assert.equal(d.ixs.length, 3);
+      const to = d.ixs[0].keys[1].pubkey.toBase58();
+      const name = b58encode(d.sig);
+      st.sent.push({ to, name, tx: d });
       st.bal[to] = 50_000_000;
-      st.bal[SP.address] -= 50_005_000;
+      st.tok[ataOf(to)] = (st.tok[ataOf(to)] || 0) + MUSDC_DROP;
+      st.tok[ataOf(SP.address)] -= MUSDC_DROP;
+      st.bal[SP.address] -= 50_005_000 + 2_039_280;
       st.sigs[to] = [{ signature: name, blockTime: NOW / 1000, err: null }];
       st.sigs[SP.address].unshift({ signature: name, blockTime: NOW / 1000, err: null });
       result = name;
@@ -147,12 +190,12 @@ test("twenty drips pass and the next is refused", async () => {
 });
 
 test("low sponsor balance is refused at the exact floor", async () => {
-  const low = chain({ sponsorBal: 0.1 * SOL + 50_000_000 + 5000 - 1 });
+  const low = chain({ sponsorBal: FLOOR + DRIP + FEE + ATA_RENT - 1 });
   const r = await drip(mk(low), fresh());
   assert.equal(r.status, 503);
   assert.deepEqual(JSON.parse(r.body), { error: "sponsor empty" });
   assert.equal(low.st.sent.length, 0);
-  const edge = chain({ sponsorBal: 0.1 * SOL + 50_000_000 + 5000 });
+  const edge = chain({ sponsorBal: FLOOR + DRIP + FEE + ATA_RENT });
   assert.equal((await drip(mk(edge), fresh())).status, 200);
 });
 
@@ -352,7 +395,7 @@ const jitter = (f) => {
 };
 
 test("100 concurrent drips send exactly the allowed number: balance floor and hourly cap hold under jitter", async () => {
-  const X = DRIP + FEE;
+  const X = DRIP + FEE + ATA_RENT;
   for (let round = 0; round < 3; round++) {
     const f = chain({ sponsorBal: FLOOR + 2 * X + 1 });
     const h = mk(jitter(f));
@@ -409,15 +452,16 @@ test("upstream returns a non-devnet genesis hash: fixed 503 and no send anywhere
 test("sends the node does not show yet still count toward the floor and the hourly cap", async () => {
   const lagging = (f) => {
     const g = async (url, init) => {
-      const before = { bal: f.st.bal[SP.address], sigs: [...f.st.sigs[SP.address]] };
+      const A = ataOf(SP.address);
+      const before = { bal: f.st.bal[SP.address], tok: f.st.tok[A], sigs: [...f.st.sigs[SP.address]] };
       const r = await f(url, init);
-      if (JSON.parse(init.body).method === "sendTransaction") { f.st.bal[SP.address] = before.bal; f.st.sigs[SP.address] = before.sigs; }
+      if (JSON.parse(init.body).method === "sendTransaction") { f.st.bal[SP.address] = before.bal; f.st.tok[A] = before.tok; f.st.sigs[SP.address] = before.sigs; }
       return r;
     };
     g.st = f.st;
     return g;
   };
-  const low = lagging(chain({ sponsorBal: FLOOR + 2 * (DRIP + FEE) + 1 }));
+  const low = lagging(chain({ sponsorBal: FLOOR + 2 * (DRIP + FEE + ATA_RENT) + 1 }));
   const a = mk(low);
   const floor = [];
   for (let i = 0; i < 3; i++) floor.push((await drip(a, fresh(), `10.0.0.${i}`)).status);
@@ -429,4 +473,106 @@ test("sends the node does not show yet still count toward the floor and the hour
   for (let i = 0; i < 3; i++) cap.push((await drip(b, fresh(), `10.0.1.${i}`)).status);
   assert.deepEqual(cap, [200, 200, 429]);
   assert.equal(busy.st.sent.length, 2);
+});
+
+const MUSDC_MINT_ID = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+
+test("the signed tx holds exactly three instructions, byte-equal to the system program and spl-token builders", async () => {
+  const f = chain();
+  const to = fresh();
+  const r = await drip(mk(f), to);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), { signature: f.st.sent[0].name, musdc: MUSDC_DROP / 1e6 });
+  assert.equal(typeof JSON.parse(r.body).musdc, "number");
+  const sponsor = new PublicKey(SP.address), burner = new PublicKey(to), mint = new PublicKey(MUSDC_MINT_ID);
+  assert.equal(MUSDC_MINT, MUSDC_MINT_ID);
+  const burnerAta = spl.getAssociatedTokenAddressSync(mint, burner, true), sponsorAta = spl.getAssociatedTokenAddressSync(mint, sponsor);
+  const { ixs, header } = f.st.sent[0].tx;
+  assert.deepEqual(header, [1, 0, 4]);
+  const writable = f.st.sent[0].tx.keys.map((k, i) => [k.toBase58(), i < 4]);
+  assert.deepEqual(writable.filter(([, w]) => w).map(([k]) => k), [sponsor, burner, burnerAta, sponsorAta].map((k) => k.toBase58()));
+  assert.equal(ixs.length, 3);
+  sameIx(ixs[0], SystemProgram.transfer({ fromPubkey: sponsor, toPubkey: burner, lamports: 50_000_000 }));
+  sameIx(ixs[1], spl.createAssociatedTokenAccountIdempotentInstruction(sponsor, burnerAta, burner, mint));
+  sameIx(ixs[2], spl.createTransferCheckedInstruction(sponsorAta, mint, burnerAta, sponsor, BigInt(MUSDC_DROP), 6));
+  assert.equal(f.st.tok[burnerAta.toBase58()], MUSDC_DROP);
+});
+
+test("ataAddress equals the spl-token and web3.js derivations for many owners", () => {
+  for (let i = 0; i < 40; i++) {
+    const o = crypto.randomBytes(32);
+    assert.equal(b58encode(ataAddress(o, b58decode(MUSDC_MINT_ID))), spl.getAssociatedTokenAddressSync(MINT, new PublicKey(o), true).toBase58());
+  }
+});
+
+test("the ATA rent constant is the rent-exempt minimum for a 165 byte token account", () => {
+  assert.equal(ATA_RENT, (128 + spl.ACCOUNT_SIZE) * 3480 * 2);
+  assert.equal(MUSDC_DROP, 5_000_000);
+});
+
+test("a sponsor with less than one drip of mUSDC is refused with a fixed 503 and no send", async () => {
+  const low = chain({ sponsorTok: MUSDC_DROP - 1 });
+  const r = await drip(mk(low), fresh());
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "sponsor empty" });
+  assert.equal(low.st.sent.length, 0);
+  const edge = chain({ sponsorTok: MUSDC_DROP });
+  assert.equal((await drip(mk(edge), fresh())).status, 200);
+});
+
+test("a sponsor with no mUSDC account is refused, not crashed", async () => {
+  const f = chain();
+  delete f.st.tok[ataOf(SP.address)];
+  const r = await drip(mk(f), fresh());
+  assert.ok([502, 503].includes(r.status));
+  assert.equal(f.st.sent.length, 0);
+});
+
+test("100 concurrent drips keep the mUSDC floor and the SOL floor together", async () => {
+  for (let round = 0; round < 3; round++) {
+    const f = chain({ sponsorBal: 50 * SOL, sponsorTok: 3 * MUSDC_DROP + 1 });
+    const h = mk(jitter(f));
+    const rs = await Promise.all(Array.from({ length: 100 }, () => drip(h, fresh())));
+    assert.equal(rs.filter((r) => r.status === 200).length, 3);
+    assert.ok(f.st.tok[ataOf(SP.address)] >= 0);
+  }
+  const f = chain({ sponsorBal: FLOOR + 2 * (DRIP + FEE + ATA_RENT) + 1, sponsorTok: 50 * MUSDC_DROP });
+  const h = mk(jitter(f));
+  const rs = await Promise.all(Array.from({ length: 100 }, () => drip(h, fresh())));
+  assert.equal(rs.filter((r) => r.status === 200).length, 2);
+  assert.ok(f.st.bal[SP.address] >= FLOOR);
+});
+
+test("unseen sends count toward the mUSDC floor", async () => {
+  const f = chain({ sponsorTok: 2 * MUSDC_DROP });
+  const A = ataOf(SP.address);
+  const g = async (url, init) => {
+    const before = f.st.tok[A], bal = f.st.bal[SP.address], sigs = [...f.st.sigs[SP.address]];
+    const r = await f(url, init);
+    if (JSON.parse(init.body).method === "sendTransaction") { f.st.tok[A] = before; f.st.bal[SP.address] = bal; f.st.sigs[SP.address] = sigs; }
+    return r;
+  };
+  g.st = f.st;
+  const h = mk(g);
+  const out = [];
+  for (let i = 0; i < 3; i++) out.push((await drip(h, fresh(), `10.1.0.${i}`)).status);
+  assert.deepEqual(out, [200, 200, 503]);
+});
+
+test("two concurrent drips for one pubkey on a chain that never shows the burner send exactly once", async () => {
+  for (let round = 0; round < 20; round++) {
+    const f = chain();
+    const g = async (url, init) => {
+      const r = await f(url, init);
+      if (JSON.parse(init.body).method === "sendTransaction") for (const s of f.st.sent) { delete f.st.bal[s.to]; delete f.st.sigs[s.to]; }
+      return r;
+    };
+    g.st = f.st;
+    const h = mk(jitter(g));
+    const to = fresh();
+    const rs = await Promise.all([drip(h, to, "10.2.0.1"), drip(h, to, "10.2.0.2")]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(f.st.sent.length, 1);
+    assert.equal(f.st.bal[to], undefined);
+  }
 });
