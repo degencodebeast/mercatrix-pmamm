@@ -34,15 +34,15 @@ async function main() {
   };
   const burnerAta = b58encode(ataAddress(b58decode(burner), b58decode(MUSDC_MINT)));
   let lamports = null, units = null;
-  for (let i = 0; i < 15 && !(lamports === 50_000_000 && units === 10_000_000); i++) {
+  for (let i = 0; i < 15 && !(lamports === 50_000_000 && units === 5_000_000); i++) {
     lamports = (await rpc("getBalance", [burner, { commitment: "confirmed" }]))?.value ?? null;
     const t = await rpc("getTokenAccountBalance", [burnerAta, { commitment: "confirmed" }]);
     units = t ? Number(t.value.amount) : null;
-    if (!(lamports === 50_000_000 && units === 10_000_000)) await new Promise((r2) => setTimeout(r2, 1000));
+    if (!(lamports === 50_000_000 && units === 5_000_000)) await new Promise((r2) => setTimeout(r2, 1000));
   }
   const second = await ask();
   server.close();
-  const pass = first.status === 200 && typeof first.signature === "string" && lamports === 50_000_000 && units === 10_000_000 && first.musdc === 10 && second.status === 409 && !second.signature;
+  const pass = first.status === 200 && typeof first.signature === "string" && lamports === 50_000_000 && units === 5_000_000 && first.musdc === 5 && second.status === 409 && !second.signature;
   console.log(`first   status ${first.status}  signature ${first.signature || "none"}${first.error ? `  error ${first.error}` : ""}`);
   console.log(`balance ${lamports === null ? "unknown" : lamports / 1e9} SOL`);
   console.log(`mUSDC   ${units === null ? "unknown" : units / 1e6} (response musdc ${first.musdc})`);

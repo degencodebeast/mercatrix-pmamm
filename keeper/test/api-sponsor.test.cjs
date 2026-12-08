@@ -93,8 +93,8 @@ function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [], sponsorTok = 200 * US
       const name = b58encode(d.sig);
       st.sent.push({ to, name, tx: d });
       st.bal[to] = 50_000_000;
-      st.tok[ataOf(to)] = (st.tok[ataOf(to)] || 0) + 10_000_000;
-      st.tok[ataOf(SP.address)] -= 10_000_000;
+      st.tok[ataOf(to)] = (st.tok[ataOf(to)] || 0) + MUSDC_DROP;
+      st.tok[ataOf(SP.address)] -= MUSDC_DROP;
       st.bal[SP.address] -= 50_005_000 + 2_039_280;
       st.sigs[to] = [{ signature: name, blockTime: NOW / 1000, err: null }];
       st.sigs[SP.address].unshift({ signature: name, blockTime: NOW / 1000, err: null });
@@ -483,7 +483,7 @@ test("the signed tx holds exactly three instructions, byte-equal to the system p
   const to = fresh();
   const r = await drip(mk(f), to);
   assert.equal(r.status, 200);
-  assert.deepEqual(JSON.parse(r.body), { signature: f.st.sent[0].name, musdc: 10 });
+  assert.deepEqual(JSON.parse(r.body), { signature: f.st.sent[0].name, musdc: MUSDC_DROP / 1e6 });
   assert.equal(typeof JSON.parse(r.body).musdc, "number");
   const sponsor = new PublicKey(SP.address), burner = new PublicKey(to), mint = new PublicKey(MUSDC_MINT_ID);
   assert.equal(MUSDC_MINT, MUSDC_MINT_ID);
@@ -495,8 +495,8 @@ test("the signed tx holds exactly three instructions, byte-equal to the system p
   assert.equal(ixs.length, 3);
   sameIx(ixs[0], SystemProgram.transfer({ fromPubkey: sponsor, toPubkey: burner, lamports: 50_000_000 }));
   sameIx(ixs[1], spl.createAssociatedTokenAccountIdempotentInstruction(sponsor, burnerAta, burner, mint));
-  sameIx(ixs[2], spl.createTransferCheckedInstruction(sponsorAta, mint, burnerAta, sponsor, 10_000_000n, 6));
-  assert.equal(f.st.tok[burnerAta.toBase58()], 10 * USDC);
+  sameIx(ixs[2], spl.createTransferCheckedInstruction(sponsorAta, mint, burnerAta, sponsor, BigInt(MUSDC_DROP), 6));
+  assert.equal(f.st.tok[burnerAta.toBase58()], MUSDC_DROP);
 });
 
 test("ataAddress equals the spl-token and web3.js derivations for many owners", () => {
@@ -508,10 +508,10 @@ test("ataAddress equals the spl-token and web3.js derivations for many owners", 
 
 test("the ATA rent constant is the rent-exempt minimum for a 165 byte token account", () => {
   assert.equal(ATA_RENT, (128 + spl.ACCOUNT_SIZE) * 3480 * 2);
-  assert.equal(MUSDC_DROP, 10_000_000);
+  assert.equal(MUSDC_DROP, 5_000_000);
 });
 
-test("a sponsor with less than 10 mUSDC is refused with a fixed 503 and no send", async () => {
+test("a sponsor with less than one drip of mUSDC is refused with a fixed 503 and no send", async () => {
   const low = chain({ sponsorTok: MUSDC_DROP - 1 });
   const r = await drip(mk(low), fresh());
   assert.equal(r.status, 503);

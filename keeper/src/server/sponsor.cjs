@@ -6,7 +6,7 @@ const { b58decode, b58encode, parsePubkey, loadSecret, ataAddress, dripTx, MUSDC
 
 const DRIP = 50_000_000;
 const FEE = 5000;
-const MUSDC_DROP = 10_000_000;
+const MUSDC_DROP = 5_000_000;
 const MUSDC_DECIMALS = 6;
 // Rent-exempt minimum for a 165 byte token account: (128 + 165) * 3480 * 2.
 const ATA_RENT = 2_039_280;
