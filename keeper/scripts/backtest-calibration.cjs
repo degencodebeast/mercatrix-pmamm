@@ -44,39 +44,53 @@ async function fetchAll() {
   console.log(`fetched ${c.length} candles (${((c.length / (DAYS * 1440)) * 100).toFixed(1)}% of minutes), ${dvol.length} DVOL hours`);
 }
 
-function run(out) {
-  const c = JSON.parse(fs.readFileSync(path.join(DIR, "candles.json"), "utf8")).rows;
-  const dv = JSON.parse(fs.readFileSync(path.join(DIR, "dvol.json"), "utf8")).rows;
+// Pure: candles [[ts, close]] (ts = minute start, close at ts + 60) and DVOL rows [[ts, close]] in time order.
+// For each start hour h, inputs use only data known at h; the outcome uses the close at h + 3600.
+function events(c, dv) {
   const close = new Map(c);
   const dvolAt = (ts) => { let best = null; for (const [t, v] of dv) { if (t <= ts) best = v; else break; } return best; };
-  // EWMA over 1-minute returns, as the keeper (prior 50%, 15 min half-life). sigmaAt[ts] = value known at ts.
   let rate = 0.25 / YEAR, last = null; const sigmaAt = new Map();
   const hl = 900;
   for (const [ts, px] of c) {
     if (last && ts > last[0]) { const dt = ts - last[0], r = Math.log(px / last[1]), d = 0.5 ** (dt / hl); rate = d * rate + (1 - d) * (r * r / dt); }
     last = [ts, px]; sigmaAt.set(ts, Math.max(0.2, Math.sqrt(rate * YEAR)));
   }
-  const Z = [-2, -1, -0.5, 0.5, 1, 2], clip = (p) => Math.min(0.999, Math.max(0.001, p));
+  const Z = [-2, -1, -0.5, 0.5, 1, 2];
   const prob = (S, K, sg) => { const s = sg * Math.sqrt(3600 / YEAR); return N(Math.log(S / K) / s - s / 2); };
-  const models = ["fifty", "flat", "ewma", "blend"], per = { brier: {}, logloss: {} }, rel = Array.from({ length: 10 }, () => ({ n: 0, p: 0, y: 0 }));
-  for (const m of models) { per.brier[m] = []; per.logloss[m] = []; }
-  const first = c[0][0] + 3600; // one hour of EWMA warm-up
-  let events = 0, skipped = 0;
+  const out = [];
+  const first = c[0][0] + 3600;
   for (let h = Math.ceil(first / 3600) * 3600; h + 3600 <= c[c.length - 1][0]; h += 3600) {
     const S0 = close.get(h - 60), S1 = close.get(h + 3540), sE = sigmaAt.get(h - 60), iv = dvolAt(h - 60);
-    if (!S0 || !S1 || !sE || !iv) { skipped++; continue; }
+    if (!S0 || !S1 || !sE || !iv) { out.push({ h, skipped: true }); continue; }
     const sI = iv / 100, vE = (0.2 * sE) ** 2, vI = (0.1 * sI) ** 2, sB = (sE / vE + sI / vI) / (1 / vE + 1 / vI);
     const s1h = sB * Math.sqrt(3600 / YEAR);
+    const strikes = Z.map((z) => S0 * Math.exp(z * s1h));
+    const preds = strikes.map((K) => ({ K, fifty: 0.5, flat: prob(S0, K, 0.5), ewma: prob(S0, K, sE), blend: prob(S0, K, sB) }));
+    out.push({ h, skipped: false, inputs: { S0, sE, iv }, preds, outcomes: strikes.map((K) => (S1 >= K ? 1 : 0)) });
+  }
+  return out;
+}
+
+function run(out) {
+  const c = JSON.parse(fs.readFileSync(path.join(DIR, "candles.json"), "utf8")).rows;
+  const dv = JSON.parse(fs.readFileSync(path.join(DIR, "dvol.json"), "utf8")).rows;
+  const clip = (p) => Math.min(0.999, Math.max(0.001, p));
+  const models = ["fifty", "flat", "ewma", "blend"], per = { brier: {}, logloss: {} }, rel = Array.from({ length: 10 }, () => ({ n: 0, p: 0, y: 0 }));
+  for (const m of models) { per.brier[m] = []; per.logloss[m] = []; }
+  const ev = events(c, dv);
+  let n = 0, skipped = 0;
+  for (const e of ev) {
+    if (e.skipped) { skipped++; continue; }
     const acc = {}; for (const m of models) acc[m] = { b: 0, l: 0 };
-    for (const z of Z) {
-      const K = S0 * Math.exp(z * s1h), y = S1 >= K ? 1 : 0;
-      const p = { fifty: 0.5, flat: prob(S0, K, 0.5), ewma: prob(S0, K, sE), blend: prob(S0, K, sB) };
+    e.preds.forEach((p, k) => {
+      const y = e.outcomes[k];
       for (const m of models) { const q = clip(p[m]); acc[m].b += (q - y) ** 2; acc[m].l += -(y * Math.log(q) + (1 - y) * Math.log(1 - q)); }
       const bin = Math.min(9, Math.floor(p.blend * 10)); rel[bin].n++; rel[bin].p += p.blend; rel[bin].y += y;
-    }
-    for (const m of models) { per.brier[m].push(acc[m].b / Z.length); per.logloss[m].push(acc[m].l / Z.length); }
-    events++;
+    });
+    for (const m of models) { per.brier[m].push(acc[m].b / e.preds.length); per.logloss[m].push(acc[m].l / e.preds.length); }
+    n++;
   }
+  const events_ = n;
   const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
   const se = (v) => { const m = mean(v); return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1) / v.length); };
   const summary = {};
@@ -88,13 +102,17 @@ function run(out) {
     }
   }
   const reliability = rel.map((r, i) => ({ bin: `${i / 10}-${(i + 1) / 10}`, n: r.n, meanPredicted: r.n ? +(r.p / r.n).toFixed(3) : null, observed: r.n ? +(r.y / r.n).toFixed(3) : null }));
-  const res = { events, skipped, firstHour: new Date(Math.ceil(first / 3600) * 3600 * 1000).toISOString(), lastHour: new Date((c[c.length - 1][0] - 3600) * 1000).toISOString(), summary, reliability };
+  const firstEv = ev.find((e) => !e.skipped), lastEv = [...ev].reverse().find((e) => !e.skipped);
+  const res = { events: events_, skipped, firstHour: new Date(firstEv.h * 1000).toISOString(), lastHour: new Date(lastEv.h * 1000).toISOString(), summary, reliability };
   fs.writeFileSync(out, JSON.stringify(res, null, 1));
-  console.log(JSON.stringify({ events, skipped, brier: summary.brier, logloss: summary.logloss }, null, 1));
+  console.log(JSON.stringify({ events: events_, skipped, brier: summary.brier, logloss: summary.logloss }, null, 1));
   console.log(reliability.map((r) => `${r.bin} n=${r.n} pred=${r.meanPredicted} obs=${r.observed}`).join("\n"));
 }
 
-const cmd = process.argv[2];
-if (cmd === "fetch") fetchAll().catch((e) => { console.error(e.message); process.exit(1); });
+module.exports = { events };
+
+const cmd = require.main === module ? process.argv[2] : null;
+if (cmd === null) { /* required as a module */ }
+else if (cmd === "fetch") fetchAll().catch((e) => { console.error(e.message); process.exit(1); });
 else if (cmd === "run") run(process.argv[3] || path.join(DIR, "results.json"));
 else { console.error("usage: fetch | run <out.json>"); process.exit(2); }

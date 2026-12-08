@@ -88,3 +88,14 @@ test("bad input is rejected", () => {
   assert.throws(() => checkPrices([spot("coinbase", 47600, 0)], NOW), TypeError);
   assert.throws(() => checkPrices([spot("coinbase", 0, 0), spot("kraken", 47600, 0)], NOW), TypeError);
 });
+
+test("future change: tracker state up to step t ignores readings after t", () => {
+  const seq = (alt) => Array.from({ length: 30 }, (_, i) => {
+    const now = NOW + i * 5000, staleK = (i % 7 === 3) || (alt && i > 15);
+    return { now, spots: [spot("coinbase", 47600 + i, -i * 5000), { source: "kraken", price: alt && i > 15 ? 48500 : 47601 + i, atMs: staleK ? now - 15_000 : now }] };
+  });
+  const runSeq = (alt) => { let t = newStaleTracker(); const out = []; for (const s of seq(alt)) { const c = checkPrices(s.spots, s.now); t = stepStaleTracker(t, c, s.now); out.push({ c, t }); } return out; };
+  const a = runSeq(false), b = runSeq(true);
+  assert.deepEqual(b.slice(0, 16), a.slice(0, 16));
+  assert.notDeepEqual(b.slice(16), a.slice(16)); // positive control
+});
