@@ -24,6 +24,7 @@ export function fixtureSnapshot(kind, nowMs) {
   const closes = { coinbase: { close: 97431.8, low: 97420, high: 97440, url: "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", startMs: nowMs }, kraken: { close: 97434.6, low: 97420, high: 97440, url: "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1", startMs: nowMs } };
   const stateOf = {
     setup: () => ({ wallet: { status: "none", address: null, lamports: null, usdc: null, error: null }, run: null }),
+    "setup-notice": () => ({ wallet: { status: "none", address: null, lamports: null, usdc: null, error: null }, notice: "A market is already running in this browser", run: null }),
     wallet: () => ({ wallet, run: null }),
     "sponsor-error": () => ({ wallet: { status: "error", address: ADDR, lamports: 0, usdc: 0, error: "sponsor" }, run: null }),
     launched: () => ({ wallet, run: live({}) }),
@@ -42,4 +43,4 @@ export function fixtureSnapshot(kind, nowMs) {
   return out;
 }
 
-export const FIXTURE_KINDS = ["setup", "wallet", "sponsor-error", "launched", "repricing", "hold", "dryrun", "stopped", "losslimit", "settling", "settled", "settled-held", "failed"];
+export const FIXTURE_KINDS = ["setup", "setup-notice", "wallet", "sponsor-error", "launched", "repricing", "hold", "dryrun", "stopped", "losslimit", "settling", "settled", "settled-held", "failed"];

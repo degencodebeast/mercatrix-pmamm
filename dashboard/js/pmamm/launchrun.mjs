@@ -303,24 +303,28 @@ export function createLaunch(deps) {
     R.lastAction = a;
   }
 
-  function stop() {
-    adopt();
-    if (!R || FINAL_PHASES.has(R.phase) || R.settlement) return;
-    R.stopRequested = true;
-    const nowMs = now();
-    R.controls = M.controls.step(R.controls, { nowMs, stop: true });
-    if (R.mode === "dry-run") R.phase = "dry-ended";
-    act(R.mode === "dry-run" ? "Dry run: Skip" : "Skip", R.mode === "dry-run" ? "Dry run ended by you. Nothing was sent." : "Re-pricing stopped by you. The market stays open. Settlement still runs.", nowMs);
-    save();
+  async function stop() {
+    await locked(async () => {
+      adopt();
+      if (!R || FINAL_PHASES.has(R.phase) || R.settlement) return;
+      R.stopRequested = true;
+      const nowMs = now();
+      R.controls = M.controls.step(R.controls, { nowMs, stop: true });
+      if (R.mode === "dry-run") R.phase = "dry-ended";
+      act(R.mode === "dry-run" ? "Dry run: Skip" : "Skip", R.mode === "dry-run" ? "Dry run ended by you. Nothing was sent." : "Re-pricing stopped by you. The market stays open. Settlement still runs.", nowMs);
+      save();
+    });
     changed();
   }
 
-  function reset() {
-    adopt();
-    if (R && !FINAL_PHASES.has(R.phase)) return;
-    R = null; ewma = null; preview = null;
-    storage.removeItem(RECORD_KEY);
-    lastRaw = null;
+  async function reset() {
+    await locked(async () => {
+      adopt();
+      if (R && !FINAL_PHASES.has(R.phase)) return;
+      R = null; ewma = null; preview = null;
+      storage.removeItem(RECORD_KEY);
+      lastRaw = null;
+    });
     changed();
   }
 

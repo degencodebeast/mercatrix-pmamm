@@ -132,6 +132,7 @@ function launchCard(s, a) {
       h("button", { class: "btn ghost", type: "button", id: "dry-btn", "aria-disabled": String(off || waiting), onclick: () => !(off || waiting) && a.dry() }, "Dry run")),
     h("p", { class: "small" }, h("b", {}, "Launch"), " creates the market and its pool on devnet at the fair price, with your deposit. ", h("b", {}, "Dry run"), " shows what would be sent and sends nothing. Stop appears after launch when re-pricing is on. Settlement runs at the end time either way."),
     h("p", { class: "small" }, "Launch waits while the price data is bad or stale."),
+    s.notice ? h("p", { class: "small", id: "launch-notice", role: "status" }, s.notice) : null,
     w.status !== "ready" && !s.run ? h("p", { class: "small", id: "need-wallet" }, "Get a wallet first (step 1).") : null,
     h("div", { class: "px-note" }, h("b", {}, "Keep this tab open when you can."), " Your market and burner key are saved in this browser. If you switch tabs or close this one, settlement and the claim continue when you come back.")];
   return h("section", { class: "px-step-card", id: "step-launch" }, ...kids);

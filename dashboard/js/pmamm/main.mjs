@@ -87,8 +87,8 @@ const launchActions = {
   getWallet: () => launch?.getWallet(),
   launch: () => launch?.start(),
   dry: () => launch?.start({ dry: true }),
-  stop: () => launch?.stop(),
-  reset: () => launch?.reset(),
+  stop: async () => { await launch?.stop(); },
+  reset: async () => { await launch?.reset(); },
   setForm: (p) => launch?.setForm(p),
   copy: (t) => navigator.clipboard?.writeText(t).catch(() => {}),
   saveKey: () => {

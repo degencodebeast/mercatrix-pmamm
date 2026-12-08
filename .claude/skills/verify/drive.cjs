@@ -304,6 +304,7 @@ async function main() {
 
       const LAUNCH = {
         setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT", "Get a wallet first (step 1)."],
+        "setup-notice": ["A market is already running in this browser"],
         wallet: ["Save the keypair file", "0.05 devnet SOL from the Mercatrix sponsor"],
         "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
         launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades."],
@@ -321,7 +322,7 @@ async function main() {
       for (const kind of FIXTURE_KINDS) {
         page = await open(D, fx("list"), "#launch");
         await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);
-        await page.waitForSelector(`#launch-root[data-kind="${kind === "wallet" ? "wallet" : kind === "setup" ? "setup" : kind === "dryrun" ? "dryrun" : kind}"]`, { timeout: 5000 }).catch(() => {});
+        await page.waitForSelector(`#launch-root[data-kind="${kind === "wallet" ? "wallet" : kind === "setup" || kind === "setup-notice" ? "setup" : kind === "dryrun" ? "dryrun" : kind}"]`, { timeout: 5000 }).catch(() => {});
         const t = (await text()) + " " + (await page.evaluate(() => [...document.querySelectorAll('[role=img]')].map((e) => e.getAttribute('aria-label')).join(' ')));
         const miss = LAUNCH[kind].filter((w) => !t.includes(w));
         check(`launch ${kind}: copy`, miss.length === 0, miss.join(" | "));
@@ -329,6 +330,7 @@ async function main() {
         if (kind === "settled") check("launch settled: resolved by you, creator banner and candle links", await page.evaluate(() => document.querySelector("#resolver")?.textContent === "Resolved by you, the creator" && document.querySelectorAll('#settlement a[href^="https://api."]').length === 2 && !!document.querySelector('#settlement a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]')));
         if (kind === "settled-held") check("launch settled-held: no resolve link", !(await page.evaluate(() => !!document.querySelector("#settlement a[href*=solscan]"))));
         if (kind === "dryrun") check("launch dryrun: pool numbers carry the NOT SENT chip", await page.evaluate(() => [...document.querySelectorAll("#pool-card .px-chip")].some((c) => c.textContent === "NOT SENT")));
+        if (kind === "setup-notice") check("launch setup-notice: the notice shows on the setup view", await page.evaluate(() => document.querySelector("#launch-notice")?.textContent === "A market is already running in this browser"));
         if (kind === "setup") {
           check("launch setup: Launch is disabled until a wallet exists", (await page.getAttribute("#launch-btn", "aria-disabled")) === "true");
           check("launch setup: keeping is off by default", (await page.getAttribute("#keep-switch", "aria-checked")) === "false" && (await page.locator("#keep-limits").count()) === 0);

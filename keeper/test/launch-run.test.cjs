@@ -56,7 +56,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
       return { pda: PDA, id: "1", signature: SIG, sent: true };
     },
     readPools: async () => [{ ...chainState.pool, endTs: chainState.endTs }],
-    swap: async (a) => { calls.swap.push(a); return { signature: SIG, status: "confirmed", sent: true }; },
+    swap: async (a) => { calls.swap.push(a); await calls.swapGate; return { signature: SIG, status: "confirmed", sent: true }; },
     resolve: async (pda, side) => { calls.resolve.push([pda, side]); return SIG; },
     claimAll: async () => { calls.claimAll.push(1); chainState.usdc += 3_800_000; return [SIG]; },
   };
@@ -118,7 +118,7 @@ test("Dry run sends nothing: no chain, no market", async () => {
 test("Stop is final: the status never returns to Running and nothing is traded after it", async () => {
   const s = await launched({ keep: true, minutes: 40 });
   lowPool(s);
-  s.c.stop();
+  await s.c.stop();
   assert.equal(s.c.snapshot().run.kind, "stopped");
   for (let i = 0; i < 3; i++) { s.clock.t += 16_000; await s.c.tick(); }
   assert.equal(s.calls.swap.length, 0);
@@ -288,4 +288,25 @@ test("Two tabs ticking with keeping on make no more trades than one tab", async 
   const one = await swaps(1);
   assert.ok(one >= 1);
   assert.equal(await swaps(2), one);
+});
+
+test("A stop from another tab during a slow step is not lost", async () => {
+  const a = await launched({ keep: true, minutes: 40 });
+  const cb = await setup({ storage: a.storage, shared: a.shared }).ctl;
+  cb.load();
+  lowPool(a);
+  a.clock.t += 16_000;
+  let release;
+  a.calls.swapGate = new Promise((r) => { release = r; });
+  const tickA = a.c.tick();
+  while (a.calls.swap.length === 0) await new Promise((r) => setImmediate(r));
+  const stopB = cb.stop();
+  await new Promise((r) => setImmediate(r));
+  release();
+  await Promise.all([tickA, stopB]);
+  const trades = a.calls.swap.length;
+  for (let i = 0; i < 3; i++) { a.clock.t += 16_000; await a.c.tick(); }
+  assert.equal(JSON.parse(a.storage.getItem("mercatrix.launch.v1")).stopRequested, true);
+  assert.equal(a.c.snapshot().run.controls.status, "Stopped by creator");
+  assert.equal(a.calls.swap.length, trades);
 });
