@@ -236,37 +236,54 @@ function dryBar() {
   return h("p", { class: "px-banner stale", id: "dry-bar", role: "status" }, h("b", {}, "DRY RUN"), " · Decisions only. Nothing is sent: no market, no pool, no trades. The pool below is on paper. Lines marked NOT SENT were never signed. Keeping is evaluated as if on.");
 }
 
+const cell = (label, kids) => h("div", { class: "px-c", "data-label": label }, kids, " ", chip(label));
+const drow = (k, v, sub) => h("div", { class: "px-drow" }, h("span", { class: "small" }, k), h("div", {}, v, sub ? h("p", { class: "small" }, sub) : null));
+
 function evidence(r) {
   const s = r.settlement;
   if (!s || !s.closes) return null;
   const c = s.closes;
   const held = s.status === "held";
   const both = c.coinbase && c.kraken;
-  const fmtC = (x) => (x ? usd(x.close) : "not found");
-  const startLabel = s.startMs ? `${utcT(s.startMs).slice(0, 5)}:00 to ${utcT(s.startMs + 60_000).slice(0, 5)}:00 UTC` : "";
-  const label = held ? "LIVE" : "DEVNET";
   const resolved = s.status === "resolved";
-  const lines = held || !resolved
-    ? s.heldReason || ""
-    : `The 1-minute closes were ${usd(c.coinbase.close)} on Coinbase and ${usd(c.kraken.close)} on Kraken, ${(s.diff * 100).toFixed(3)}% apart. The mean, ${usd(s.mean)}, is ${s.outcome === "YES" ? "at or above" : "below"} the ${usd(r.strike)} strike. The market resolves ${s.outcome}.`;
-  const steps = [["1 Coinbase close", fmtC(c.coinbase), c.coinbase ? "found" : "missing"], ["2 Kraken close", fmtC(c.kraken), c.kraken ? "found" : "missing"],
-    ["3 Within 0.2%", both ? `${(Math.abs(c.coinbase.close / c.kraken.close - 1) * 100).toFixed(3)}% apart` : "n/a", both && s.diff <= 0.002 ? "passed" : "failed"],
-    ["4 Close vs strike", resolved ? `mean ${s.outcome === "YES" ? "above" : "below"} ${usd(r.strike)}` : "not decided", resolved ? "passed" : "n/a"],
-    ["5 Resolve", resolved ? `${s.outcome}, signed` : "not resolved", resolved && r.resolveSignature ? "passed" : resolved ? "pending" : "n/a"]];
+  const label = held ? "LIVE" : "DEVNET";
+  const win = s.startMs ? `${utcT(s.startMs).slice(0, 5)}:00 to ${utcT(s.startMs + 60_000).slice(0, 5)}:00 UTC` : "";
+  const above = s.outcome === "YES";
+  const lines = held || !resolved ? s.heldReason || ""
+    : `The 1-minute closes were ${usd(c.coinbase.close)} on Coinbase and ${usd(c.kraken.close)} on Kraken, ${(s.diff * 100).toFixed(3)}% apart. The mean, ${usd(s.mean)}, is ${above ? "at or above" : "below"} the ${usd(r.strike)} strike. The market resolves ${s.outcome}.`;
+  const passed = (ok) => (ok ? "passed" : "failed");
+  const steps = [["1 Coinbase close", c.coinbase ? usd(c.coinbase.close) : "not found", c.coinbase ? "passed" : "missing", "code"], ["2 Kraken close", c.kraken ? usd(c.kraken.close) : "not found", c.kraken ? "passed" : "missing", "code"],
+    ["3 Within 0.2%", both ? `${(Math.abs(c.coinbase.close / c.kraken.close - 1) * 100).toFixed(3)}% apart` : "n/a", both ? passed(s.diff <= 0.002) : "n/a", "code"],
+    ["4 Close vs strike", resolved ? `mean ${above ? "at or above" : "below"} ${usd(r.strike)}` : "not decided", resolved ? "passed" : "n/a", "code"],
+    ["5 Resolve", resolved ? `${s.outcome}, signed` : "not resolved", resolved && r.resolveSignature ? "passed" : resolved ? "pending" : "n/a", "you"]];
+  const at = s.atMs ? `${utcT(s.atMs)} UTC` : "";
+  const day = `${r.question.replace("?", "")}, ${dayOf(r.endTs)}`;
   return h("section", { class: "px-ev px-settle", id: "settlement" },
     h("h2", {}, "Settlement evidence"),
-    h("div", { class: "px-sethead" }, h("p", { class: "label" }, "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET"),
-      h("p", { class: "px-banner-big", id: "resolver" }, held ? "Held: sources disagree" : "Resolved by you, the creator")),
-    h("p", { class: "px-q", id: "settle-text" }, lines),
-    h("ol", { class: "px-chk" }, steps.map(([t, v, st]) => h("li", {}, h("span", { class: "small" }, t), h("b", {}, v), h("span", { class: "small" }, st === "passed" ? "✓ passed" : st)))),
-    h("p", { class: "label" }, `BOTH EXCHANGES, CANDLE ${startLabel}`),
-    h("p", { class: "px-c", "data-label": "Live" }, "Coinbase BTC-USD, 1-minute close ", c.coinbase ? [num(usd(c.coinbase.close)), " ", link(c.coinbase.url, "candle ↗")] : "not found", " ", chip("Live")),
-    h("p", { class: "px-c", "data-label": "Live" }, "Kraken XBT/USD, 1-minute close ", c.kraken ? [num(usd(c.kraken.close)), " ", link(c.kraken.url, "candle ↗")] : "not found", " ", chip("Live")),
-    h("p", { class: "px-c", "data-label": "Live" }, "Strike ", num(usd(r.strike)), " ", chip("Live")),
-    h("p", { class: "small" }, `Rule: ${SETTLE_RULE}`),
-    resolved && r.resolveSignature ? h("p", { class: "px-c", "data-label": label }, "On Solana devnet: ", link(solscanTx(r.resolveSignature), `Resolve transaction ${shortKey(r.resolveSignature)}, Solscan ↗`), " signed by your burner. ", chip(label)) : null,
-    r.claimSignatures && r.claimSignatures.length ? h("p", { class: "small", id: "claims" }, "Claim: ", r.claimSignatures.flatMap((x) => [link(solscanTx(x), `${shortKey(x)} ↗`), " "])) : null,
-    resolved ? h("p", {}, h("b", {}, "Resolved by you, the creator."), " This is settlement from public prices, not an oracle: your burner signed it.") : null);
+    h("div", { class: "px-setcard" },
+      h("div", { class: "px-sethead" },
+        wordTiles(held ? "HELD" : s.outcome || "—", "s"),
+        h("div", { class: "px-setmid" }, h("p", { class: "label" }, "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET"), h("p", { class: "px-settitle" }, day),
+          h("p", { class: "px-banner-big", id: "resolver" }, held ? "Held: sources disagree" : "Resolved by you, the creator")),
+        h("div", { class: "px-setbig" }, h("b", {}, held ? "HELD" : s.outcome), at ? h("span", {}, at) : null)),
+      h("div", { class: "px-setbody" },
+        h("p", { class: "px-lead", id: "settle-text" }, lines),
+        h("div", { class: "px-stepsh" }, h("span", { class: "label" }, "STEPS"), h("span", { class: "small" }, "Checks are fixed code in this tab. Your burner signs the resolve.")),
+        h("ol", { class: "px-chk" }, steps.map(([tt, v, st, who]) => h("li", {}, h("span", { class: "small" }, tt), h("b", {}, v), h("span", { class: "small" }, st === "passed" ? "✓ passed" : st), h("span", { class: "px-who" }, who)))),
+        h("p", { class: "label px-rl" }, `BOTH EXCHANGES, CANDLE ${win}`),
+        h("div", { class: "px-drows" },
+          drow("Coinbase BTC-USD, 1-minute close", cell("Live", c.coinbase ? [num(usd(c.coinbase.close))] : "not found"), c.coinbase ? [`candle ${win} `, link(c.coinbase.url, "candle ↗")] : null),
+          drow("Kraken XBT/USD, 1-minute close", cell("Live", c.kraken ? [num(usd(c.kraken.close))] : "not found"), c.kraken ? [`candle ${win} `, link(c.kraken.url, "candle ↗")] : null),
+          both ? drow("Difference", cell("Live", [num(`${(Math.abs(c.coinbase.close / c.kraken.close - 1) * 100).toFixed(3)}%`)]), "limit 0.2%") : null,
+          drow("Strike", cell("Live", [num(usd(r.strike))]))),
+        h("p", { class: "label px-rl" }, "RULE"),
+        h("ul", { class: "px-rule" }, [["Both closes found", both ? "yes" : "no"], ["Closes differ by 0.2% or less", both ? `${(s.diff * 100).toFixed(3)}%` : "n/a"], ["Otherwise: \"Held: sources disagree\"", held ? "applies" : "not needed"]].map(([k, v]) => h("li", {}, h("span", {}, k), h("span", { class: "small" }, v)))),
+        h("p", { class: "small" }, `Rule: ${SETTLE_RULE}`),
+        resolved ? h("div", { class: "px-drows" }, drow("Outcome", h("b", {}, s.outcome), `BTC ended ${above ? "at or above" : "below"} ${usd(r.strike)}`), drow("Resolved by", h("b", {}, "you, the creator"), `Your burner signed the resolve transaction${at ? ` at ${at}` : ""}.`)) : null,
+        resolved && r.resolveSignature ? [h("p", { class: "label px-rl" }, "ON SOLANA DEVNET"), h("p", { class: "px-c", "data-label": label }, link(solscanTx(r.resolveSignature), `Resolve transaction ${shortKey(r.resolveSignature)}, Solscan ↗`), " signed by your burner. ", chip(label))] : null,
+        r.claimSignatures && r.claimSignatures.length ? h("p", { class: "small", id: "claims" }, "Claim: ", r.claimSignatures.flatMap((x) => [link(solscanTx(x), `${shortKey(x)} ↗`), " "])) : null,
+        resolved ? h("p", {}, h("b", {}, "Resolved by you, the creator."), " This is settlement from public prices, not an oracle: your burner signed it.") : null),
+      h("div", { class: "px-setfoot" }, resolved && r.resolveSignature ? link(solscanTx(r.resolveSignature), `Resolve tx ${shortKey(r.resolveSignature)}, Solscan`) : h("span", {}, "No resolve transaction"), at ? h("span", {}, `${held ? "held" : "resolved"} ${at}`) : null, h("span", {}, "run ", h("code", {}, r.runId)), h("span", {}, "settled by ", h("code", {}, "this tab")), h("span", { class: "px-fr" }, label === "LIVE" ? "Live" : "Devnet"))));
 }
 
 function tradeLog(r) {
@@ -286,8 +303,9 @@ function resultStrip(r) {
   const s = r.settlement;
   if (!s || !["resolved", "held"].includes(s.status) || !s.closes) return null;
   const c = s.closes;
-  const txt = s.status === "held" ? s.heldReason : `1-minute closes: Coinbase ${usd(c.coinbase.close)}, Kraken ${usd(c.kraken.close)}, ${s.outcome === "YES" ? "above" : "below"} ${usd(r.strike)}. Resolved ${s.outcome} by you, the creator.${r.creatorResult != null ? ` Creator result: ${r.creatorResult < 0 ? "−" : "+"}${Math.abs(r.creatorResult).toFixed(2)} mUSDC on a ${r.deposit} mUSDC deposit.` : " Claiming the pool back."}`;
-  return h("div", { class: "px-result-strip", id: "result-strip" }, h("p", { class: "label" }, "Result"), h("p", { class: "px-q" }, txt));
+  const held = s.status === "held";
+  const txt = held ? s.heldReason : `1-minute closes: Coinbase ${usd(c.coinbase.close)}, Kraken ${usd(c.kraken.close)}, ${s.outcome === "YES" ? "above" : "below"} ${usd(r.strike)}. Resolved ${s.outcome} by you, the creator.${r.creatorResult != null ? ` Creator result: ${r.creatorResult < 0 ? "−" : "+"}${Math.abs(r.creatorResult).toFixed(2)} mUSDC on a ${r.deposit} mUSDC deposit.` : " Claiming the pool back."}`;
+  return h("div", { class: "px-result-strip px-lrow", id: "result-strip" }, h("div", {}, h("p", { class: "label" }, "Result"), s.atMs ? h("p", { class: "px-lat" }, `${utcT(s.atMs)} UTC`) : null), wordTiles(held ? "HELD" : s.outcome), h("p", { class: "px-lsay" }, h("b", {}, txt)), h("span", { class: "px-chips" }, chip("Live"), " ", chip("Devnet")));
 }
 
 function newRun(a) {
@@ -303,7 +321,7 @@ export function renderLaunch(s, a) {
       r.mode === "dry-run" ? dryBar() : null,
       stripOf(r), keepBar(r, a),
       h("div", { class: "px-cards" }, poolCard(r), guardCard(r, s)),
-      resultStrip(r), lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
+      resultStrip(r) || lastAction(r, a), r.pda || r.mode === "dry-run" ? chartCard(r, s.nowMs) : null, evidence(r), tradeLog(r),
       done ? newRun(a) : null,
       retry ? [h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a)] : null);
   }
