@@ -81,9 +81,10 @@ const drip = (h, pubkey, ip) => run(h, mkReq({ pubkey }, { ip }));
 
 test.after(() => {
   assert.ok(seen.length > 10);
-  const needles = [KEY, UP, SP.secret, SP.seedB58, "api.devnet", "devnet.example"];
+  const full58 = b58encode(Buffer.from(JSON.parse(SP.secret)));
+  const needles = [KEY, UP, SP.secret, SP.seedB58, full58, "api.devnet", "devnet.example"];
   for (const r of seen) for (const part of [String(r.body), JSON.stringify(r.headers)]) {
-    assert.deepEqual(scanText(part, KEY, KEY, [SP.secret, SP.seedB58]), []);
+    assert.deepEqual(scanText(part, KEY, KEY, [SP.secret, SP.seedB58, full58]), []);
     for (const n of needles) assert.equal(part.includes(n), false);
   }
 });
