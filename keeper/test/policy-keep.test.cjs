@@ -13,7 +13,6 @@ const P0 = curve.price(POOL);
 const MID = 47605;
 const running = (limits = {}) => controlsLib.initial({ mode: "live", limits: { maxTrade: 10_000_000, ...limits }, nowMs: NOW });
 
-// A step where every keep rule passes: gap 8 points, u 1 point, spot moved 0.22% in 120 s, 50 minutes left.
 const base = (over = {}) => ({
   nowMs: NOW,
   pool: POOL,
@@ -36,7 +35,6 @@ test("keep rule: every rule passes -> Trade with legs and a reason with the numb
   assert.equal(d.spot, MID);
 });
 
-// One row per rule: the input that breaks it alone, the reason, and the boundary that still trades.
 const RULES = [
   { rule: "edge", skip: { fair: { F: P0 + 0.0249, u: 0.01 } }, reason: /^Edge 0\.49 pts is not above 0\.50 \(\|gap\| 2\.49 - u 1\.00 - fee 1\.00\)\.$/,
     trade: { fair: { F: P0 + 0.0251, u: 0.01 } } },
@@ -66,7 +64,6 @@ test("keep rule: the first re-price needs no staleness proof and no spacing", ()
   assert.equal(decide(base({ lastReprice: null })).kind, "Trade");
 });
 
-// Order: controls, price checks, keep off, keep rule. Each row breaks every later stage too, to prove which wins.
 const stale = [{ source: "coinbase", price: 47600, atMs: NOW - 1000 }, { source: "kraken", price: 47600, atMs: NOW - 14_000 }];
 const disagree = [{ source: "coinbase", price: 47850, atMs: NOW }, { source: "kraken", price: 47600, atMs: NOW }];
 const ctl = (...events) => events.reduce((c, e) => controlsLib.step(c, { nowMs: NOW, ...e }), running());
@@ -169,7 +166,6 @@ test("every decision has a known kind and a one-sentence reason", () => {
   }
 });
 
-// ---- Future change: a short keeping run on a synthetic feed ----------------------------------------------------
 const STEP_MS = 5000;
 const STRIKE = 47600;
 const END_S = NOW_S + 1800;
@@ -187,7 +183,6 @@ function makeFeed(seed, n, from = null) {
   return feed;
 }
 
-// leak: price F with the next step's spots (a planted look-ahead).
 function simulate(feed, { leak = false } = {}) {
   let pool = curve.seedPool({ price: 0.42, depositRaw: 200_000_000, nowS: NOW_S, endTs: END_S });
   const ewma = new EwmaVol(0.6, 600, 0.05);
@@ -220,7 +215,7 @@ function simulate(feed, { leak = false } = {}) {
   return decisions;
 }
 
-const N = 240; // 20 minutes of 5 s steps
+const N = 240;
 const T = 150;
 const feedA = makeFeed(11, N);
 const feedB = makeFeed(99, N, feedA.slice(0, T + 1));

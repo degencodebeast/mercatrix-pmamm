@@ -79,22 +79,19 @@ function staleSummary(tracker) {
   return { holdsInWindow: tracker.holdTimesMs.length, staleSources: Object.keys(tracker.staleSinceMs), breaker: tracker.tripped, reason: tracker.tripReason };
 }
 
-// ---- Keeping decision ----------------------------------------------------------------------------------------
-// Rules are plain data. The naive baseline is the same decide() with the NAIVE preset, not a copy.
 const KEEPER = Object.freeze({
   name: "Mercatrix",
-  priceChecks: true,   // two sources: stale or disagree means Hold
-  useU: true,          // the edge subtracts u
+  priceChecks: true,
+  useU: true,
   netFee: 0.01,        // 2% fee, half comes back to the keeper wallet (the market authority)
-  minEdge: null,       // null: the creator's limit (controls.limits.minEdge)
-  staleProof: true,    // staleness proof: spot must move more than moveProof since the last re-price
-  moveProof: 0.001,    // 0.1%
-  minGapS: 60,         // at least 60 s between re-prices
-  noTradeLastS: 600,   // no re-price with 10 minutes or less left
-  topRegime: 1.5,      // no re-price while sigma is above 1.5x its value at open
-  maxPoolFrac: 0.1,    // at most 10% of the pool per re-price
+  minEdge: null,
+  staleProof: true,
+  moveProof: 0.001,
+  minGapS: 60,
+  noTradeLastS: 600,
+  topRegime: 1.5,
+  maxPoolFrac: 0.1,
 });
-// Naive reference keeper (SIM_DANGEROUS_CLAIM.md): one source, no hold, no u, a 2% gate, re-prices every step.
 const NAIVE = Object.freeze({
   ...KEEPER, name: "Naive", priceChecks: false, useU: false, netFee: 0, minEdge: 0.02, staleProof: false, minGapS: 0,
   noTradeLastS: 0, topRegime: Infinity,
@@ -103,9 +100,8 @@ const NAIVE = Object.freeze({
 const pts = (p) => (p * 100).toFixed(2);
 const usdc = (raw) => (raw / 1e6).toFixed(2);
 const DECISION_KINDS = Object.freeze(["Trade", "Skip", "Hold", "Breaker"]);
-const STOP_KIND = { Breaker: "Breaker", Holding: "Hold" }; // Stopped by creator and Loss limit reached: Skip
+const STOP_KIND = { Breaker: "Breaker", Holding: "Hold" };
 
-// The keep rule, in order. Each returns a skip reason, or null when the rule passes.
 const KEEP_RULES = [
   (c) => (c.edge > c.minEdge ? null
     : `Edge ${pts(c.edge)} pts is not above ${pts(c.minEdge)} (|gap| ${pts(Math.abs(c.gap))} - u ${pts(c.u)} - fee ${pts(c.netFee)}).`),
@@ -119,8 +115,7 @@ const KEEP_RULES = [
     : `Sigma ${c.sigma.toFixed(3)} is above ${c.rules.topRegime}x its open value ${c.sigmaAtOpen.toFixed(3)}.`),
 ];
 
-// Legs toward `target`: held YES/NO first (fee-free), then USDC for the rest. All amounts in raw 6-dp units; the
-// cap counts token and USDC inputs together.
+// Legs toward `target`: held YES/NO first (fee-free), then USDC for the rest.
 function planLegs(pool, target, cap, holdings, nowS) {
   const up = target > curve.price(pool);
   const legs = [];
@@ -144,14 +139,6 @@ function planLegs(pool, target, cap, holdings, nowS) {
   return legs;
 }
 
-// One keeping decision at step t. Pure: every input is data known at t.
-//   nowMs: decision time. pool: curve pool shape at t. spots: the two readings [{source, price, atMs}]; NAIVE reads
-//   only spots[0]. fair: {F, u} from fair.fairPrice at t (NAIVE: priced from one source). sigma: the EWMA sigma used
-//   for F; sigmaAtOpen: its value at open. lastReprice: {atMs, spot} of the last sent re-price, or null.
-//   holdings: keeper wallet {yes, no, usdc}, raw units. controls: from controls.cjs (status and limits). keep: the
-//   --keep flag. rules: KEEPER (default) or NAIVE.
-// Returns {kind, reason, legs, spot, gap}: kind is one of DECISION_KINDS; legs are [{direction, amountIn,
-// priceAfter}] (non-empty only for Trade); spot is the spot this decision used (store it as lastReprice.spot).
 function decide({ nowMs, pool, spots, fair, sigma, sigmaAtOpen, lastReprice = null, holdings, controls, keep, rules = KEEPER }) {
   const out = (kind, reason, extra = {}) => ({ kind, reason, legs: [], spot: null, gap: null, ...extra });
   if (!canTrade(controls)) return out(STOP_KIND[controls.status] ?? "Skip", controls.statusReason);

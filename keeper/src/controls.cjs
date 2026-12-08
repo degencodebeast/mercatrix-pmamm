@@ -1,9 +1,4 @@
 "use strict";
-// Operator controls for one run. Pure: no I/O, no clock (callers pass `nowMs`; `run` reads the stop file).
-// Controls is plain data so it can live in state.json:
-//   { mode: "live" | "dry-run", limits: { maxTrade, maxLoss, minEdge }, status, statusReason, since }
-// maxTrade and maxLoss are raw 6-dp USDC units; minEdge is a probability (0.005 = 0.5 points).
-// Settlement never asks the controls: `stop` ends the keeping, never the market.
 
 const STATUS = Object.freeze({
   RUNNING: "Running",
@@ -15,9 +10,6 @@ const STATUS = Object.freeze({
 const MODES = Object.freeze(["live", "dry-run"]);
 const DEFAULT_LIMITS = Object.freeze({ maxTrade: 10_000_000, maxLoss: 25_000_000, minEdge: 0.005 });
 
-// Next status for (status, event). Each step raises one event, the first that applies of stop, loss, breaker, hold,
-// clear. Stopped and Loss limit reached are final for the run. The breaker latches, as the
-// stale tracker does: only a stop or the loss limit moves it.
 const S = STATUS;
 const TRANSITIONS = Object.freeze({
   [S.RUNNING]: { stop: S.STOPPED, loss: S.LOSS_LIMIT, breaker: S.BREAKER, hold: S.HOLDING, clear: S.RUNNING },
@@ -39,8 +31,6 @@ function initial({ mode = "dry-run", limits = {}, nowMs }) {
 
 const usdc = (raw) => (raw / 1e6).toFixed(2);
 
-// input: { nowMs, stop: boolean, realizedLoss: raw USDC lost so far (>= 0), breaker: reason or null (the stale
-// tracker's tripReason), hold: reason or null (checkPrices' reason when it holds) }.
 function step(controls, { nowMs, stop = false, realizedLoss = 0, breaker = null, hold = null }) {
   const lossHit = realizedLoss >= controls.limits.maxLoss;
   const event = stop ? "stop" : lossHit ? "loss" : breaker ? "breaker" : hold ? "hold" : "clear";

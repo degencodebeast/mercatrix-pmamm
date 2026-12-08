@@ -8,7 +8,6 @@ const LIMITS = { maxTrade: 5_000_000, maxLoss: 10_000_000, minEdge: 0.005 };
 const HOLD = "Sources disagree: coinbase 47850 vs kraken 47600 (0.53% > 0.20%).";
 const TRIP = "Breaker: 3 stale-price holds within 10 minutes.";
 
-// The input that raises each event on its own.
 const INPUT = {
   stop: { stop: true },
   loss: { realizedLoss: 10_000_000 },
@@ -17,7 +16,6 @@ const INPUT = {
   clear: {},
 };
 
-// How to reach each status from a fresh Running controls.
 const REACH = {
   Running: [],
   Holding: ["hold"],
@@ -29,7 +27,6 @@ const REACH = {
 const run = (events, c = initial({ mode: "live", limits: LIMITS, nowMs: NOW })) =>
   events.reduce((acc, e, i) => step(acc, { nowMs: NOW + (i + 1) * 5000, ...INPUT[e] }), c);
 
-// Written out by hand: every status x every event.
 const EXPECTED = [
   ["Running", "stop", "Stopped by creator"], ["Running", "loss", "Loss limit reached"], ["Running", "breaker", "Breaker"],
   ["Running", "hold", "Holding"], ["Running", "clear", "Running"],

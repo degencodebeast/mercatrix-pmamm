@@ -35,9 +35,8 @@ function expiryMs(name) {
   return m ? Date.UTC(2000 + Number(m[3]), MONTHS[m[2]], Number(m[1]), 8) : NaN;
 }
 
-const MIN_EXPIRY_LEFT_MS = 7_200_000; // the nearest expiry with at least 2 hours left
+const MIN_EXPIRY_LEFT_MS = 7_200_000;
 
-// Deribit book rows -> the mark IV at the nearest expiry with at least 2 hours left, at the strike nearest spot.
 function pickIv(result, spot, nowMs) {
   const rows = result
     .map((r) => ({ name: r.instrument_name, iv: r.mark_iv, exp: expiryMs(r.instrument_name), strike: Number(r.instrument_name.split("-")[2]), atMs: r.creation_timestamp }))
