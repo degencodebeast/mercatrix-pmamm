@@ -19,6 +19,9 @@ Everything runs on Solana devnet with free test tokens. No real money moves.
 node tools/recheck-settlement.cjs --asset BTC --strike 46290 --end 2026-12-08T18:11:00Z
 node tools/traction/traction.cjs
 ```
+5. **Click the proof on-chain:** an always-on market, "BTC above $46,290 at 18:11 UTC?", [created](https://solscan.io/tx/2GE6y5vWsoHtbJdgLpkoXyumx3pQLGxQ6T1LvFkycVJLUgh6Mxv2dszYhXZvGjqxVTxhn6fndLxHTBBJDvVApxMc?cluster=devnet) at the fair price and [resolved YES on time](https://solscan.io/tx/7JBtYJyoz8c4eEBJiS62Cu7Cvst35tFD1K7rYbAvUXFeBCFpuwYFU4sDkqPx6NwbcSihNTGKHbxmUCZhvgu6Qcr?cluster=devnet) by the server, with no browser open.
+
+**Real vs simulated.** Real, on Solana devnet with test tokens: every market, pool, trade, resolution and claim, the browser launches, the scanner's live reads, the airdrop, and the always-on server. Live: Coinbase and Kraken prices. Offline: the 30-day backtest and the 300-run simulation. Scripted: in the three-pool devnet run, the trader and the bad price were driven by our test script so the guard could be tested on purpose. The settlement picture below is rendered from the page's recorded test data.
 
 ## The problem
 
@@ -38,20 +41,6 @@ On pm-AMM, whoever launches a market has to fund the pool, pick the starting odd
 
 *Settlement card (rendered from the page's recorded test data): both exchanges' 1-minute closes, a link to each candle, and the 0.2% rule.*
 
-```mermaid
-flowchart LR
-  CB["Coinbase API"] --> FAIR["Fair Price + 0.2% Guard"]
-  KR["Kraken API"] --> FAIR
-  FAIR -->|"SHA-256 commit (CLI and server)"| LAUNCH["Web App or Node CLI"]
-  LAUNCH -->|"keyless proxy"| RPC["/api/rpc (Helius)"]
-  LAUNCH -->|"test SOL + mUSDC"| SP["/api/sponsor"]
-  RPC --> PM["Solana Devnet pm-AMM"]
-  PM --> SCAN["/api/scan (Mispriced Markets)"]
-  AO["Always-On Server"] --> PM
-  CB -->|"1-min candle"| SETTLE["Creator-Signed Settlement (<= 0.2% diff)"]
-  KR -->|"1-min candle"| SETTLE
-  SETTLE --> PM
-```
 
 The web app has three tabs and a **Take the tour** walkthrough:
 
@@ -59,9 +48,146 @@ The web app has three tabs and a **Take the tour** walkthrough:
 - **Mispriced markets.** A server function scans open pm-AMM strike markets on devnet and flags pools priced further from fair than the uncertainty band plus the 2% fee. **TESTED** marks BTC markets with 7 to 60 minutes left, the horizons the backtest covers. Other rows say "Model price, not backtested". One tap buys the cheap side with test money and cancels if the pool moves more than 1% past the quote. Mercatrix does not settle other creators' markets.
 - **Evidence.** Shows the backtest, the 300-run simulation, the three-pool devnet fault test, and the live **Always-on keeper** block reading a server that creates and settles BTC markets on devnet on a fixed schedule by itself.
 
+## How it works
+
+```mermaid
+flowchart LR
+  P["Coinbase + Kraken prices"] --> F["Fair price<br/>chance BTC ends above target"]
+  F --> C{"Fresh, and the two<br/>within 0.2%?"}
+  C -- no --> W["Launch waits"]:::stop
+  C -- yes --> L["Launch at the fair price<br/>(one devnet transaction)"]
+  L --> T["Anyone trades the pool"]
+  T --> E{"At the close: 1-minute closes<br/>within 0.2%?"}
+  E -- no --> H["Hold, do not resolve"]:::stop
+  E -- yes --> R["Creator's wallet signs YES or NO<br/>candle links shown"]
+  R --> CL["Claim leftover funds"]
+  classDef stop fill:#7a1f1f,color:#fff
+```
+
+Mercatrix never guesses. When the data is bad it waits, and when the exchanges disagree at the close it holds.
+
+One market, from launch to settlement:
+
+1. **Get funds.** The page makes a temporary wallet in your browser. Mercatrix airdrops 0.05 devnet SOL for fees and 5 test mUSDC for the deposit.
+2. **Set the market.** You pick a BTC target price and a length of 7, 30 or 60 minutes.
+3. **Price it.** Mercatrix reads BTC from Coinbase and Kraken, measures how much BTC has been moving, and works out the chance BTC ends above your target, with an uncertainty band.
+4. **Check the data.** If the two exchanges differ by more than 0.2%, or a price is older than 10 seconds, Launch waits.
+5. **Launch.** One devnet transaction creates the pm-AMM market and funds the pool at that chance, not at 50%.
+6. **Trade.** Anyone can trade it. The page can trade from a second wallet, and the chart shows the pool against the fair price.
+7. **Settle.** At the close, Mercatrix takes each exchange's 1-minute close. If they agree within 0.2%, your wallet signs YES or NO and the page links both candles. If they disagree, it holds instead of guessing.
+8. **Claim.** Your leftover funds come back to your wallet.
+
+The always-on server runs the same loop by itself on a fixed schedule and writes each market to a public record.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph EX["Price data, off-chain"]
+    CB["Coinbase"]
+    KR["Kraken"]
+  end
+  subgraph BR["Browser, off-chain"]
+    APP["Mercatrix page<br/>fair price, guards, settlement check<br/>(runs the keeper code)"]
+    W["Temporary wallet<br/>(kept in the browser)"]
+  end
+  subgraph VC["Vercel functions, off-chain"]
+    RPC["/api/rpc<br/>allow-listed proxy to Helius"]
+    SP["/api/sponsor<br/>test-token airdrop"]
+    SC["/api/scan<br/>prices every open market, 60 s cache"]
+  end
+  subgraph VPS["Server, off-chain"]
+    AO["Always-on keeper<br/>launches and settles on a schedule<br/>/record, /status"]
+  end
+  subgraph SOL["Solana devnet, on-chain"]
+    PM["pm-AMM program<br/>markets, pools, swaps, resolve, claim"]
+    TK["mUSDC test token"]
+  end
+  CB --> APP
+  KR --> APP
+  CB --> AO
+  KR --> AO
+  APP --> W
+  W -->|"signs transactions"| RPC
+  APP --> SP
+  SP -->|"0.05 SOL + 5 mUSDC"| W
+  RPC --> PM
+  SC -->|"reads"| PM
+  APP -->|"Mispriced markets"| SC
+  AO -->|"own wallet"| PM
+  PM --- TK
+```
+
+**What is on-chain.** Everything that holds or moves money: the market, its pool, every trade, the resolution and the claims, all in the pm-AMM program, and the mUSDC test token. Mercatrix deploys no program of its own. It uses the pm-AMM program through `@pm-amm/sdk`, so every market it launches is an ordinary pm-AMM market that any wallet or app can trade.
+
+**What is off-chain, and why.** The fair price, the bad-data checks and the settlement check run off-chain. They need live exchange prices, which a Solana program cannot fetch by itself, and keeping them off-chain means the rule can be read and rechecked by anyone (the page links each candle it used). The result still lands on-chain, signed by the creator's wallet.
+
+**The pieces.**
+
+| Piece | Where it runs | What it does |
+|---|---|---|
+| Mercatrix page | Your browser | Prices the market, runs the guards, launches, trades and settles. It runs the same keeper code as the command line, bundled for the browser. |
+| Temporary wallet | Your browser | Signs your transactions. The key never leaves the browser. |
+| `/api/rpc` | Vercel | Forwards allowed Solana calls to Helius, so the key stays on the server. Blocks other methods and batches over 10 calls. |
+| `/api/sponsor` | Vercel | Airdrops 0.05 devnet SOL and 5 test mUSDC to a new wallet, at most 20 an hour. |
+| `/api/scan` | Vercel | Reads every open pm-AMM market, prices it with the same model, and caches the result for 60 seconds. |
+| Command line keeper | Your machine | Launches, keeps and settles markets from a terminal; saves the forecast with a SHA-256 hash first. |
+| Always-on keeper | A server (Docker) | Runs the command line keeper on a schedule and publishes its record at `/record`. |
+
+### Code map
+
+One keeper core runs in three places: the browser, the command line and the always-on server. `keeper/scripts/build-dashboard.cjs` bundles it into `dashboard/js/keeper.bundle.js` for the page and generates the Vercel functions in `dashboard/api/`.
+
+```
+ Coinbase, Kraken (read only)                               Solana devnet
+        |                                                   pm-AMM program + mUSDC
+        |                                                         ^
+ +------v-------------- keeper core (keeper/src) -----------------|---------------+
+ | feed -> fair.cjs (fair price, EWMA volatility)                 |               |
+ |      -> policy.cjs (price checks: stale > 10 s, sources > 0.2% apart -> hold)  |
+ |      -> controls.cjs (breaker: trading state)                  |               |
+ |      -> run.cjs (one market's life) -> chain.cjs (pm-AMM SDK calls) ----------+
+ |         intents.cjs (journal: signed -> sent -> confirmed, safe after a crash) |
+ |      -> settle.cjs (settlement rule)   commit.cjs (SHA-256 forecast)           |
+ +-------------------------------------------------------------------------------+
+     |                         |                              |
+ Browser page              Command line                  Always-on server (Docker)
+ dashboard/js/pmamm/       keeper/src/cli.cjs            ops/always-on/supervisor.cjs
+ launch, trade, settle     create, keep, settle          -> keeper/scripts/always-on-cycle.cjs
+ burner wallet in tab                                    -> ops/always-on/server.cjs
+                                                            GET /health, /status, /record
+
+ Vercel functions (keeper/src/server): rpc.cjs  (allow-listed proxy to Helius)
+                                       scan.cjs (scanner.cjs: price every open market)
+                                       sponsor.cjs (test-token airdrop)
+```
+
+### How a launch runs in code
+
+| Step | Code | What it does |
+|---|---|---|
+| Read prices | `browserFeed` in `dashboard/js/pmamm/launchrun.mjs` | Fetches Coinbase and Kraken spot and 1-minute candles. |
+| Fair price | `fairPrice`, `EwmaVol` in `keeper/src/fair.cjs` | Chance BTC ends above the strike, `N(d2)` with zero drift, from the two-exchange mean and an EWMA of 1-minute returns; plus an uncertainty band. |
+| Check the data | `checkPrices` in `keeper/src/policy.cjs` | Holds if a price is older than 10 seconds or the sources differ by more than 0.2%. Runs before any trade decision. |
+| Breaker | `step`, `canTrade` in `keeper/src/controls.cjs` | Tracks the trading state and stops trading after repeated bad data. |
+| Launch | `createRun` in `keeper/src/run.cjs` -> `createChain` in `keeper/src/chain.cjs` | Creates the pm-AMM market and funds the pool at the fair price through `@pm-amm/sdk`. Refuses any non-devnet RPC. |
+| Survive a crash | `createJournal` in `keeper/src/intents.cjs` | Records each transaction as signed, sent and confirmed, so a restart finishes or skips it instead of sending it twice. |
+| Keep (optional, off by default) | `decide` in `keeper/src/policy.cjs` | Trades the pool toward fair only past the band plus the fee. |
+| Settle | `settleCandles` in `launchrun.mjs` (browser); `settle` in `keeper/src/settle.cjs` (keeper) | Resolves only if Coinbase and Kraken agree within 0.2%; otherwise holds. |
+| Record | `commitText` in `keeper/src/commit.cjs`; `build` in `keeper/src/state.cjs` | The keeper saves the forecast with a SHA-256 hash before creating the market, and writes the run record the Evidence tab reads. |
+
+### Tests
+
+```sh
+cd keeper && npm ci && npm test                     # keeper core, page logic, Vercel functions
+cd .. && node --test 'ops/always-on/test/*.test.cjs' 'tools/test/*.test.cjs' 'tools/lp-probe/test/*.test.cjs'
+```
+
+On 8 Dec: 517 keeper tests and 122 tool and server tests pass. A browser driver (`.claude/skills/verify/drive.cjs`) runs 327 checks on all three tabs from recorded data, and `keeper/scripts/check-no-secrets.cjs` fails the build if a key or RPC host reaches the page.
+
 ### Pricing, guards, and settlement rules
 
-- **Fair price model.** Mercatrix calculates the chance BTC ends above the strike using a standard Gaussian probability formula, `N(d2)`, matching the pm-AMM curve shape. Inputs are the mean of Coinbase and Kraken spot prices and exponentially weighted recent volatility of 1-minute returns. An uncertainty band grows with volatility and data age.
+- **Fair price model.** Mercatrix calculates the chance BTC ends above the strike using a normal-curve formula, `N(d2)`. Inputs are the mean of Coinbase and Kraken spot prices and exponentially weighted recent volatility of 1-minute returns. An uncertainty band grows with volatility and data age.
 - **Hashed forecast commit.** Before creating a market, the keeper (the command line and the always-on server) writes the forecast record with its SHA-256 hash so it cannot be changed later. Markets launched from the browser do not save a hash.
 - **Bad-data hold.** Launch waits if price data is older than 10 seconds or if Coinbase and Kraken disagree by more than 0.2%. Re-pricing the pool after launch ("keeping") is optional and off by default because simulation showed fast informed traders beat it. When keeping is on, it trades only when the gap exceeds the band plus fee, outside spot moved, at least 60 seconds passed, and more than 10 minutes remain.
 - **Checkable settlement (not an oracle).** The browser flow checks Coinbase and Kraken 1-minute closes at expiry; the CLI keeper checks 60-second spot averages (8+ samples each) verified inside each exchange's public 1-minute candle and saves both candle URLs. If the exchanges disagree by more than 0.2%, Mercatrix retries once after a minute and then holds without resolving. When they agree, the creator's own wallet signs the resolve transaction on Solana devnet. This follows the same public-average principle as Kalshi's BTC markets ([contract terms](https://assets.kalshi.com/contract_terms/BTC.pdf)), using two exchanges.
@@ -143,6 +269,15 @@ All Solana pm-AMM work below was built during this hackathon:
 
 Legacy code note: the Python agent in `src/`, `policy/`, and `tests/`, and the Hedera board pages in `dashboard/`, are an earlier Hedera Prism project ([PRISM_README.md](PRISM_README.md)). The Solana pm-AMM app does not use them.
 
+## What challenged us
+
+- **Sending a transaction twice after a crash.** A keeper that restarts mid-launch could create a second market or pay twice. `keeper/src/intents.cjs` journals each transaction as signed, sent and confirmed, so a restart finishes or skips it.
+- **Two browser tabs, one market.** Opening the page in a second tab could launch a second market from the same wallet. The page now takes a browser lock around launch, trading and settlement, and re-reads its saved state inside the lock.
+- **Settling on the right candle.** An early version used the last finished candle before the close, which could be a minute stale. The rule now uses the first 1-minute candle that closes at or after the end time, from both exchanges.
+- **The always-on timing.** In a live test with a 5-minute cycle, every market was held: a cycle cannot wait for the close and settle inside its own time limit when the cycle is that short. The math needs about 21 minutes, so the server now refuses to start below 25 minutes and runs hourly.
+- **A key-file rule that removed source code.** The Docker ignore rule that keeps key files out of the image also dropped `keypair.cjs`, and the first funded run on the server failed before sending anything. The image build now loads every keeper module, so a missing file fails the build instead of the server.
+- **pm-AMM's public faucet went offline** during the hackathon (its host returns "deployment disabled"). The page now falls back to a one-time 5 mUSDC airdrop from our own wallet, with a cap.
+
 ## Run it yourself
 
 Requires Node 20+ and a Solana devnet keypair. This dry run sends nothing (drop `--dry-run` to launch on devnet):
@@ -177,3 +312,8 @@ Run the always-on server yourself: [ops/always-on/README.md](ops/always-on/READM
 - Keeping after launch stays off by default because simulation showed fast informed traders beat it.
 - In the single devnet evidence run, the naive script lost slightly less test money than Mercatrix; the 300-run simulation measures average loss under a feed fault.
 - No outside users or creator interviews yet; on-chain counts are our own testing and demos.
+
+## AI use
+
+- **Build:** Claude Code wrote the application code and tests to the builder's specification, with independent AI review of each change before merge. OpenCode built the supporting tools (`tools/`, `ops/always-on`). Gemini reviewed the page copy and the demo script.
+- **Runtime:** none. Pricing, guards and settlement are plain code with no AI model in the loop.
