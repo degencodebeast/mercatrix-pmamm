@@ -1,14 +1,12 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
+import { head, link, num, source } from "./evidence-ui.mjs";
+import { limitsStrip, marketStrip } from "./evidence-strips.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
-const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
-const source = (text) => h("p", { class: "small px-source" }, text);
-const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
 const claim = (label, ...kids) => h("div", { class: "px-claim px-c", "data-label": label }, h("p", {}, ...kids), chip(label));
 const claimLine = (label, ...kids) => h("li", { class: "px-line px-c", "data-label": label }, chip(label), h("p", {}, ...kids));
-const head = (cols) => h("thead", {}, h("tr", {}, cols.map((x) => h("th", {}, x))));
 
 function backtest() {
   const b = BACKTEST;
@@ -164,11 +162,13 @@ export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
   const m = devnetModel(state, stateSource, run1);
   const parts = [backtest(), guard(), keeping()];
   return h("section", { class: "px-ev" },
-    m.pending ? null : h("p", { class: "px-q" }, m.question),
+    m.pending ? null : marketStrip(state),
+    m.pending ? null : limitsStrip(state),
+    h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
     h("p", { class: "small px-limits" }, LIMITS),
-    h("h2", {}, "Backtest and simulation"), h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
-    h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
+    h("h2", {}, "Three-pool run on devnet"),
     devnetTop(m),
+    h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
     parts.map((x) => x.more),
     devnetRest(m));
 }

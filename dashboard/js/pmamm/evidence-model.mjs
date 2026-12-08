@@ -1,5 +1,6 @@
 import { endLabel, pct, shortKey, solscanTx } from "./format.mjs";
 
+export const HEADLINE = "Same market, three ways. On bad data the guard held while a naive script traded.";
 export const TITLE = "Why keeping is off by default, and what the hold stops when it is on.";
 export const PENDING_NOTE = "Devnet run pending. The three-pool run has not been published yet, so there are no devnet numbers to show.";
 export const LIMITS = "Tested: BTC one-hour above-strike markets, on devnet with test money. Not tested: SOL, ETH or 7-minute markets. Demand is not measured.";
