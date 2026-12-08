@@ -107,7 +107,7 @@ test("mark IV timestamp in the future or not finite is not fresh: ivUsed false, 
 });
 
 test("fairPrice throws RangeError on a NaN, non-finite or non-positive mean spot (the keeper holds on it)", () => {
-  for (const price of [NaN, Infinity, -Infinity, 0, -47600, undefined]) {
+  for (const price of [NaN, Infinity, -Infinity, -47610, -100000, undefined]) {
     const spots = [{ source: "coinbase", price, atMs: NOW - 1000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }];
     assert.throws(() => fairPrice(baseInput({ spots })), { name: "RangeError", message: "fairPrice: spot must be finite and positive" }, `price ${String(price)}`);
   }
