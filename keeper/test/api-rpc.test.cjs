@@ -395,3 +395,34 @@ test("upstream cannot answer genesis but the public node is devnet: sendTransact
   assert.equal(r.status, 200);
   assert.deepEqual(urls, ["https://api.devnet.solana.com"]);
 });
+
+function routed({ upGenesis, pubGenesis, upSend = ok(7) }) {
+  const sends = [];
+  const f = async (url, init) => {
+    const { method } = JSON.parse(init.body);
+    const isUp = String(url).startsWith(UP);
+    if (method === "sendTransaction") sends.push(isUp ? "up" : "pub");
+    const r = method === "getGenesisHash"
+      ? { status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1, result: isUp ? upGenesis : pubGenesis }) }
+      : isUp ? upSend : ok(7);
+    return { status: r.status, text: async () => r.text };
+  };
+  f.sends = sends;
+  return f;
+}
+
+test("upstream is devnet but fails the send with 5xx and the public node is not devnet: 503 and nothing sent to the public node", async () => {
+  const f = routed({ upGenesis: DEVNET_GENESIS, pubGenesis: MAINNET_GENESIS, upSend: { status: 500, text: "" } });
+  const r = await run(mk(f), mkReq(rpc("sendTransaction", ["AAAA"])));
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
+  assert.deepEqual(f.sends, ["up"]);
+});
+
+test("upstream reports a non-devnet genesis while the public node is devnet: 503 and no send anywhere", async () => {
+  const f = routed({ upGenesis: MAINNET_GENESIS, pubGenesis: DEVNET_GENESIS });
+  const r = await run(mk(f), mkReq(rpc("sendTransaction", ["AAAA"])));
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
+  assert.deepEqual(f.sends, []);
+});
