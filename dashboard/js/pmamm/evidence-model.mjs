@@ -111,9 +111,9 @@ function pool(p) {
   };
 }
 
-function trade(t) {
+function trade(t, titles = {}) {
   return {
-    time: clock(t.at), pool: t.pool, actor: t.actor, side: t.side, label: t.label,
+    id: t.signature, poolId: t.pool, time: clock(t.at), pool: titles[t.pool] || t.pool, actor: t.actor, side: t.side, label: t.label,
     text: `${t.usdcIn.toFixed(1)} mUSDC · ${pct(t.priceBefore)} → ${pct(t.priceAfter)}`,
     nums: [t.usdcIn.toFixed(1), pct(t.priceBefore), pct(t.priceAfter)],
     sig: shortKey(t.signature), url: solscanTx(t.signature),
@@ -219,7 +219,7 @@ export function devnetModel(state, source, run1 = null) {
     fair: state.fair?.price ? metric(state.fair.price, pct(state.fair.price.value)) : null,
     lastAction: state.lastAction ? { time: clock(state.lastAction.at), kind: state.lastAction.kind, reason: state.lastAction.reason, sig: state.lastAction.signature ? shortKey(state.lastAction.signature) : null, url: state.lastAction.signature ? solscanTx(state.lastAction.signature) : null } : null,
     fault: state.fault ? { source: state.fault.source, size: `${(state.fault.size * 100).toFixed(1)}%`, span: `${clock(state.fault.from)} to ${clock(state.fault.to)} UTC`, label: state.fault.label } : null,
-    trades: [...state.trades].sort((a, b) => b.at.localeCompare(a.at)).map(trade),
+    trades: [...state.trades].sort((a, b) => b.at.localeCompare(a.at)).map((t) => trade(t, Object.fromEntries(state.pools.map((p) => [p.id, p.title])))),
     holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
     controls: controls(state.controls, !!state.settlement),
     settlement: settlement(state.settlement, state.market),

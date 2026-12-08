@@ -415,15 +415,36 @@ async function main() {
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
         check("tab 3 run 2 data: the 17 fault-window swaps and 55 holds carry Scripted fault", fault.includes("17") && fault.includes("55"), fault.join(","));
         check("tab 3 run 2 data: each pool card has its DEVNET-labelled bad-price line", await page.evaluate(() => [...document.querySelectorAll(".px-card .px-bad")].map((e) => e.textContent).join("|").includes("Bad-price window: 0 trades, 55 holds") && document.querySelectorAll(".px-card .px-bad .px-chip").length === 3));
-        check("tab 3 run 2 data: trade log shows 20 rows, Show all N reveals the rest", await (async () => {
+        check("tab 3 run 2 data: trade log shows 12 rows and \"Showing 12 of N trades\"; Show all N reveals the rest", await (async () => {
           const rows = () => page.locator(".px-trades tbody tr").count();
-          const btn = page.getByRole("button", { name: /^Show all \d+$/ });
           const first = await rows();
-          const n = Number((await btn.textContent()).replace(/\D/g, ""));
+          const n = Number(((await page.locator("#trade-log .px-cap").textContent()).match(/of (\d+) trades/) || [])[1]);
+          const btn = page.getByRole("button", { name: /^Show all \d+$/ });
           await btn.click();
           const all = await rows();
-          await page.getByRole("button", { name: /^Show latest 20 only$/ }).click();
-          return first === 20 && all === n && n > 20 && (await rows()) === 20;
+          await page.getByRole("button", { name: /^Show latest 12 only$/ }).click();
+          return first === 12 && all === n && n > 12 && (await rows()) === 12;
+        })());
+        check("tab 3 run 2 data: filter chips All, Seeded only, Mercatrix, Naive script; each filters the log", await (async () => {
+          const names = await page.locator(".px-fchip").allTextContents();
+          const pools = {};
+          for (const [label, pool] of [["Seeded only", "Seeded only"], ["Mercatrix", "Mercatrix"], ["Naive script", "Naive script"]]) {
+            await page.getByRole("button", { name: label, exact: true }).click();
+            pools[label] = (await page.locator(".px-trades tbody td.px-poolc").allTextContents()).every((x) => x === pool);
+          }
+          await page.getByRole("button", { name: "All", exact: true }).click();
+          return names.join("|") === "All|Seeded only|Mercatrix|Naive script" && Object.values(pools).every(Boolean);
+        })());
+        check("tab 3 run 2 data: cards in design order, LOST number, one shared bar scale, chart with T markers and fault band", await page.evaluate(() => {
+          const names = [...document.querySelectorAll(".px-cards3 .px-card h3")].map((e) => e.textContent).join("|");
+          const bars = [...document.querySelectorAll(".px-cards3 .px-bar span")].map((e) => parseFloat(e.style.width));
+          const big = [...document.querySelectorAll(".px-cards3 .px-bign")].map((e) => parseFloat(e.textContent));
+          const scaled = bars.every((w, i) => Math.abs(w - big[i] / 50 * 100) < 0.2);
+          return names === "Seeded only|Mercatrix|Naive script" && scaled && document.querySelectorAll(".px-svg .mka").length === 11 && !!document.querySelector(".px-svg .band") && !!document.querySelector(".px-closed");
+        }));
+        check("tab 3 run 2 data: a T marker opens its trade-log row", await (async () => {
+          await page.locator(".px-svg .mka").first().dispatchEvent("click");
+          return (await page.locator(".px-trades tr.px-flash").count()) === 1;
         })());
         await labelCheck(page, "tab 3 run 2 data");
         await page.evaluate(() => window.scrollTo(0, 0));

@@ -3,6 +3,8 @@ import { chip } from "./chip.mjs";
 import { head, link, num, source } from "./evidence-ui.mjs";
 import { limitsStrip, marketStrip } from "./evidence-strips.mjs";
 import { lastAction, poolCards } from "./evidence-cards.mjs";
+import { chartBlock } from "./evidence-chart.mjs";
+import { tradeLog, tradePanel } from "./evidence-log.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
@@ -53,24 +55,6 @@ function partsBlock(m) {
       h("div", { class: "px-parts" }, p.parts.map(([t, x]) => metric(t, x))),
       h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades))))),
     w ? source(`Bad-price window lines, ${w.span}. Source: ${LAST_RUN}; holds from the run log.`) : null);
-}
-
-const LOG_ROWS = 20;
-
-function tradeLog(trades) {
-  const row = (t) => h("tr", {},
-    h("td", { class: "mono nw" }, t.time), h("td", {}, t.pool), h("td", {}, t.actor), h("td", {}, t.side),
-    h("td", { "data-label": t.label }, num(t.nums[0]), " mUSDC · ", num(t.nums[1]), " → ", num(t.nums[2]), " ", chip(t.label)),
-    h("td", { class: "mono nw" }, link(t.url, `${t.sig} ↗`)));
-  const body = h("tbody", {}, trades.slice(0, LOG_ROWS).map(row));
-  const more = trades.length > LOG_ROWS ? h("button", { class: "btn ghost", type: "button", "aria-expanded": "false", onclick: (e) => {
-    const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
-    body.replaceChildren(...trades.slice(0, open ? trades.length : LOG_ROWS).map(row));
-    e.currentTarget.setAttribute("aria-expanded", String(open));
-    e.currentTarget.textContent = open ? `Show latest ${LOG_ROWS} only` : `Show all ${trades.length}`;
-  } }, `Show all ${trades.length}`) : null;
-  return h("div", { class: "px-block" }, h("h3", {}, "Trade log, latest at the top"),
-    h("div", { class: "px-scroll" }, h("table", { class: "t px-trades" }, head(["Time", "Pool", "Who traded", "Side", "Size, pool price before and after", "Solscan"]), body)), more);
 }
 
 function holds(m) {
@@ -143,9 +127,10 @@ function run2Block(r) {
     source(r.restart.source));
 }
 
-function devnetTop(m) {
+function devnetTop(m, state) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
-  return [...poolCards(m), lastAction(m)];
+  const log = tradeLog(m.trades);
+  return [...poolCards(m), lastAction(m), chartBlock(state, (sig) => log.reveal(sig)), h("div", { class: "px-logrow" }, log, tradePanel(state))];
 }
 
 function devnetRest(m) {
@@ -153,7 +138,7 @@ function devnetRest(m) {
   return h("div", { class: "px-block" }, partsBlock(m),
     m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
     m.run2 ? run2Block(m.run2) : null,
-    tradeLog(m.trades), holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
+    holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
 }
 
 export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
@@ -165,7 +150,7 @@ export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
     h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
     h("p", { class: "small px-limits" }, LIMITS),
     h("h2", {}, "Three-pool run on devnet"),
-    devnetTop(m),
+    devnetTop(m, state),
     h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
     parts.map((x) => x.more),
     devnetRest(m));
