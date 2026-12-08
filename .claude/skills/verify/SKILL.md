@@ -1,54 +1,55 @@
 ---
 name: verify
-description: Drive the Mercatrix walking path the way a user does. Runs a PAPER agent on recorded fixtures (no network), serves GET /records, opens dashboard/index.html in a headless browser, saves one screenshot, and checks the PAPER label and the run id (`ri`) join. Use to prove a change works end to end, for ticket gates and the rehearsal.
+description: Drive the Mercatrix pm-AMM page (dashboard/pmamm.html, three tabs) the way a judge does. Fixture mode needs no network; devnet mode reads the real /api/scan. Saves one screenshot per tab and state, checks that every number carries its label, runs the 390 px overflow check and check:secrets. Use to prove a page change before a commit, a merge or the deploy.
 ---
 
-# Verify: Mercatrix walking path
+# Verify: Mercatrix pm-AMM page
 
-Surface: a web page (`dashboard/index.html`) over the FastAPI read API (`web.make_app`), fed by a PAPER agent that writes a JSONL record log. No Anthropic, Deribit, Chainlink, Polymarket or Hedera call is made: feeds use the recorded transport from `tests/walking_feeds.py`, and the clock is fake.
+Surface: `dashboard/pmamm.html`, a static page (ES modules, no build step) over `/api/scan`, `/api/sponsor` and `/api/rpc` (generated Vercel handlers in `dashboard/api/`). Tabs: Mispriced markets (scanner, default), Launch your market, Evidence. Headless Chromium comes from `keeper/node_modules/playwright`.
 
 ## Launch
 
-One command starts, drives, captures and tears down:
+Once per checkout: `cd keeper && npm ci`. Then one command starts a loopback server, drives the page and stops the server:
 
 ```
-UV_OFFLINE=1 UV_FROZEN=1 uv run python .claude/skills/verify/drive.py [--port 8090] [--out logs/verify] [--ticks 2]
+node .claude/skills/verify/drive.cjs fixture [--out logs/verify] [--port 8101]
+node .claude/skills/verify/drive.cjs devnet --env /path/to/keeper/.env [--out logs/verify] [--port 8102]
+python3 .claude/skills/verify/overflow.py [--port 8097]
 ```
 
-Steps it runs: (1) refuse if the port is bound; (2) build the agent with `agent.build` on `policy/policy.paper.toml`, a temp Store and a temp JSONL, run `--ticks` ticks on a fake clock; (3) serve `make_app` plus `/` (the dashboard file, same origin so no CORS) with uvicorn on 127.0.0.1; (4) call `screenshot.py`; (5) check; (6) stop the server. Ready means the page rendered rows, not just that the port answers.
+- `fixture`: serves `dashboard/`, plus scan and state variants made in memory from `dashboard/tests/fixtures/pmamm/` (`scan.json` recorded from live `/api/scan`, `state.example.json`, `state.settled.example.json`). The page gets `?scan=...&state=...&now=<scan time + 4 s>`; the fixed clock keeps seconds-left stable. The page shows a RECORDED DATA tag in this mode and exposes `window.mxFixture` (set a row's trade state, expand the list). The live page has neither.
+- `devnet`: mounts the real `/api/scan` and `/api/rpc` handlers with env read from `--env`. Read-only: it does not load the sponsor key and sends no transaction. Add the sponsor mount only for a trade check (unit B5 step 3).
+- Ready means `html[data-ready]` is set after the first scan and state fetch.
+- Exit code 0 only when every check passes. Last line is `GREEN: N checks` or `RED: ...`.
 
 ## Doctor
 
-Read-only: `lsof -i :8090` must print nothing before a run and nothing after. Check a browser exists: `ls "/Applications/Google Chrome.app"` or set `CHROME_BIN`. Run `uv sync --frozen --offline` once if `.venv` is missing. Never copy a `.venv`.
+Read-only. `lsof -i :8101 -i :8102 -i :8097` prints nothing. `ls keeper/node_modules/playwright` exists. `ls "/Applications/Google Chrome.app"` exists for `overflow.py` (it uses `screenshot.py`, which also honors `CHROME_BIN`). `dashboard/tests/fixtures/pmamm/scan.json` exists. For devnet mode, `--env` points at a file with `RPC_URL` and the key variable; never print its contents.
 
 ## Drive
 
-- Agent: `mercatrix.agent.build` then `startup()` then `run()`, with `clock`, `mono`, `wait` replaced (same pattern as `tests/test_run_loop.py`).
-- API: `GET /records` returns `[{"seq", "rec"}]` in log order (PAPER only).
-- Page: `/` loads `/records`, shows `#mode` (PAPER), `#run` (the config record `ri`), `#ph`, and one `<tr>` per decision record of that run in `#rows`.
+Stable handles: `.px-tab` (aria-selected), `#px-panel`, `.px-row[data-pda]`, `.px-tested`, `.px-blocked`, `.px-more` (Show all), `.px-trade[data-pda]` (the four steps), `.px-banner.stale|.sponsor`, `.px-empty`, `.px-card` (evidence pools). Number elements carry `data-num`; each sits inside a `[data-label]` cell that also shows a `.px-chip` with that label (DEVNET, LIVE, SIMULATION, BACKTEST, SCRIPTED TRADER, SCRIPTED FAULT).
 
-## Screenshot helper (shared, L17)
+Scan states are made from the recorded scan: list, stale (Kraken 19 s), empty, blocked (under 2 minutes, sources disagree, other collateral), rpc (`rpc.fallback`), sponsor (`sponsor.empty`). Trade states (trading, done, slippage, sponsor error) are set through `window.mxFixture.setTrade(pda, state)`; a trade state is `{status, step, error?, done?}` as in `dashboard/js/pmamm/trade.mjs`.
 
-```
-python .claude/skills/verify/screenshot.py URL OUT.png [--dom OUT.html] [--size 1280,800]
-```
-
-Headless Chrome-family browser, own throwaway profile, virtual-time budget so `fetch` finishes. Ticket gates and the rehearsal call this script for every view; do not write a second one.
+Checks the driver makes: tab 1 selected first; header "N of M open markets flagged" equals counts; default rows all fit the first screen at 1440x900; "Show all N flagged"; tested rows first; not-tradable below tradable in each group; each state's copy; label check on every tab and state; no console or page errors; `check:secrets`.
 
 ## Evidence
 
-Output goes to `logs/verify/` (git-excluded; binary files are not committed): `dashboard.png` (the screenshot) and `dashboard.html` (rendered DOM). Pass bar, all must hold:
+Screenshots go to `logs/verify/` (named `<mode>-<tab>-<state>.png`; not committed). Read at least the scan list, one trade state and the 390 px shot yourself; a file size check does not prove the page looks right. Proof standards: fixture mode proves rendering and rules, not the chain. Only devnet mode, and the B5 step 3 live check, prove the real path. Say which mode a result came from.
 
-- records include one `config` and at least one decision record
-- rendered DOM contains the `PAPER` label (screen honesty, L18)
-- rendered DOM shows the config record's `ri` and a decision row
-
-Read the PNG once yourself; a size check does not prove the page looks right.
+`check:secrets` runs inside the driver: `node --env-file=<keeper/.env> keeper/scripts/check-no-secrets.cjs`. It prints paths and pattern names only.
 
 ## Cleanup
 
-`drive.py` stops its own server and deletes its temp Store and JSONL. Afterwards confirm `lsof -i :8090` prints nothing. Evidence in `logs/verify/` stays. Never kill processes by name.
+The driver closes its browser and server on exit. Confirm with the doctor line. Screenshots stay in `logs/verify/`. If a run was killed, find the PID with `lsof -i :<port>` and stop that PID. Never kill by process name.
+
+## Helpers
+
+- `drive.cjs`: the driver above.
+- `overflow.py`: loads the page in a 390 px iframe for each tab with long market names and the full scanner table (it clicks Show all); fails if the page is wider than 390 px or a short word breaks across lines. It injects its own measuring script; the page has no hook.
+- `screenshot.py URL OUT.png [--dom OUT.html] [--size W,H]`: one headless Chrome screenshot, own profile. Shared by `overflow.py`.
 
 ## Limits
 
-Walking path only: one market, stub strategy. The real views come with the dashboard ticket; add one feature file per view under `features/`.
+Fixture mode cannot show real pool prices changing. Tab 2 and tab 3 are placeholders until B6 and B7; extend `features/` and `drive.cjs` with them. See `features/README.md`.
