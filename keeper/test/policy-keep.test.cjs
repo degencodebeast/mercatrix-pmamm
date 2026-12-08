@@ -239,5 +239,5 @@ test("future change positive control: a planted look-ahead changes a decision at
 
 test("NAIVE ignores the sigma regime even when sigma at open is 0", () => {
   const d = decide(base({ rules: NAIVE, sigmaAtOpen: 0 }));
-  assert.ok(!/is above/.test(d.reason), d.reason);
+  assert.equal(d.kind, "Trade", d.reason);
 });
