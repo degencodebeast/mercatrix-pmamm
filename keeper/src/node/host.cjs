@@ -32,13 +32,30 @@ function runFolderStore(runDir) {
 
 const realClock = { nowMs: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
+// The keeper chain and, with traderKeyFile, a trader chain on its own key and its own journal (trader.jsonl).
+function openChains({ connection, runDir, keyFile, traderKeyFile }) {
+  const stores = [];
+  const build = (file, name) => {
+    const store = fileStore(path.join(runDir, name));
+    stores.push(store);
+    return createChain({ connection, signer: loadKeypairSigner(file), journal: createJournal(store) });
+  };
+  try {
+    const chain = build(keyFile, "journal.jsonl");
+    const chains = traderKeyFile ? { trader: build(traderKeyFile, "trader.jsonl") } : undefined;
+    return { chain, chains, close: () => stores.forEach((x) => x.close()) };
+  } catch (e) {
+    stores.forEach((x) => x.close());
+    throw e;
+  }
+}
+
 // A stale journal lock throws here (journal.cjs refuses it); the caller prints the error and stops.
-async function runInFolder(config, { runDir, keyFile, env = process.env, hooks, chains, log }) {
+async function runInFolder(config, { runDir, keyFile, traderKeyFile, env = process.env, hooks, log }) {
   fs.mkdirSync(runDir, { recursive: true });
   const { connection } = connectionFromEnv(env);
-  const journalStore = fileStore(path.join(runDir, "journal.jsonl"));
+  const { chain, chains, close } = openChains({ connection, runDir, keyFile, traderKeyFile });
   try {
-    const chain = createChain({ connection, signer: loadKeypairSigner(keyFile), journal: createJournal(journalStore) });
     const audit = walletAudit(chain.publicKey);
     const stopFile = path.join(runDir, "stop");
     const run = createRun(config, {
@@ -47,8 +64,8 @@ async function runInFolder(config, { runDir, keyFile, env = process.env, hooks, 
     });
     return { run: await run.start(), chain };
   } finally {
-    journalStore.close();
+    close();
   }
 }
 
-module.exports = { runFolderStore, runInFolder, realClock };
+module.exports = { runFolderStore, openChains, runInFolder, realClock };

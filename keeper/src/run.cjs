@@ -51,6 +51,10 @@ const iso = state.iso;
 const sideOf = (direction) => (direction === "usdcToYes" || direction === "noToYes" ? "YES" : "NO");
 const usdcLeg = (direction) => direction === "usdcToYes" || direction === "usdcToNo";
 const feeRaw = (amountIn) => Math.floor((amountIn * FEE_BPS) / 10_000);
+// The fee splits 50/50 in whole units between the protocol DAO and the creator. Assumed: the DAO takes floor(fee / 2)
+// and the creator the rest, so the odd unit goes to the creator. The program's source is not in this repo; check it
+// against the first odd-fee swap on devnet.
+const creatorFeeRaw = (amountIn) => { const fee = feeRaw(amountIn); return fee - Math.floor(fee / 2); };
 const fmt = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const hhmm = (ms) => iso(ms).slice(11, 16);
 
@@ -235,6 +239,11 @@ function createRun(options, deps) {
       log({ step: "send unresolved", pool: p.pool, intentId: p.id, error: e.message });
       return null; // stays pending; the next step asks again with the same id
     }
+    if (run.trades.some((t) => t.intentId === p.id)) {
+      pool.pending = pool.pending.filter((x) => x.id !== p.id);
+      save();
+      return run.trades.find((t) => t.intentId === p.id);
+    }
     const row = {
       at: iso(p.atMs), pool: p.pool, actor: p.actor, label: p.label, side: sideOf(p.direction),
       usdcIn: usdcLeg(p.direction) ? p.amountIn / USDC : 0, priceBefore: p.priceBefore, priceAfter: p.priceAfter,
@@ -243,7 +252,7 @@ function createRun(options, deps) {
     };
     run.trades.unshift(row);
     if (usdcLeg(p.direction)) {
-      pool.feeShareRaw += feeRaw(p.amountIn) / 2;
+      pool.feeShareRaw += creatorFeeRaw(p.amountIn);
       if (p.actor === p.keeperActor) pool.keeperUsdcNetRaw -= p.amountIn;
     }
     pool.lastLabel = p.label;
@@ -271,7 +280,8 @@ function createRun(options, deps) {
     const pdas = run.poolConfigs.map((p) => run.pools[p.id].pda);
     let pools;
     try { pools = await chain.readPools(pdas); } catch (e) {
-      act(keeperPoolId(), "Hold", `Pool read failed: ${e.message.slice(0, 120)}`, nowMs);
+      log({ step: "pool read failed", error: e.message });
+      act(keeperPoolId(), "Hold", "Pool read failed; holding until the next step.", nowMs);
       return;
     }
 
@@ -478,9 +488,22 @@ function createRun(options, deps) {
     const creatorTotal = run.poolConfigs.reduce((a, p) => a + s.settledValues[p.id].total, 0);
     const own = ownSignatures();
     const ownChange = deps.usdcChanges ? Object.values(await deps.usdcChanges(own)).reduce((a, x) => a + x, 0) : walletChange;
-    s.walletCheck = { walletChange, ownChange, ownSignatures: own.length, creatorTotal, diff: creatorTotal - ownChange, ok: Math.abs(creatorTotal - ownChange) <= 0.00001 };
+    const unrecorded = await unrecordedSignatures(new Set(own));
+    s.walletCheck = { walletChange, ownChange, ownSignatures: own.length, unrecorded, creatorTotal, diff: creatorTotal - ownChange, ok: Math.abs(creatorTotal - ownChange) <= 0.00001 && unrecorded.length === 0 };
     save();
     log({ step: "wallet check", ...s.walletCheck });
+  }
+
+  // Signatures our own signers sent to a pool since the run started that the run holds no record of.
+  async function unrecordedSignatures(known) {
+    const signers = new Set([chain, ...Object.values(deps.chains ?? {})].map((c) => c.publicKey.toBase58()));
+    const missing = [];
+    for (const p of run.poolConfigs) {
+      for (const s of await chain.recentSignatures(run.pools[p.id].pda, Math.floor(run.startMs / 1000))) {
+        if (signers.has(s.signer) && !known.has(s.signature) && !missing.includes(s.signature)) missing.push(s.signature);
+      }
+    }
+    return missing;
   }
 
   // Every transaction this run sent or saw on its pools; the creator wallet's USDC moves only in these.

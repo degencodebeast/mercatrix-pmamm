@@ -53,7 +53,7 @@ function fakeClock(t = T0) {
 }
 
 // The chain contract of chain.cjs: one send per intent id; a known id returns its journaled signature, sent: false.
-function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 }, { crashOn = null } = {}) {
+function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 }, { crashOn = null, key = "KeeperWallet1111111111111111111111111111111" } = {}) {
   const journal = createJournal(memoryStore(world.lines));
   const sends = { create: 0, swap: 0, resolve: 0, claim: 0 };
   const sig = () => `S${String(++world.n).padStart(87, "0")}`;
@@ -70,7 +70,7 @@ function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usd
   const wallet = world.wallet;
   return {
     sends, world,
-    publicKey: { toBase58: () => "KeeperWallet1111111111111111111111111111111" },
+    publicKey: { toBase58: () => key },
     balances: async (pda) => {
       if (pda == null) return { lamports: wallet.lamports, usdc: wallet.usdc };
       const m = world.markets.get(pda);
@@ -93,7 +93,8 @@ function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usd
       m.pool = q.after;
       if (direction === "usdcToYes" || direction === "usdcToNo") {
         const fee = Math.floor((amountIn * FEE_BPS) / 10_000);
-        wallet.usdc += -amountIn + fee / 2;
+        wallet.usdc -= amountIn;
+        (world.creator ?? wallet).usdc += fee - Math.floor(fee / 2);
         m.vault += amountIn - fee;
         if (direction === "usdcToYes") { m.yesSupply += q.out; m.yes += q.out; } else { m.noSupply += q.out; m.no += q.out; }
       } else if (direction === "yesToNo") { m.yes -= amountIn; m.yesSupply -= amountIn; m.no += q.out; m.noSupply += q.out; }
@@ -134,12 +135,12 @@ function memoryRunStore(files = new Map()) {
 
 const CONFIG = { runId: "replay-1", minutes: 20, keep: true, depositUsdc: 200, limits: { maxTrade: 20 * USDC, maxLoss: 50 * USDC, minEdge: 0.003 }, settleDelayMs: 0 };
 
-async function replay({ config = CONFIG, feedOpts, clock = fakeClock(), chain, store = memoryRunStore() } = {}) {
+async function replay({ config = CONFIG, feedOpts, clock = fakeClock(), chain, store = memoryRunStore(), hooks, logs, chains } = {}) {
   const feed = recordedFeed(clock, feedOpts);
   chain ??= fakeChain(clock);
   const decisions = [];
-  const log = (e) => { if (e.step === "action") decisions.push({ at: clock.t, kind: e.kind, reason: e.reason }); };
-  const run = await createRun(config, { clock, feed, chain, store, log }).start();
+  const log = (e) => { logs?.push(e); if (e.step === "action") decisions.push({ at: clock.t, kind: e.kind, reason: e.reason }); };
+  const run = await createRun(config, { clock, feed, chain, store, log, hooks, chains }).start();
   return { run, store, chain, clock, decisions };
 }
 
@@ -258,3 +259,70 @@ for (const [what, kill] of [["after the create", killAfterCreate], ["after a tra
     assert.equal(run.settlement.walletCheck.ok, true, JSON.stringify(run.settlement.walletCheck));
   });
 }
+
+const OWN = "KeeperWallet1111111111111111111111111111111";
+const TRADER = "TraderWallet11111111111111111111111111111111";
+const traderWorld = (world) => ({ markets: world.markets, lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 1_000_000, creator: world.wallet });
+const order = (step, amountIn, direction = "usdcToYes") => ({ pool: "mercatrix", direction, amountIn, signer: "trader", actor: "Scripted trader" });
+
+test("a restart inside the same poll step does not add a second row for the same trader order", async () => {
+  const clock = fakeClock();
+  const store = memoryRunStore();
+  const world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 };
+  const tw = traderWorld(world);
+  const trader = async ({ step }) => (step === 10 ? [order(step, 5 * USDC)] : []);
+  let killed = false;
+  const save = store.saveRun;
+  store.saveRun = (run) => { if (!killed && run.lastStep === 10) { killed = true; throw new Error("killed after send"); } save(run); };
+  const cfg = { ...CONFIG, keep: false };
+  const first = fakeChain(clock, world);
+  const firstTrader = fakeChain(clock, tw, { key: TRADER });
+  await assert.rejects(createRun(cfg, { clock, feed: recordedFeed(clock), chain: first, chains: { trader: firstTrader }, store, hooks: { trader } }).start(), /killed/);
+  clock.t += 500;
+  const second = fakeChain(clock, world);
+  const secondTrader = fakeChain(clock, tw, { key: TRADER });
+  const run = await createRun(cfg, { clock, feed: recordedFeed(clock), chain: second, chains: { trader: secondTrader }, store, hooks: { trader } }).start();
+  assert.equal(firstTrader.sends.swap + secondTrader.sends.swap, 1);
+  assert.equal(run.trades.length, 1);
+  assert.equal(run.pools.mercatrix.feeShareRaw, 50_000);
+  assert.equal(run.settlement.walletCheck.ok, true, JSON.stringify(run.settlement.walletCheck));
+});
+
+test("the creator fee share follows the chain's whole-unit split over many odd-fee trades", async () => {
+  const clock = fakeClock();
+  const world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 };
+  const chain = fakeChain(clock, world);
+  const traderChain = fakeChain(clock, traderWorld(world), { key: TRADER });
+  const trader = async ({ step }) => (step >= 1 && step <= 30 ? [order(step, 1_000_050, step % 2 ? "usdcToYes" : "usdcToNo")] : []);
+  const { run } = await replay({ config: { ...CONFIG, keep: false }, clock, chain, chains: { trader: traderChain }, hooks: { trader } });
+  assert.equal(run.trades.length, 30);
+  assert.equal(run.pools.mercatrix.feeShareRaw, 30 * 10_001);
+  assert.equal(run.settlement.walletCheck.ok, true, JSON.stringify(run.settlement.walletCheck));
+});
+
+test("the wallet check fails when a transaction from our own signer on the pool has no row", async () => {
+  const clock = fakeClock();
+  const chain = fakeChain(clock);
+  chain.recentSignatures = async () => [{ signature: "Ghost".padEnd(88, "0"), signer: OWN }, { signature: "Other".padEnd(88, "0"), signer: "SomeoneElse" }];
+  const { run } = await replay({ config: { ...CONFIG, keep: false }, clock, chain });
+  const c = run.settlement.walletCheck;
+  assert.equal(c.ok, false);
+  assert.deepEqual(c.unrecorded, ["Ghost".padEnd(88, "0")]);
+});
+
+test("a pool read error text stays out of state.json; the log still gets it", async () => {
+  const clock = fakeClock();
+  const chain = fakeChain(clock);
+  const read = chain.readPools;
+  chain.readPools = async (pdas) => {
+    if (clock.t >= T0 + 20_000 && clock.t < T0 + 30_000) throw new Error("fetch failed https://rpc.example/?api-key=SECRETKEY123");
+    return read(pdas);
+  };
+  const logs = [];
+  const { run, store } = await replay({ config: { ...CONFIG, keep: false }, clock, chain, logs });
+  assert.ok(run.actions.length > 0);
+  const all = JSON.stringify([...store.states, run]);
+  assert.ok(!all.includes("SECRETKEY123"));
+  assert.ok(all.includes("Pool read failed"));
+  assert.ok(logs.some((e) => String(e.error).includes("SECRETKEY123")));
+});
