@@ -2,7 +2,7 @@
 "use strict";
 // Calibration backtest of the launch price. Set-up fixed in docs/probes/BACKTEST_CALIBRATION.md before the run.
 // Usage: node scripts/backtest-calibration.cjs fetch   (public read-only GETs, caches to runs/backtest/)
-//        node scripts/backtest-calibration.cjs run <out.json>
+//        node scripts/backtest-calibration.cjs run <out.json> [horizonMinutes=60]
 const fs = require("fs");
 const path = require("path");
 
@@ -46,7 +46,8 @@ async function fetchAll() {
 
 // Pure: candles [[ts, close]] (ts = minute start, close at ts + 60) and DVOL rows [[ts, close]] in time order.
 // For each start hour h, inputs use only data known at h; the outcome uses the close at h + 3600.
-function events(c, dv) {
+function events(c, dv, horizonMin = 60) {
+  const HS = horizonMin * 60; // horizon in seconds; events start on multiples of HS and do not overlap
   const close = new Map(c);
   const dvolAt = (ts) => { let best = null; for (const [t, v] of dv) { if (t <= ts) best = v; else break; } return best; };
   let rate = 0.25 / YEAR, last = null; const sigmaAt = new Map();
@@ -56,14 +57,14 @@ function events(c, dv) {
     last = [ts, px]; sigmaAt.set(ts, Math.max(0.2, Math.sqrt(rate * YEAR)));
   }
   const Z = [-2, -1, -0.5, 0.5, 1, 2];
-  const prob = (S, K, sg) => { const s = sg * Math.sqrt(3600 / YEAR); return N(Math.log(S / K) / s - s / 2); };
+  const prob = (S, K, sg) => { const s = sg * Math.sqrt(HS / YEAR); return N(Math.log(S / K) / s - s / 2); };
   const out = [];
   const first = c[0][0] + 3600;
-  for (let h = Math.ceil(first / 3600) * 3600; h + 3600 <= c[c.length - 1][0]; h += 3600) {
-    const S0 = close.get(h - 60), S1 = close.get(h + 3540), sE = sigmaAt.get(h - 60), iv = dvolAt(h - 60);
+  for (let h = Math.ceil(first / HS) * HS; h + HS <= c[c.length - 1][0]; h += HS) {
+    const S0 = close.get(h - 60), S1 = close.get(h + HS - 60), sE = sigmaAt.get(h - 60), iv = dvolAt(h - 60);
     if (!S0 || !S1 || !sE || !iv) { out.push({ h, skipped: true }); continue; }
     const sI = iv / 100, vE = (0.2 * sE) ** 2, vI = (0.1 * sI) ** 2, sB = (sE / vE + sI / vI) / (1 / vE + 1 / vI);
-    const s1h = sB * Math.sqrt(3600 / YEAR);
+    const s1h = sB * Math.sqrt(HS / YEAR);
     const strikes = Z.map((z) => S0 * Math.exp(z * s1h));
     const preds = strikes.map((K) => ({ K, fifty: 0.5, flat: prob(S0, K, 0.5), ewma: prob(S0, K, sE), blend: prob(S0, K, sB) }));
     out.push({ h, skipped: false, inputs: { S0, sE, iv }, preds, outcomes: strikes.map((K) => (S1 >= K ? 1 : 0)) });
@@ -71,13 +72,13 @@ function events(c, dv) {
   return out;
 }
 
-function run(out) {
+function run(out, horizonMin = 60) {
   const c = JSON.parse(fs.readFileSync(path.join(DIR, "candles.json"), "utf8")).rows;
   const dv = JSON.parse(fs.readFileSync(path.join(DIR, "dvol.json"), "utf8")).rows;
   const clip = (p) => Math.min(0.999, Math.max(0.001, p));
   const models = ["fifty", "flat", "ewma", "blend"], per = { brier: {}, logloss: {} }, rel = Array.from({ length: 10 }, () => ({ n: 0, p: 0, y: 0 }));
   for (const m of models) { per.brier[m] = []; per.logloss[m] = []; }
-  const ev = events(c, dv);
+  const ev = events(c, dv, horizonMin);
   let n = 0, skipped = 0;
   for (const e of ev) {
     if (e.skipped) { skipped++; continue; }
@@ -103,7 +104,7 @@ function run(out) {
   }
   const reliability = rel.map((r, i) => ({ bin: `${i / 10}-${(i + 1) / 10}`, n: r.n, meanPredicted: r.n ? +(r.p / r.n).toFixed(3) : null, observed: r.n ? +(r.y / r.n).toFixed(3) : null }));
   const firstEv = ev.find((e) => !e.skipped), lastEv = [...ev].reverse().find((e) => !e.skipped);
-  const res = { events: events_, skipped, firstHour: new Date(firstEv.h * 1000).toISOString(), lastHour: new Date(lastEv.h * 1000).toISOString(), summary, reliability };
+  const res = { horizonMinutes: horizonMin, events: events_, skipped, firstHour: new Date(firstEv.h * 1000).toISOString(), lastHour: new Date(lastEv.h * 1000).toISOString(), summary, reliability };
   fs.writeFileSync(out, JSON.stringify(res, null, 1));
   console.log(JSON.stringify({ events: events_, skipped, brier: summary.brier, logloss: summary.logloss }, null, 1));
   console.log(reliability.map((r) => `${r.bin} n=${r.n} pred=${r.meanPredicted} obs=${r.observed}`).join("\n"));
@@ -114,5 +115,5 @@ module.exports = { events };
 const cmd = require.main === module ? process.argv[2] : null;
 if (cmd === null) { /* required as a module */ }
 else if (cmd === "fetch") fetchAll().catch((e) => { console.error(e.message); process.exit(1); });
-else if (cmd === "run") run(process.argv[3] || path.join(DIR, "results.json"));
+else if (cmd === "run") run(process.argv[3] || path.join(DIR, "results.json"), Number(process.argv[4] || 60));
 else { console.error("usage: fetch | run <out.json>"); process.exit(2); }
