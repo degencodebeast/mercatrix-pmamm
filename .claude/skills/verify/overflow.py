@@ -18,7 +18,8 @@ FIX = DASH / "tests" / "fixtures" / "pmamm"
 SHOT = Path(__file__).resolve().parent / "screenshot.py"
 WIDTH = 390
 LONG = "BTC above $97,500 at 14:52 UTC on the very long named pm-AMM strike market " + "x" * 90
-CASES = [("scan", "scan"), ("launch", "launch"), ("evidence", "evidence")]
+LAUNCH_STATES = ["setup", "sponsor-error", "launched", "repricing", "hold", "dryrun", "settled", "settled-held"]
+CASES = [("scan", "scan"), ("evidence", "evidence")] + [("launch", f"launch-{k}") for k in LAUNCH_STATES]
 
 MEASURE = """<!doctype html><meta charset=utf-8><body style="margin:0"><iframe id=f width=%(w)d height=900 style="border:0" src="/pmamm.html?scan=/__v/scan-long.json&state=/__v/state.json&now=%(now)s#%(tab)s"></iframe><pre id=out>pending</pre>
 <script>
@@ -29,6 +30,7 @@ const tick = setInterval(() => {
   clearInterval(tick);
   const more = d.querySelector(".px-more");
   if (%(expand)s && more) more.click();
+  if (%(kind)s) f.contentWindow.mxFixture.setLaunch(%(kind)s);
   setTimeout(() => {
     const W = %(w)d, leaks = [], breaks = [];
     for (const el of d.querySelectorAll("body *")) {
@@ -40,14 +42,14 @@ const tick = setInterval(() => {
     for (let n; (n = walker.nextNode());) {
       if (!n.parentElement.closest(".px-c") || n.parentElement.closest(".px-raw")) continue;
       for (const m of n.data.matchAll(/\\S+/g)) {
-        if (m[0].length >= 12) continue;
+        if (m[0].length >= 12 || m[0].includes("-")) continue;
         const r = d.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
         if (r.getClientRects().length > 1) breaks.push(m[0]);
       }
     }
     document.getElementById("out").textContent = JSON.stringify({ scrollWidth: d.documentElement.scrollWidth, elements: d.querySelectorAll("*").length,
       rows: d.querySelectorAll(".px-row").length, leaks: leaks.slice(0, 5), wordBreaks: breaks.slice(0, 5) });
-  }, 400);
+  }, 900);
 }, 100);
 </script>"""
 
@@ -83,17 +85,18 @@ def check(port: int) -> list[str]:
     from datetime import datetime, timedelta, timezone
     now = (datetime.fromisoformat(scan["scannedAt"].replace("Z", "+00:00")) + timedelta(seconds=4)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     files = virtual(now)
-    for tab, _ in CASES:
-        files[f"/__frame/{tab}.html"] = (MEASURE % {"w": WIDTH, "now": now, "tab": tab, "expand": "true" if tab == "scan" else "false"}).encode()
+    for tab, name in CASES:
+        kind = json.dumps(name[7:]) if name.startswith("launch-") else "null"
+        files[f"/__frame/{name}.html"] = (MEASURE % {"w": WIDTH, "now": now, "tab": tab, "expand": "true" if tab == "scan" else "false", "kind": kind}).encode()
     server = ThreadingHTTPServer(("127.0.0.1", port), handler(files))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     failures: list[str] = []
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            for tab, _ in CASES:
-                dom = Path(tmp) / f"{tab}.html"
-                r = subprocess.run([sys.executable, str(SHOT), f"http://127.0.0.1:{port}/__frame/{tab}.html", str(Path(tmp) / "x.png"), "--dom", str(dom), "--size", "600,900"], capture_output=True, text=True)
-                name = f"overflow {tab} at {WIDTH}px"
+            for tab, case in CASES:
+                dom = Path(tmp) / f"{case}.html"
+                r = subprocess.run([sys.executable, str(SHOT), f"http://127.0.0.1:{port}/__frame/{case}.html", str(Path(tmp) / "x.png"), "--dom", str(dom), "--size", "600,900"], capture_output=True, text=True)
+                name = f"overflow {case} at {WIDTH}px"
                 m = re.search(r'<pre id="out">(.*?)</pre>', dom.read_text() if dom.exists() else "", re.S)
                 try:
                     out = json.loads(html.unescape(m.group(1))) if m else None

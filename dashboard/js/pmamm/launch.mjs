@@ -1,0 +1,263 @@
+import { h } from "../dom.mjs";
+import { pct, shortKey, solscanAccount, solscanTx } from "./format.mjs";
+import { BACKTEST } from "./evidence-model.mjs";
+import { SETTLE_RULE } from "./launchrun.mjs";
+
+const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (n) => `$${fmt(n)}`;
+const chip = (label) => h("span", { class: "px-chip" }, String(label).toUpperCase());
+const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
+const stat = (head, text, label, big = false) => h("div", { class: "px-c", "data-label": label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(text)), chip(label));
+const line = (label, text, label2) => h("p", { class: "px-c", "data-label": label2 }, text, " ", chip(label2));
+const hhmm = (iso) => String(iso).slice(11, 16);
+const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
+const utcT = (ms) => new Date(ms).toISOString().slice(11, 19);
+
+const KINDS = {
+  creating: { word: "LAUNCHING", status: "Creating your market on devnet. Your burner signs one transaction." },
+  launched: { word: "LAUNCHED", status: (r) => `Re-pricing off. The price moves only with trades. Settles at ${endHm(r)} UTC.` },
+  repricing: { word: "RE-PRICING", status: () => "Re-pricing on: trades when the gap beats your min edge, never in the last 10 minutes." },
+  hold: { word: "HOLD", status: (r) => `Re-pricing on hold: ${r.controls.statusReason.replace(/^Holding: /, "")}` },
+  dryrun: { word: "DRY RUN", status: () => "Dry run: nothing sent. This pool is on paper." },
+  "dry-ended": { word: "DRY RUN", status: () => "Dry run ended. Nothing was sent." },
+  stopped: { word: "STOPPED", status: (r) => `Re-pricing stopped by you. Settles at ${endHm(r)} UTC.` },
+  losslimit: { word: "LOSS LIMIT", status: (r) => `Re-pricing stopped: loss limit reached. Settles at ${endHm(r)} UTC.` },
+  settling: { word: "SETTLING", status: (r) => settlingText(r) },
+  settled: { word: (r) => r.settlement.outcome, status: (r) => `Final at ${endHm(r)} UTC. Resolved ${r.settlement.outcome} by you, the creator.` },
+  "settled-held": { word: "HELD", status: () => "Held: sources disagree. Nobody resolved the market." },
+  failed: { word: "FAILED", status: (r) => failText(r) },
+};
+const endHm = (r) => hhmm(new Date(r.endTs * 1000).toISOString());
+
+function settlingText(r) {
+  const s = r.settlement;
+  if (s && s.status === "pending" && s.attempts > 0) return `${s.lastHeld || "Waiting for both 1-minute candles."} Trying again in a minute.`;
+  if (r.phase === "resolving") return "Both closes agree. Your burner is signing the resolve transaction.";
+  if (r.phase === "claiming") return "Resolved. Your burner is claiming the pool back.";
+  return "Waiting for the 1-minute candle that ends at the market end time. This tab or the next visit will settle it.";
+}
+function failText(r) {
+  const why = { sol: "The burner has too little SOL for the market's account fees (about 0.03 SOL).", usdc: "The burner has too little mUSDC for the deposit.", failed: "The transaction did not confirm on devnet. Nothing was resent.", rpc: "The network did not answer after several tries." }[r.error] || "The run stopped.";
+  return `${why} ${r.pda ? "Your market is still on devnet." : "No market was created."}`;
+}
+
+function wordTiles(word) {
+  return h("span", { class: "flap m", role: "img", "aria-label": word }, [...word].map((c) => h("span", { class: "tile", "aria-hidden": "true" }, c === " " ? " " : c)));
+}
+
+function walletCard(s, a) {
+  const w = s.wallet;
+  const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "1"), "Get a devnet burner wallet")];
+  if (w.status === "ready" || (w.status === "error" && w.address)) {
+    kids.push(
+      h("p", { class: "px-c" }, h("span", { class: "label" }, "Address"), " ", w.address ? link(solscanAccount(w.address), `${shortKey(w.address)} ↗`) : ""),
+      w.lamports === null ? h("p", { class: "small" }, "Reading the balance…") : h("div", { class: "px-parts" }, stat("SOL", (w.lamports / 1e9).toFixed(3), "Devnet"), stat("mUSDC", (w.usdc / 1e6).toFixed(1), "Devnet")),
+    );
+  }
+  if (w.status === "error") {
+    const msg = w.error === "sponsor" ? ["Sponsor is empty or busy. Get devnet SOL at ", link("https://faucet.solana.com", "faucet.solana.com"), " and paste your address."]
+      : w.error === "faucet" ? ["The pm-AMM faucet did not send test mUSDC (it has a daily cap). Try again later."]
+      : ["The network did not answer. Try again."];
+    kids.push(h("p", { class: "px-error", role: "alert" }, h("span", {}, ...msg)));
+    if (w.address) kids.push(h("p", { class: "mono small", id: "wallet-address" }, w.address), h("button", { class: "btn ghost", type: "button", id: "wallet-copy", onclick: () => a.copy(w.address) }, "Copy address"));
+    kids.push(h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance again"));
+  } else if (w.status === "ready") {
+    kids.push(h("p", { class: "small" }, "0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit. The key stays in this browser."),
+      h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save the keypair file"));
+  } else {
+    kids.push(h("p", { class: "small" }, "A new keypair is made in this browser. The Mercatrix sponsor sends it 0.05 devnet SOL for fees and 5 test mUSDC. It is the market's creator and pays for its pool."),
+      h("button", { class: "btn ghost", type: "button", id: "wallet-btn", disabled: w.status === "asking" || null, onclick: a.getWallet }, w.status === "asking" ? "Asking the sponsor…" : "Get a devnet burner wallet"));
+  }
+  return h("section", { class: "px-step-card", id: "step-wallet" }, ...kids);
+}
+
+function field(id, label, value, unit, attrs, onchange, locked) {
+  return h("label", { class: "px-field", for: id }, h("span", { class: "label" }, label),
+    h("span", { class: "px-input" }, h("input", { id, value, inputmode: "decimal", ...attrs, disabled: locked || null, onchange: (e) => onchange(e.target.value) }), h("span", { class: "unit" }, unit)));
+}
+
+function fairCard(s) {
+  const p = s.run ? { ...s.run.fair, endMs: s.run.endTs * 1000, strike: s.run.strike, minutes: s.run.form.minutes } : s.preview && { ...s.preview, strike: s.form.strike, minutes: s.form.minutes };
+  const head = "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT";
+  if (!p || p.F === undefined) return h("div", { class: "px-fairbox", id: "fair-card" }, h("p", { class: "label" }, head), h("p", { class: "px-empty", role: "status" }, p && p.reason ? p.reason : "Reading BTC prices from Coinbase and Kraken…"));
+  const lo = Math.max(0, p.F - p.u);
+  const hi = Math.min(1, p.F + p.u);
+  const spots = p.spots || [];
+  const cb = spots.find((x) => x.source === "coinbase");
+  const kr = spots.find((x) => x.source === "kraken");
+  const mid = spots.length === 2 ? (cb.price + kr.price) / 2 : null;
+  const b = BACKTEST;
+  return h("div", { class: "px-fairbox", id: "fair-card" },
+    h("p", { class: "label" }, head),
+    h("div", { class: "px-fairrow" }, h("div", { class: "px-c", "data-label": "Live" }, h("b", { class: "px-fair px-huge" }, num(pct(p.F))), " YES ", chip("Live")),
+      h("div", { class: "px-c", "data-label": "Live" }, h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band ", chip("Live"))),
+    mid !== null ? h("p", { class: "px-c", "data-label": "Live" }, "BTC, two exchanges ", num(usd(mid)), `: mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
+    h("p", { class: "px-c", "data-label": "Live" }, "Realized volatility ", num(pct(p.sigma)), " a year: EWMA of 1-minute closes ", chip("Live")),
+    h("p", {}, `Strike, time ${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`),
+    h("p", { class: "px-c small", "data-label": "Backtest" }, "Backtest: fair price scored a Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. Not tested on 7-minute markets. ", chip("Backtest")),
+    p.reason ? h("p", { class: "px-error", role: "status" }, `${p.reason} Launch waits.`) : h("p", {}, h("b", {}, "The pool opens at this price.")));
+}
+
+function marketCard(s, a) {
+  const locked = Boolean(s.run);
+  const f = s.run ? s.run.form : s.form;
+  const lim = f.limits;
+  return h("section", { class: "px-step-card", id: "step-market" },
+    h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "2"), "Set your market"),
+    h("p", { class: "small" }, "BTC above the strike at the end time"),
+    h("div", { class: "px-fields" },
+      field("f-strike", "Strike", f.strike || "", "USD", {}, (v) => a.setForm({ strike: v }), locked),
+      field("f-minutes", "Minutes", f.minutes, "min", {}, (v) => a.setForm({ minutes: v }), locked),
+      field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v) => a.setForm({ deposit: v }), locked)),
+    h("p", { class: "small" }, `At least ${s.minutesFloor} minutes (the program refuses less than 6). Deposit 1 to ${s.maxDeposit} mUSDC: a fresh burner holds 5.`),
+    h("div", { class: "px-keep" },
+      h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || null, onclick: () => a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
+      h("p", { class: "small" }, "Helps only on busy markets. Leave off for most markets. The keeper never re-prices in the last 10 minutes, so on a 7-minute market it will not trade."),
+      f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
+        field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),
+        field("l-loss", "Max loss", lim.maxLoss, "mUSDC", {}, (v) => a.setForm({ limits: { maxLoss: Number(v) || 2 } }), locked),
+        field("l-edge", "Min edge", lim.minEdge, "prob.", {}, (v) => a.setForm({ limits: { minEdge: Number(v) || 0.01 } }), locked)) : null),
+    fairCard(s));
+}
+
+function launchCard(s, a) {
+  const w = s.wallet;
+  const waiting = !s.preview || s.preview.F === undefined || !s.preview.ok;
+  const busy = s.run && !["failed", "dry-ended", "done", "held"].includes(s.run.phase);
+  const off = Boolean(busy);
+  const kids = [h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "3"), "Launch it"),
+    h("div", { class: "px-btns" },
+      h("button", { class: "btn primary", type: "button", id: "launch-btn", "aria-disabled": String(off || w.status !== "ready" || waiting), onclick: () => !(off || w.status !== "ready" || waiting) && a.launch() }, "Launch"),
+      h("button", { class: "btn ghost", type: "button", id: "dry-btn", "aria-disabled": String(off || waiting), onclick: () => !(off || waiting) && a.dry() }, "Dry run")),
+    h("p", { class: "small" }, h("b", {}, "Launch"), " creates the market and its pool on devnet at the fair price, with your deposit. ", h("b", {}, "Dry run"), " shows what would be sent and sends nothing. Stop appears after launch when re-pricing is on. Settlement runs at the end time either way."),
+    h("p", { class: "small" }, "Launch waits while the price data is bad or stale."),
+    s.notice ? h("p", { class: "small", id: "launch-notice", role: "status" }, s.notice) : null,
+    w.status !== "ready" && !s.run ? h("p", { class: "small", id: "need-wallet" }, "Get a wallet first (step 1).") : null,
+    h("div", { class: "px-note" }, h("b", {}, "Keep this tab open when you can."), " Your market and burner key are saved in this browser. If you switch tabs or close this one, settlement and the claim continue when you come back.")];
+  return h("section", { class: "px-step-card", id: "step-launch" }, ...kids);
+}
+
+function terminalCard(a) {
+  const cmd = "npx mercatrix-keeper create --asset BTC --strike <K> --minutes 60 --deposit 200 --keypair <path>";
+  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")), h("pre", { class: "mono" }, cmd));
+}
+
+function stripOf(r) {
+  const k = KINDS[r.kind];
+  const word = typeof k.word === "function" ? k.word(r) : k.word;
+  return h("div", { class: "px-strip", id: "run-strip", "data-kind": r.kind },
+    wordTiles(word),
+    h("div", {}, h("p", { class: "label" }, "Your market"), h("p", { class: "px-q" }, r.question.replace("?", ""), r.pda ? [" · ", link(solscanAccount(r.pda), `market ${shortKey(r.pda)} ↗`)] : r.mode === "dry-run" ? " · market not created (dry run)" : "")));
+}
+
+function poolCard(r) {
+  const dry = r.mode === "dry-run";
+  const lab = dry ? "NOT SENT" : "Devnet";
+  const fairF = r.fair.F;
+  const title = dry ? "Your pool, on paper" : "Your pool";
+  const sub = dry ? `Would launch at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. Nothing sent.` : `Launched at fair, ${pct(r.seedBps / 10_000)}, with ${r.deposit} mUSDC. ${r.keep ? "Re-pricing on." : "Re-pricing off."}`;
+  const result = r.creatorResult;
+  const k = KINDS[r.kind];
+  const status = typeof k.status === "function" ? k.status(r) : k.status;
+  return h("section", { class: "px-card px-pool", id: "pool-card" },
+    h("h3", {}, title), h("p", { class: "small" }, sub),
+    result !== null && result !== undefined ? stat("Creator result, final", `${result < 0 ? "−" : "+"}${Math.abs(result).toFixed(2)}`, "Devnet", true) : null,
+    result !== null && result !== undefined ? h("p", { class: "small" }, `${Math.abs(result).toFixed(2)} mUSDC ${result < 0 ? "lost" : "gained"} on a ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`) : null,
+    h("div", { class: "px-parts" }, stat(r.settlement && r.settlement.status === "resolved" ? "Pool, close" : "Pool", pct(r.poolPrice), lab), stat("Fair", pct(fairF), "Live"), stat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")),
+    h("p", { class: "small", id: "pool-status" }, status));
+}
+
+function guardCard(r) {
+  const lim = r.form.limits;
+  const rows = [["Re-pricing", r.mode === "dry-run" ? "on, dry run" : r.kind === "stopped" ? "stopped" : r.keep ? "on" : "off"]];
+  if (r.keep) rows.push(["Max trade", `${lim.maxTrade} mUSDC`], ["Max loss", `${lim.maxLoss} mUSDC`], ["Min edge", `${(lim.minEdge * 100).toFixed(1)} pts`]);
+  rows.push(["Stale price limit", "10 s"], ["Sources must agree within", "0.2%"], ["Breaker resets after", "3 clean checks"], ["Deposit", `${r.deposit} mUSDC`]);
+  return h("section", { class: "px-card", id: "guard-card" }, h("h3", {}, "Guard and limits"), h("p", { class: "small" }, "set at start · read-only"),
+    h("dl", { class: "px-dl" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+    r.keep ? h("p", { class: "small" }, "The keeper does not re-price in the last 10 minutes. A market of 7 minutes never gets a re-price.") : null);
+}
+
+function lastAction(r, a) {
+  const act = r.lastAction;
+  const stopBtn = (r.keep && !["settled", "settled-held", "stopped", "losslimit", "failed", "settling", "dry-ended"].includes(r.kind)) || r.kind === "dryrun";
+  const dry = r.mode === "dry-run";
+  return h("section", { class: "px-last", id: "last-action" },
+    h("p", { class: "label" }, dry ? "Last decision" : "Last action"),
+    act ? h("p", { class: "px-c", "data-label": dry ? "NOT SENT" : "Devnet" }, act.reason, " ", act.signature ? link(solscanTx(act.signature), `tx ${shortKey(act.signature)}, Solscan ↗`) : null, " ", chip(dry ? "Not sent" : "Devnet")) : h("p", {}, "Waiting for the first step."),
+    r.error ? h("p", { class: "px-error", role: "status" }, "The last step failed and will be retried. ", r.fails >= 3 ? "The network may be slow." : "") : null,
+    stopBtn ? h("p", {}, h("button", { class: "btn ghost", type: "button", id: "stop-btn", onclick: a.stop }, "Stop"), " ", dry ? "Ends the dry run." : `Stops re-pricing. Settlement still runs at ${endHm(r)} UTC.`) : null);
+}
+
+function dryBar() {
+  return h("p", { class: "px-banner stale", id: "dry-bar", role: "status" }, h("b", {}, "DRY RUN"), " · Decisions only. Nothing is sent: no market, no pool, no trades. The pool below is on paper. Lines marked NOT SENT were never signed. Keeping is evaluated as if on.");
+}
+
+function evidence(r) {
+  const s = r.settlement;
+  if (!s || !s.closes) return null;
+  const c = s.closes;
+  const held = s.status === "held";
+  const both = c.coinbase && c.kraken;
+  const fmtC = (x) => (x ? usd(x.close) : "not found");
+  const startLabel = s.startMs ? `${utcT(s.startMs).slice(0, 5)}:00 to ${utcT(s.startMs + 60_000).slice(0, 5)}:00 UTC` : "";
+  const label = held ? "LIVE" : "DEVNET";
+  const resolved = s.status === "resolved";
+  const lines = held || !resolved
+    ? s.heldReason || ""
+    : `The 1-minute closes were ${usd(c.coinbase.close)} on Coinbase and ${usd(c.kraken.close)} on Kraken, ${(s.diff * 100).toFixed(3)}% apart. The mean, ${usd(s.mean)}, is ${s.outcome === "YES" ? "at or above" : "below"} the ${usd(r.strike)} strike. The market resolves ${s.outcome}.`;
+  const steps = [["1 Coinbase close", fmtC(c.coinbase), c.coinbase ? "found" : "missing"], ["2 Kraken close", fmtC(c.kraken), c.kraken ? "found" : "missing"],
+    ["3 Within 0.2%", both ? `${(Math.abs(c.coinbase.close / c.kraken.close - 1) * 100).toFixed(3)}% apart` : "n/a", both && s.diff <= 0.002 ? "passed" : "failed"],
+    ["4 Close vs strike", resolved ? `mean ${s.outcome === "YES" ? "above" : "below"} ${usd(r.strike)}` : "not decided", resolved ? "passed" : "n/a"],
+    ["5 Resolve", resolved ? `${s.outcome}, signed` : "not resolved", resolved && r.resolveSignature ? "passed" : resolved ? "pending" : "n/a"]];
+  return h("section", { class: "px-ev px-settle", id: "settlement" },
+    h("h2", {}, "Settlement evidence"),
+    h("div", { class: "px-sethead" }, h("p", { class: "label" }, "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET"),
+      h("p", { class: "px-banner-big", id: "resolver" }, held ? "Held: sources disagree" : "Resolved by you, the creator")),
+    h("p", { class: "px-q", id: "settle-text" }, lines),
+    h("ol", { class: "px-chk" }, steps.map(([t, v, st]) => h("li", {}, h("span", { class: "small" }, t), h("b", {}, v), h("span", { class: "small" }, st === "passed" ? "✓ passed" : st)))),
+    h("p", { class: "label" }, `BOTH EXCHANGES, CANDLE ${startLabel}`),
+    h("p", { class: "px-c", "data-label": "Live" }, "Coinbase BTC-USD, 1-minute close ", c.coinbase ? [num(usd(c.coinbase.close)), " ", link(c.coinbase.url, "candle ↗")] : "not found", " ", chip("Live")),
+    h("p", { class: "px-c", "data-label": "Live" }, "Kraken XBT/USD, 1-minute close ", c.kraken ? [num(usd(c.kraken.close)), " ", link(c.kraken.url, "candle ↗")] : "not found", " ", chip("Live")),
+    h("p", { class: "px-c", "data-label": "Live" }, "Strike ", num(usd(r.strike)), " ", chip("Live")),
+    h("p", { class: "small" }, `Rule: ${SETTLE_RULE}`),
+    resolved && r.resolveSignature ? h("p", { class: "px-c", "data-label": label }, "On Solana devnet: ", link(solscanTx(r.resolveSignature), `Resolve transaction ${shortKey(r.resolveSignature)}, Solscan ↗`), " signed by your burner. ", chip(label)) : null,
+    r.claimSignatures && r.claimSignatures.length ? h("p", { class: "small", id: "claims" }, "Claim: ", r.claimSignatures.map((x) => [link(solscanTx(x), `${shortKey(x)} ↗`), " "])) : null,
+    resolved ? h("p", {}, h("b", {}, "Resolved by you, the creator."), " This is settlement from public prices, not an oracle: your burner signed it.") : null);
+}
+
+function tradeLog(r) {
+  if (!r.trades.length) return null;
+  return h("section", { class: "px-ev", id: "trade-log" }, h("h3", {}, "Trade log, your market"),
+    h("div", { class: "px-scroll" }, h("table", { class: "t" }, h("thead", {}, h("tr", {}, ["Time", "Who", "Side", "Size, price before and after", "Solscan"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, r.trades.map((t) => h("tr", {}, h("td", { class: "mono nw" }, hhmm(t.at)), h("td", {}, "Re-pricing"), h("td", {}, t.side),
+        h("td", { "data-label": "Devnet" }, num(t.usdcIn.toFixed(2)), " mUSDC · ", num(pct(t.priceBefore)), " → ", num(pct(t.priceAfter)), " ", chip("Devnet")),
+        h("td", { class: "mono nw" }, link(solscanTx(t.signature), `${shortKey(t.signature)} ↗`))))))));
+}
+
+function resultStrip(r) {
+  const s = r.settlement;
+  if (!s || !["resolved", "held"].includes(s.status) || !s.closes) return null;
+  const c = s.closes;
+  const txt = s.status === "held" ? s.heldReason : `1-minute closes: Coinbase ${usd(c.coinbase.close)}, Kraken ${usd(c.kraken.close)}, ${s.outcome === "YES" ? "above" : "below"} ${usd(r.strike)}. Resolved ${s.outcome} by you, the creator.${r.creatorResult != null ? ` Creator result: ${r.creatorResult < 0 ? "−" : "+"}${Math.abs(r.creatorResult).toFixed(2)} mUSDC on a ${r.deposit} mUSDC deposit.` : " Claiming the pool back."}`;
+  return h("div", { class: "px-result-strip", id: "result-strip" }, h("p", { class: "label" }, "Result"), h("p", { class: "px-q" }, txt));
+}
+
+function newRun(a) {
+  return h("p", {}, h("button", { class: "btn ghost", type: "button", id: "new-run", onclick: a.reset }, "Launch another market"));
+}
+
+export function renderLaunch(s, a) {
+  if (s.run && s.run.kind) {
+    const r = s.run;
+    const done = ["settled", "settled-held", "failed", "dry-ended"].includes(r.kind);
+    return h("section", { class: "px-launch", id: "launch-root", "data-kind": r.kind },
+      r.mode === "dry-run" ? dryBar() : null,
+      stripOf(r),
+      h("div", { class: "px-cards" }, poolCard(r), guardCard(r)),
+      resultStrip(r), lastAction(r, a), evidence(r), tradeLog(r),
+      done ? newRun(a) : null,
+      h("div", { class: "px-cards" }, marketCard(s, a), launchCard(s, a)), terminalCard(a));
+  }
+  return h("section", { class: "px-launch", id: "launch-root", "data-kind": s.wallet.status === "error" ? "sponsor-error" : s.wallet.status === "ready" ? "wallet" : "setup" },
+    h("div", { class: "px-three" }, walletCard(s, a), marketCard(s, a), h("div", {}, launchCard(s, a), terminalCard(a))));
+}

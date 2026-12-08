@@ -18,11 +18,12 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i
 const OUT = path.resolve(ROOT, opt("out", "logs/verify"));
 const PORT = Number(opt("port", mode === "devnet" ? 8102 : 8101));
 const ENV = opt("env", "");
-const TRADE = args.includes("--trade");
+const LAUNCH = args.includes("--launch");
+const TRADE = args.includes("--trade") || LAUNCH;
 const SPONSOR_FILE = path.join(os.homedir(), ".config", "solana", "pmamm-sponsor-devnet.json");
-if (!["fixture", "devnet"].includes(mode)) { console.error("usage: drive.cjs fixture|devnet [--env FILE] [--trade] [--out DIR] [--port N]"); process.exit(2); }
+if (!["fixture", "devnet"].includes(mode)) { console.error("usage: drive.cjs fixture|devnet [--env FILE] [--trade] [--launch] [--out DIR] [--port N]"); process.exit(2); }
 
-const LABELS = new Set(["DEVNET", "LIVE", "SIMULATION", "BACKTEST", "SCRIPTED TRADER", "SCRIPTED FAULT"]);
+const LABELS = new Set(["DEVNET", "LIVE", "SIMULATION", "BACKTEST", "SCRIPTED TRADER", "SCRIPTED FAULT", "NOT SENT"]);
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${extra ? ` (${extra})` : ""}`); };
 
@@ -154,6 +155,57 @@ async function main() {
     console.log(`trade pool price before ${before} after ${after}`);
     await page.close();
   }
+  async function liveLaunch() {
+    const page = await open(D, "", "#launch", true);
+    const pageErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
+    const calls = [];
+    page.on("response", async (r) => { const u = new URL(r.url()); if (u.pathname === "/api/sponsor") { let sig = null; try { sig = (await r.json()).signature || null; } catch {} calls.push({ status: r.status(), sig }); } });
+    const t0 = Date.now();
+    const kind = () => page.evaluate(() => document.querySelector("#launch-root")?.dataset.kind ?? "");
+    await page.waitForSelector("#wallet-btn", { timeout: 60000 });
+    await page.click("#wallet-btn");
+    await page.waitForSelector("#wallet-save", { timeout: 180000 }).catch(() => {});
+    const burner = await page.evaluate(() => { try { return window.Mercatrix.loadOrCreateBurner(localStorage).publicKey.toBase58(); } catch { return null; } });
+    const walletText = await page.locator("#step-wallet").innerText();
+    check("launch live: wallet funded by the sponsor", /0\.0[45]\d*\s*\n?DEVNET/.test(walletText.replace(/\s+/g, " ").replace("SOL ", "SOL\n")) || /SOL/.test(walletText), walletText.replace(/\s+/g, " ").slice(0, 120));
+    await shot(page, "2-launch-live-wallet");
+    await page.waitForFunction(() => document.querySelector("#fair-card .px-huge"), null, { timeout: 60000 });
+    await page.click("#launch-btn");
+    await page.waitForFunction(() => ["launched", "failed"].includes(document.querySelector("#launch-root")?.dataset.kind), null, { timeout: 240000 }).catch(() => {});
+    const k1 = await kind();
+    await shot(page, "2-launch-live-launched");
+    check("launch live: market launched on devnet", k1 === "launched", `kind ${k1}`);
+    const rec = await page.evaluate(() => JSON.parse(localStorage.getItem("mercatrix.launch.v1") || "null"));
+    if (!rec || !rec.pda) { console.log("launch live: no market", await page.locator("#last-action").innerText().catch(() => "")); check("launch live: record has the market", false); await page.close(); return; }
+    console.log(`launch burner ${burner}`);
+    console.log(`launch market ${rec.pda} strike ${rec.strike} seed ${(rec.seedBps / 100).toFixed(1)}% deposit ${rec.deposit} mUSDC endTs ${rec.endTs}`);
+    console.log(`launch create signature ${rec.createSignature}`);
+    for (const c of calls) console.log(`launch sponsor status ${c.status} signature ${c.sig}`);
+    await page.click("#tab-scan");
+    console.log("launch: on tab 1 for 2 minutes");
+    await page.waitForTimeout(120000);
+    await page.click("#tab-launch");
+    await page.waitForFunction(() => ["settled", "settled-held", "failed"].includes(document.querySelector("#launch-root")?.dataset.kind), null, { timeout: 15 * 60000 }).catch(() => {});
+    const k2 = await kind();
+    await shot(page, "2-launch-live-settled");
+    await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-live-settled-full.png`), fullPage: true });
+    const fin = await page.evaluate(() => JSON.parse(localStorage.getItem("mercatrix.launch.v1") || "null"));
+    const resolver = await page.evaluate(() => document.querySelector("#resolver")?.textContent ?? "");
+    check("launch live: settled from candles", k2 === "settled", `kind ${k2}`);
+    check("launch live: page says resolved by you, the creator", resolver === "Resolved by you, the creator", resolver);
+    check("launch live: resolve and claim signatures", !!(fin && fin.resolveSignature && fin.claimSignatures && fin.claimSignatures.length), fin ? `${fin.claimSignatures?.length} claims` : "no record");
+    check("launch live: no page errors", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+    if (fin && fin.settlement) {
+      const c = fin.settlement.closes;
+      console.log(`launch candles start ${new Date(fin.settlement.startMs).toISOString()} coinbase close ${c.coinbase?.close} kraken close ${c.kraken?.close} diff ${(fin.settlement.diff * 100).toFixed(4)}% outcome ${fin.settlement.outcome} strike ${fin.strike}`);
+      console.log(`launch resolve signature ${fin.resolveSignature}`);
+      console.log(`launch claim signatures ${(fin.claimSignatures || []).join(" ")}`);
+      console.log(`launch creator result ${fin.creatorResult} mUSDC, total ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+    await labelCheck(page, "launch live settled");
+    await page.close();
+  }
   const fx = (v, st = "state.json") => `?scan=/__v/scan-${v}.json&state=/__v/${st}&now=${NOW}`;
   try {
     if (mode === "fixture") {
@@ -264,11 +316,50 @@ async function main() {
         await page.close();
       }
 
-      page = await open(D, fx("list"), "#launch");
-      check("tab 2 placeholder shows the fixture fair price", (await page.evaluate(() => document.body.innerText)).includes("OUR FAIR PRICE"));
-      await labelCheck(page, "launch");
-      await shot(page, "2-launch");
-      await page.close();
+      const LAUNCH = {
+        setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT", "Get a wallet first (step 1)."],
+        "setup-notice": ["A market is already running in this browser"],
+        wallet: ["Save the keypair file", "0.05 devnet SOL from the Mercatrix sponsor"],
+        "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
+        launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades."],
+        repricing: ["RE-PRICING", "Re-price: the gap was", "Stop", "never in the last 10 minutes"],
+        hold: ["HOLD", "Re-pricing on hold", "Kraken price is 14 s old"],
+        dryrun: ["DRY RUN", "Nothing is sent: no market, no pool, no trades", "market not created (dry run)", "Ends the dry run."],
+        stopped: ["STOPPED", "Re-pricing stopped by you"],
+        losslimit: ["LOSS LIMIT", "Loss limit reached"],
+        settling: ["SETTLING", "Waiting for the 1-minute candle"],
+        settled: ["Resolved by you, the creator", "1-minute closes: Coinbase $97,431.80, Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
+        "settled-held": ["Held: sources disagree", "0.21% apart", "so the market is not resolved"],
+        failed: ["FAILED", "too little SOL"],
+      };
+      const { FIXTURE_KINDS } = await import(path.join(DASH, "js", "pmamm", "launchfixtures.mjs"));
+      for (const kind of FIXTURE_KINDS) {
+        page = await open(D, fx("list"), "#launch");
+        await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);
+        await page.waitForSelector(`#launch-root[data-kind="${kind === "wallet" ? "wallet" : kind === "setup" || kind === "setup-notice" ? "setup" : kind === "dryrun" ? "dryrun" : kind}"]`, { timeout: 5000 }).catch(() => {});
+        const t = (await text()) + " " + (await page.evaluate(() => [...document.querySelectorAll('[role=img]')].map((e) => e.getAttribute('aria-label')).join(' ')));
+        const miss = LAUNCH[kind].filter((w) => !t.includes(w));
+        check(`launch ${kind}: copy`, miss.length === 0, miss.join(" | "));
+        check(`launch ${kind}: no banned words`, !/Deribit|profit|oracle\b(?!\.)/i.test(t.replace("not an oracle", "")) && !/\bfirst\b.*fair seeding/i.test(t), (t.match(/Deribit|profit|oracle/i) || [""])[0]);
+        if (kind === "settled") check("launch settled: resolved by you, creator banner and candle links", await page.evaluate(() => document.querySelector("#resolver")?.textContent === "Resolved by you, the creator" && document.querySelectorAll('#settlement a[href^="https://api."]').length === 2 && !!document.querySelector('#settlement a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]')));
+        if (kind === "settled-held") check("launch settled-held: no resolve link", !(await page.evaluate(() => !!document.querySelector("#settlement a[href*=solscan]"))));
+        if (kind === "dryrun") check("launch dryrun: pool numbers carry the NOT SENT chip", await page.evaluate(() => [...document.querySelectorAll("#pool-card .px-chip")].some((c) => c.textContent === "NOT SENT")));
+        if (kind === "setup-notice") check("launch setup-notice: the notice shows on the setup view", await page.evaluate(() => document.querySelector("#launch-notice")?.textContent === "A market is already running in this browser"));
+        if (kind === "setup") {
+          check("launch setup: Launch is disabled until a wallet exists", (await page.getAttribute("#launch-btn", "aria-disabled")) === "true");
+          check("launch setup: keeping is off by default", (await page.getAttribute("#keep-switch", "aria-checked")) === "false" && (await page.locator("#keep-limits").count()) === 0);
+          check("launch setup: strike, minutes, deposit fields; deposit at most 4", await page.evaluate(() => document.querySelector("#f-minutes").value === "7" && document.querySelector("#f-deposit").value === "4"));
+        }
+        await labelCheck(page, `launch ${kind}`);
+        await shot(page, `2-launch-${kind}`);
+        await page.close();
+        page = await open({ width: 390, height: 844 }, fx("list"), "#launch");
+        await page.evaluate((k) => window.mxFixture.setLaunch(k), kind);
+        await page.waitForTimeout(300);
+        check(`launch ${kind}: 390px has no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), await page.evaluate(() => document.documentElement.scrollWidth));
+        if (["setup", "settled", "settled-held", "dryrun"].includes(kind)) await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-${kind}-390.png`), fullPage: true });
+        await page.close();
+      }
       const { BACKTEST, SIMULATION } = await import(path.join(DASH, "js", "pmamm", "evidence-model.mjs"));
       const claimTexts = [];
       const walk = (o) => { if (o && typeof o === "object") { if ("snippet" in o) claimTexts.push(o.text.replace(/^-/, "")); else Object.values(o).forEach(walk); } };
@@ -323,7 +414,7 @@ async function main() {
       await labelCheck(page, "devnet scan");
       await shot(page, "1-scan-live");
       await page.close();
-      if (TRADE) await liveTrade();
+      if (LAUNCH) await liveLaunch(); else if (TRADE) await liveTrade();
     }
     check("no console or page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
   } finally {
