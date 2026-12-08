@@ -1,18 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Read-only. Rebuilds the creator values and walletCheck of a finished evidence run from chain history plus
-// the run folder's run.json, with the accounting in src/accounting.cjs. It sends no transaction and never
-// writes into the run folder.
-//
-//   node --env-file=.env scripts/recompute-run.cjs --run runs/evidence/<runId> --out <state.json>
-//
-// For each pool it reads from chain (Helius first when HELIUS_API_KEY is set, public devnet last):
-//   - the create transaction: the deposit is the creator's mUSDC change
-//   - the claimLpResiduals transaction: the LP claim is the creator's YES and NO change,
-//     and the wallet's YES and NO before the claim are the balances the run read at settlement
-// From run.json it takes the keeper's recorded USDC net and fee share per pool (their sum over the run is
-// checked against the chain by walletCheck). walletChange is the wallet balance read at the end of the run;
-// it cannot be read again later, so it is copied as recorded.
 const fs = require("fs");
 const path = require("path");
 const { Keypair, PublicKey } = require("@solana/web3.js");
@@ -59,7 +46,6 @@ async function txOf(signature) {
 }
 
 const feePayer = (tx) => { const m = tx.transaction.message; return (m.staticAccountKeys ?? m.accountKeys)[0].toBase58(); };
-// Raw change of one owner's balance of one mint in one transaction.
 function change(tx, owner, mint) {
   const sum = (list) => (list ?? []).filter((b) => b.owner === owner && b.mint === mint.toBase58()).reduce((a, b) => a + Number(b.uiTokenAmount.amount), 0);
   return { pre: sum(tx.meta.preTokenBalances), delta: sum(tx.meta.postTokenBalances) - sum(tx.meta.preTokenBalances) };
@@ -93,7 +79,6 @@ async function main() {
     await sleep(300);
   }
 
-  // The same signature list the run used for its own walletCheck.
   const own = [
     ...ids.map((id) => run.pools[id].createSignature), ...run.trades.map((t) => t.signature),
     ...Object.values(s.resolveSignatures), ...Object.values(s.claimSignatures).flat(),
@@ -101,7 +86,6 @@ async function main() {
   const changes = await walletAudit(owner, connections).changes(own);
   const ownChange = Object.values(changes).reduce((a, x) => a + x, 0);
 
-  // Per pool: the creator value against the wallet's own mUSDC change in that pool's transactions.
   const poolOf = new Map();
   for (const id of ids) {
     poolOf.set(run.pools[id].createSignature, id);

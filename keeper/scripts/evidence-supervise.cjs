@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Usage: evidence-supervise.cjs <runId> [-- command args...]
-// Runs the command (default: evidence-run.cjs --resume <runId>) again 5 s after any exit that is not a finished run.
-// A finished run exits 0 (PASS) or 1 after printing a "PASS" or "FAIL" step; both end the loop.
 const { spawn } = require("child_process");
 const path = require("path");
 const fs = require("fs");

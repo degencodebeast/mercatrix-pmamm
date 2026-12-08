@@ -1,5 +1,4 @@
 "use strict";
-// Read-only history calls try each connection in order (host: Helius, then public devnet last).
 const { Connection, PublicKey } = require("@solana/web3.js");
 const { utils } = require("@anchor-lang/core");
 const { USDC_MINT } = require("../chain.cjs");

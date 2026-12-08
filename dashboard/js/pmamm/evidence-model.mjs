@@ -68,7 +68,6 @@ export const RUN1_FILE = "dashboard/data/run1.json";
 const RUN2_DIR = `keeper/runs/evidence/${RUN2_ID}`;
 const RECOMPUTE = "keeper/scripts/recompute-run.cjs";
 
-// Numbers fixed in the pre-registration, each checked against its line in the shown copy of the file.
 export const RUN2 = {
   label: "Devnet",
   pool: n("120", PRE, 11, "Pools are 120 mUSDC"),
@@ -153,8 +152,6 @@ function run1Rows(run1) {
   return run1.pools.map((p) => ({ title: p.title, total: metric(p.creator.total, `${one(p.creator.total.value)} mUSDC`), trades: metric(p.trades, String(p.trades.value)) }));
 }
 
-// Run 2 as published: findings that need numbers from the state file, the run folder or the pre-registration.
-// Only built for run 2; other states (fixtures) never get this copy.
 function run2Model(state, run1) {
   const byId = Object.fromEntries(state.pools.map((p) => [p.id, p]));
   const fault = state.fault;

@@ -6,7 +6,6 @@ const LABEL = "Scripted trader";
 const USDC = 1e6;
 const DEFAULTS = Object.freeze({ gap: 0.025, amountRaw: 3 * USDC, minBalanceRaw: 10 * USDC, everyMs: 60_000 });
 
-// Buys the cheap side where the pool is further than `gap` from the fair price of the unfaulted readings.
 function makeTrader({ strike, rawSpots, balanceRaw, ...opts }) {
   const o = { ...DEFAULTS, ...opts };
   const lastMinute = new Map();

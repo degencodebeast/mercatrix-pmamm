@@ -47,7 +47,6 @@ function newWorld() {
   return { main, trader, files: new Map() };
 }
 
-// A killed process leaves no further writes: once `ops` runs out, every store write and chain send throws, and so does the clock.
 function crashing(world, clock, target, rand) {
   const k = { ops: 0, dead: false };
   const die = () => { k.dead = true; throw new Error(CRASH); };
@@ -124,7 +123,6 @@ function check(seed, a, b) {
   try { assert.deepEqual(b.snap, a.snap); } catch (e) { throw wrong(`final state differs from the uninterrupted run\n${e.message}`); }
 }
 
-// Seeds that failed before the fixes in run.cjs: a re-run step sent a second keeper trade, and a kill mid-step lost a settlement sample.
 const FAILED_BEFORE = [472543848, 542261038, 668044206, 5031778];
 const random = Array.from({ length: RUNS }, (_, i) => (Math.floor(Math.random() * 2 ** 31) + i) >>> 0);
 const seeds = process.env.SEED ? [Number(process.env.SEED)] : [...FAILED_BEFORE, ...random];

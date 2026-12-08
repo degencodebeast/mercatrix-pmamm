@@ -5,7 +5,6 @@ const POOL_USDC = 120;
 const SIM_POOL_USDC = 200;
 const KEEPER_BUDGET_USDC = 50;
 const MINUTES = 45;
-// Three deposits, plus the reserved trade budget of the two keepers that trade (Mercatrix and Naive).
 const MIN = Object.freeze({ mainSol: 0.5, mainUsdc: 3 * POOL_USDC + 2 * KEEPER_BUDGET_USDC + 10, traderSol: 0.05, traderUsdc: 60 });
 const FAULT_AT_MIN = 15;
 const FAULT_MIN = 5;
@@ -17,7 +16,6 @@ const POOLS = Object.freeze([
   { id: "seeded", title: "Seeded only", role: "Seeded at fair, never re-priced", rules: "none" },
 ]);
 
-// `main` and `trader` are { lamports, usdc } in raw units.
 function checkFunding({ main, trader }) {
   const need = [];
   if (main.lamports / 1e9 < MIN.mainSol) need.push(`main wallet needs ${MIN.mainSol} SOL`);

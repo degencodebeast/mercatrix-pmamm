@@ -13,8 +13,6 @@
 
 const I80F48_PRODUCT_BITS = 96n;
 
-// One side of the LP's claim in raw token units. cumPerShare, checkpoint, shares, totalShares: I80F48 bits
-// (bigint or decimal string); excess: raw integer; reserve: raw units (the market's virtual reserve).
 function lpTokensRaw({ cumPerShare, checkpoint, shares, totalShares, excess, reserve }) {
   const s = BigInt(shares);
   if (s === 0n) return 0;
@@ -28,7 +26,6 @@ function creatorValue({ deposit, lp, wallet, keeperUsdcNet, feeShare, yesPrice }
   }
   if (yesPrice < 0 || yesPrice > 1) throw new RangeError("creatorValue: yesPrice must be in [0, 1]");
   const noPrice = 1 - yesPrice;
-  // The LP's YES + NO claim (lpTokensRaw), against the `deposit` it paid.
   const lpClaim = lp.yes * yesPrice + lp.no * noPrice - deposit;
   // The keeper wallet: USDC it spent or received on its own swaps (without fee share), plus tokens it holds.
   const keeperWallet = keeperUsdcNet + wallet.yes * yesPrice + wallet.no * noPrice;

@@ -69,7 +69,6 @@ async function main() {
   const ri = process.argv.indexOf("--resume");
   const runId = ri > 0 ? process.argv[ri + 1] : `a6-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}`;
   const runDir = path.join(RUNS, runId);
-  // `--resume <id>` on a folder with no saved run starts it fresh, so a restart loop can also do the first start.
   const resuming = ri > 0 && fs.existsSync(path.join(runDir, "run.json"));
   const precheck = process.argv.includes("--precheck");
   const { connection } = connectionFromEnv(process.env);
@@ -96,7 +95,6 @@ async function main() {
     window = { fromMs: t0 + FAULT_AT_MIN * 60_000, toMs: t0 + (FAULT_AT_MIN + FAULT_MIN) * 60_000 };
   }
   const fault = makeFault({ source: "coinbase", size: FAULT_SIZE, ...window });
-  // A failed balance read means no order this minute.
   const balanceRaw = async () => { try { return (await traderProbe.balances()).usdc; } catch (e) { say({ step: "trader balance unavailable", error: e.message }); return 0; } };
   const trader = makeTrader({ strike, rawSpots: fault.rawSpots, balanceRaw });
   const config = evidenceConfig({ runId, strike, fault: fault.config });

@@ -1,8 +1,5 @@
 "use strict";
 
-// The keepers trade from one shared wallet, so the run has no per-pool budget of its own.
-// This wraps the keeper chain: USDC spent into each pool is capped, and a swap over the cap is refused as failed.
-// Spending is keyed by intent id, so a resumed run does not count a swap twice.
 function withBudget(chain, { capRaw, load, save, log = () => {} }) {
   const spent = load() ?? {};
   const total = (pda) => Object.values(spent[pda] ?? {}).reduce((a, x) => a + x, 0);

@@ -65,7 +65,6 @@ function createRun(options, deps) {
   let samples = null;
   let samplesDirty = false;
 
-  // Samples go to disk before the run file, so a saved lastSpots never gets ahead of its sample after a kill.
   const save = () => {
     if (samplesDirty) { store.saveSamples(samples); samplesDirty = false; }
     store.saveRun(run);
