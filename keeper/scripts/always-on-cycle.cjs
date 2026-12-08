@@ -17,6 +17,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { spawnSync } = require("child_process");
 const { writeAtomic, writeOnce, readText } = require("../src/node/files.cjs");
 const { flat } = require("../src/cli.cjs");
 const { loadSecret, b58encode } = require("../src/server/_lib/solana.cjs");
@@ -117,25 +118,49 @@ function openRun(runsDir) {
   return null;
 }
 
-// Cycle lock: <out>/cycle.lock holds {pid, startedAt}; only its owner removes it. A lock whose owner is not running
-// (no such pid, or started before the last boot) is stale: the journal locks that owner left in run folders are
-// cleared with it, and only those whose pid is not running or that predate the boot. journal.cjs never clears a lock.
+// Cycle lock: <out>/cycle.lock holds {pid, startedAt, instance, stamp}; only its owner removes it. instance is random
+// per lock taken; stamp names the owner process apart from its pid (on Linux the boot id and the process start time in
+// ticks since boot, elsewhere the ps start time), so neither follows the wall clock. A container restart reuses pids,
+// so a lock is live only while its exact process runs: same pid as this process and an instance this process holds,
+// or another pid that is running with the same stamp. A lock with no stamp (an older keeper) falls back to "running
+// and taken after the last boot". The journal locks a dead owner left in run folders are cleared with its cycle lock;
+// journal.cjs never clears a lock.
 const pidAlive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }
 };
 const bootMs = () => Date.now() - os.uptime() * 1000;
+const heldInstances = new Set();
+
+function processStamp(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    const start = stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19];
+    const boot = fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+    if (start && boot) return `${boot}:${start}`;
+  } catch {}
+  const r = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" });
+  const t = r.status === 0 ? r.stdout.trim() : "";
+  return t || null;
+}
 
 function holderOf(text) {
   try { const h = JSON.parse(text); return Number.isInteger(h?.pid) && h.pid > 0 && Number.isFinite(Date.parse(h.startedAt)) ? h : null; } catch { return null; }
 }
 
-function clearDeadJournalLocks(out, pid) {
+function ownerRunning(h) {
+  if (h.pid === process.pid) return heldInstances.has(h.instance);
+  if (!pidAlive(h.pid)) return false;
+  if (typeof h.stamp === "string") return processStamp(h.pid) === h.stamp;
+  return Date.parse(h.startedAt) >= bootMs();
+}
+
+function clearDeadJournalLocks(out, h) {
   for (const { dir } of folders(path.join(out, "runs"))) {
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".jsonl.lock"))) {
       const file = path.join(dir, f);
       const text = readText(file);
-      if (text?.trim() !== String(pid)) continue;
-      if (pidAlive(pid) && fs.statSync(file).mtimeMs >= bootMs()) continue;
+      if (text?.trim() !== String(h.pid)) continue;
+      if (typeof h.stamp !== "string" && h.pid !== process.pid && pidAlive(h.pid) && fs.statSync(file).mtimeMs >= bootMs()) continue;
       fs.rmSync(file, { force: true });
     }
   }
@@ -143,17 +168,23 @@ function clearDeadJournalLocks(out, pid) {
 
 function lockCycle(out) {
   const file = path.join(out, "cycle.lock");
-  const mine = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
+  const instance = crypto.randomBytes(8).toString("hex");
+  const stamp = processStamp(process.pid);
+  const mine = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), instance, ...(stamp ? { stamp } : {}) });
   fs.mkdirSync(out, { recursive: true });
   const tmp = `${file}.${process.pid}`;
   for (let attempt = 0; attempt < 3; attempt++) {
     fs.writeFileSync(tmp, mine);
-    try { fs.linkSync(tmp, file); return () => { if (readText(file) === mine) fs.rmSync(file, { force: true }); }; } catch (e) { if (e.code !== "EEXIST") throw e; } finally { fs.rmSync(tmp, { force: true }); }
+    try {
+      fs.linkSync(tmp, file);
+      heldInstances.add(instance);
+      return () => { heldInstances.delete(instance); if (readText(file) === mine) fs.rmSync(file, { force: true }); };
+    } catch (e) { if (e.code !== "EEXIST") throw e; } finally { fs.rmSync(tmp, { force: true }); }
     const text = readText(file);
     if (text === null) continue;
     const h = holderOf(text);
     if (!h) throw new Error(`another cycle is running: ${file} names no owner; if no cycle is running, delete it`);
-    if (pidAlive(h.pid) && Date.parse(h.startedAt) >= bootMs()) throw new Error(`another cycle is running (pid ${h.pid}, since ${h.startedAt})`);
+    if (ownerRunning(h)) throw new Error(`another cycle is running (pid ${h.pid}, since ${h.startedAt})`);
     // Move the stale lock aside, then check it is the one read: a live cycle may have replaced it meanwhile.
     const aside = `${file}.stale.${process.pid}`;
     try { fs.renameSync(file, aside); } catch (e) { if (e.code === "ENOENT") continue; throw e; }
@@ -162,7 +193,7 @@ function lockCycle(out) {
       fs.rmSync(aside, { force: true });
       throw new Error("another cycle is running (it took the lock while a stale one was cleared)");
     }
-    clearDeadJournalLocks(out, h.pid);
+    clearDeadJournalLocks(out, h);
     fs.rmSync(aside, { force: true });
   }
   throw new Error(`another cycle is running: could not take ${file}`);
@@ -318,4 +349,4 @@ async function main(argv, deps = {}) {
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => process.exit(code));
 
-module.exports = { runCycle, main, parseArgs, loadRecord, writeRecord, SCHEMA };
+module.exports = { runCycle, main, parseArgs, loadRecord, writeRecord, processStamp, SCHEMA };
