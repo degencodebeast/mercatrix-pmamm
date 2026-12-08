@@ -1,0 +1,55 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { intentId, createJournal, memoryStore } = require("../src/intents.cjs");
+const { fileStore } = require("../src/node/journal.cjs");
+
+test("intentId is a stable sha256 hex that changes with every field", async () => {
+  const base = ["run1", "pdaA", 3, "yes", 5_000_000];
+  const id = await intentId(...base);
+  assert.match(id, /^[0-9a-f]{64}$/);
+  assert.equal(await intentId(...base), id);
+  for (let i = 0; i < base.length; i++) {
+    const changed = base.slice();
+    changed[i] = typeof changed[i] === "number" ? changed[i] + 1 : `${changed[i]}x`;
+    assert.notEqual(await intentId(...changed), id, `field ${i}`);
+  }
+});
+
+test("journal: the last line wins, and a torn last line is skipped", () => {
+  const lines = [
+    JSON.stringify({ id: "a", status: "signed", signature: "S" }),
+    JSON.stringify({ id: "a", status: "sent", signature: "S" }),
+    "{\"id\":\"b\",\"sta",
+  ];
+  const j = createJournal(memoryStore(lines));
+  assert.equal(j.get("a").status, "sent");
+  assert.equal(j.has("b"), false);
+});
+
+test("journal: a final intent cannot change, and a signature cannot be swapped", () => {
+  const j = createJournal(memoryStore());
+  j.add("a", { status: "signed", signature: "S1" });
+  assert.throws(() => j.add("a", { status: "signed", signature: "S2" }), /another signature/);
+  j.add("a", { status: "confirmed" });
+  assert.equal(j.get("a").signature, "S1");
+  assert.throws(() => j.add("a", { status: "sent" }), /already confirmed/);
+  assert.throws(() => j.add("c", { status: "bogus" }), /unknown status/);
+});
+
+test("file journal survives a restart and only appends", () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
+  const j1 = createJournal(fileStore(file));
+  j1.add("a", { status: "signed", signature: "S", lastValidBlockHeight: 9 });
+  j1.add("a", { status: "sent" });
+  const before = fs.readFileSync(file, "utf8");
+  const j2 = createJournal(fileStore(file));
+  assert.deepEqual([j2.get("a").status, j2.get("a").signature, j2.get("a").lastValidBlockHeight], ["sent", "S", 9]);
+  j2.add("a", { status: "confirmed" });
+  const after = fs.readFileSync(file, "utf8");
+  assert.ok(after.startsWith(before));
+  assert.equal(after.trim().split("\n").length, 3);
+});

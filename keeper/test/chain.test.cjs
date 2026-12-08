@@ -1,0 +1,190 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } = require("@solana/web3.js");
+const bs58 = require("@anchor-lang/core").utils.bytes.bs58;
+const { DEVNET_GENESIS, createChain, keypairSigner } = require("../src/chain.cjs");
+const { createJournal, memoryStore } = require("../src/intents.cjs");
+const { seedPool, quoteSwap } = require("../src/curve.cjs");
+
+const NOW = 1_796_700_000;
+const USDC = 1_000_000;
+const DEVNET_URL = "https://devnet.helius-rpc.com/?api-key=test";
+const fixed = (n) => (BigInt(Math.round(n * 2 ** 20)) << 28n).toString();
+
+function marketAccount(pool) {
+  const bn = (v) => ({ toString: () => String(v) });
+  return {
+    name: Array.from(Buffer.from("BTC test".padEnd(64, "\0"))),
+    authority: new PublicKey("11111111111111111111111111111111"),
+    reserveYes: fixed(pool.reserveYes), reserveNo: fixed(pool.reserveNo), lZero: fixed(pool.lZero),
+    endTs: bn(pool.endTs), lastAccrualTs: bn(pool.lastAccrualTs), resolved: false, winningSide: 0,
+  };
+}
+
+function stubConnection({ endpoint = DEVNET_URL, genesis = DEVNET_GENESIS, statuses = new Map(), height = 50, markets = new Map(), landSends = true } = {}) {
+  const calls = [];
+  const conn = {
+    rpcEndpoint: endpoint, calls, sends: 0,
+    getGenesisHash: async () => { calls.push("getGenesisHash"); return genesis; },
+    getLatestBlockhash: async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 100 }),
+    sendRawTransaction: async (wire) => {
+      calls.push("sendRawTransaction"); conn.sends++;
+      const sig = bs58.encode(Transaction.from(wire).signature);
+      if (landSends) statuses.set(sig, { confirmationStatus: "confirmed", err: null });
+      return sig;
+    },
+    getSignatureStatuses: async ([sig]) => ({ value: [statuses.get(sig) ?? null] }),
+    getBlockHeight: async () => height,
+    getMultipleAccountsInfo: async (pks) => { calls.push("getMultipleAccountsInfo"); return pks.map((pk) => (markets.has(pk.toBase58()) ? { data: pk.toBase58() } : null)); },
+  };
+  return conn;
+}
+
+function stubSdk(markets = new Map()) {
+  const kp = Keypair.generate();
+  const ix = new TransactionInstruction({ keys: [], programId: SystemProgram.programId, data: Buffer.alloc(0) });
+  const sdk = {
+    swaps: [],
+    program: { coder: { accounts: { decode: (name, data) => { assert.equal(name, "market"); return markets.get(data); } } } },
+    send: {
+      swap: async (market, direction, amountIn, minOut) => { sdk.swaps.push({ market: market.toBase58(), direction, amountIn, minOut }); return sdk.sendIxs([ix]); },
+      createMarket: async () => ({ marketPda: kp.publicKey.toBase58(), marketId: 7, signature: await sdk.sendIxs([ix]) }),
+      resolveMarket: async () => sdk.sendIxs([ix]),
+    },
+  };
+  return sdk;
+}
+
+function countingSigner(kp = Keypair.generate(), { sign = true } = {}) {
+  const inner = keypairSigner(kp);
+  const s = { publicKey: kp.publicKey, signs: 0, signTransaction: async (tx) => { s.signs++; return sign ? inner.signTransaction(tx) : tx; }, signAllTransactions: inner.signAllTransactions };
+  return s;
+}
+
+const make = (over = {}) => {
+  const markets = over.markets ?? new Map();
+  const connection = over.connection ?? stubConnection({ markets });
+  const sdk = over.sdk ?? stubSdk(markets);
+  const signer = over.signer ?? countingSigner();
+  const journal = over.journal ?? createJournal(memoryStore());
+  const chain = createChain({ connection, signer, journal, client: sdk, nowS: () => NOW, sleep: async () => {} });
+  return { chain, connection, sdk, signer, journal };
+};
+const SWAP = { pda: Keypair.generate().publicKey.toBase58(), direction: "usdcToYes", amountIn: 5 * USDC, minOut: 1, intentId: "intent-a" };
+
+test("a signer that returns no signature throws before anything is sent", async () => {
+  const { chain, connection, journal } = make({ signer: countingSigner(undefined, { sign: false }) });
+  await assert.rejects(chain.swap(SWAP), /no signature/);
+  assert.equal(connection.sends, 0);
+  assert.equal(journal.has(SWAP.intentId), false);
+});
+
+test("an SDK call that returns no signature throws", async () => {
+  const { chain, sdk } = make();
+  sdk.send.resolveMarket = async () => undefined;
+  await assert.rejects(chain.resolve(SWAP.pda, "no"), /resolve returned no signature/);
+  sdk.send.createMarket = async () => ({ marketPda: SWAP.pda, marketId: 1 });
+  await assert.rejects(chain.createMarket({ name: "x", durationSecs: 420, seedBps: 3000, depositUsdc: 50 }), /createMarket returned no signature/);
+});
+
+test("a mainnet or non-devnet RPC URL is refused when the chain is made", () => {
+  for (const endpoint of ["https://api.mainnet-beta.solana.com", "https://mainnet.helius-rpc.com/?api-key=x", "https://rpc.example.com", "http://devnet.example.com", "not a url"]) {
+    assert.throws(() => make({ connection: stubConnection({ endpoint }) }), /refused/, endpoint);
+  }
+  for (const endpoint of ["https://api.devnet.solana.com", "https://devnet.rpc.orbitflare.com", "https://mercatrix.vercel.app/api/rpc"]) {
+    assert.doesNotThrow(() => make({ connection: stubConnection({ endpoint }) }), endpoint);
+  }
+});
+
+test("a non-devnet genesis hash is refused before signing or sending", async () => {
+  const { chain, connection, signer } = make({ connection: stubConnection({ genesis: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }) });
+  await assert.rejects(chain.swap(SWAP), /genesis hash is not devnet/);
+  await assert.rejects(chain.resolve(SWAP.pda, "yes"), /genesis hash is not devnet/);
+  assert.equal(signer.signs, 0);
+  assert.equal(connection.sends, 0);
+});
+
+test("restart: an intent sent before a crash is resolved by its signature, never sent twice", async () => {
+  const lines = [];
+  const killed = { load: () => lines.slice(), append: (l) => { lines.push(l); if (JSON.parse(l).status === "sent") throw new Error("killed"); } };
+  const first = make({ journal: createJournal(killed) });
+  await assert.rejects(first.chain.swap(SWAP), /killed/);
+  assert.equal(first.connection.sends, 1);
+  const signature = JSON.parse(lines[0]).signature;
+
+  const statuses = new Map([[signature, { confirmationStatus: "confirmed", err: null }]]);
+  const second = make({ connection: stubConnection({ statuses }), journal: createJournal(memoryStore(lines)) });
+  const r = await second.chain.swap(SWAP);
+  assert.deepEqual(r, { signature, status: "confirmed", sent: false });
+  const again = await second.chain.swap(SWAP);
+  assert.equal(again.signature, signature);
+  assert.equal(second.connection.sends, 0);
+  assert.equal(second.signer.signs, 0);
+});
+
+test("restart: a signed intent that never landed expires and is not resent", async () => {
+  const lines = [JSON.stringify({ id: SWAP.intentId, status: "signed", signature: "5".repeat(88), lastValidBlockHeight: 100 })];
+  const { chain, connection, journal } = make({ connection: stubConnection({ height: 200 }), journal: createJournal(memoryStore(lines)) });
+  await assert.rejects(chain.swap(SWAP), (e) => e.status === "expired" && e.signature === "5".repeat(88));
+  assert.equal(journal.get(SWAP.intentId).status, "expired");
+  await assert.rejects(chain.swap(SWAP), /expired; not resent/);
+  assert.equal(connection.sends, 0);
+});
+
+test("the same intent sent twice at once goes out once", async () => {
+  const { chain, connection } = make();
+  const [a, b] = await Promise.all([chain.swap(SWAP), chain.swap(SWAP)]);
+  assert.equal(connection.sends, 1);
+  assert.equal(a.signature, b.signature);
+  assert.deepEqual([a.sent, b.sent], [true, false]);
+});
+
+test("readPools reads many pools in one RPC call", async () => {
+  const pdas = [0, 1, 2].map(() => Keypair.generate().publicKey.toBase58());
+  const pool = seedPool({ price: 0.3, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });
+  const markets = new Map(pdas.slice(0, 2).map((p) => [p, marketAccount(pool)]));
+  const { chain, connection } = make({ markets });
+  const pools = await chain.readPools(pdas);
+  assert.equal(connection.calls.filter((c) => c === "getMultipleAccountsInfo").length, 1);
+  assert.equal(pools[2], null);
+  assert.equal(pools[0].pda, pdas[0]);
+  assert.equal(pools[0].name, "BTC test");
+  assert.ok(Math.abs(pools[0].reserveYes - pool.reserveYes) < 1e-3);
+  assert.equal(pools[0].endTs, NOW + 420);
+});
+
+test("swap without minOut sets it to 99% of the curve quote", async () => {
+  const pda = Keypair.generate().publicKey.toBase58();
+  const pool = seedPool({ price: 0.3, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });
+  const { chain, sdk } = make({ markets: new Map([[pda, marketAccount(pool)]]) });
+  const [read] = await chain.readPools([pda]);
+  const expected = Math.floor(quoteSwap(read, "usdcToNo", 5 * USDC, NOW).out * 0.99);
+  const r = await chain.swap({ pda, direction: "usdcToNo", amountIn: 5 * USDC, intentId: "q" });
+  assert.equal(sdk.swaps[0].minOut, expected);
+  assert.equal(r.minOut, expected);
+  assert.ok(expected > 0);
+});
+
+test("swap refuses unknown directions and a missing intent id", async () => {
+  const { chain } = make();
+  await assert.rejects(chain.swap({ ...SWAP, direction: "yesToUsdc" }), /unknown swap direction/);
+  await assert.rejects(chain.swap({ ...SWAP, intentId: undefined }), /needs an intentId/);
+});
+
+test("recentSignatures falls back to public devnet on -32011 and names the fee payer", async () => {
+  const payer = Keypair.generate().publicKey;
+  const noHistory = Object.assign(new Error("failed to get signatures: -32011"), { code: -32011 });
+  const connection = stubConnection();
+  connection.getSignaturesForAddress = async () => { throw noHistory; };
+  const pub = {
+    getSignaturesForAddress: async () => [
+      { signature: "new", err: null, blockTime: NOW },
+      { signature: "failed", err: { x: 1 }, blockTime: NOW },
+      { signature: "old", err: null, blockTime: NOW - 100 },
+    ],
+    getTransactions: async (sigs) => sigs.map(() => ({ transaction: { message: { staticAccountKeys: [payer] } } })),
+  };
+  const chain = createChain({ connection, signer: countingSigner(), journal: createJournal(memoryStore()), client: stubSdk(), publicConnection: () => pub });
+  assert.deepEqual(await chain.recentSignatures(SWAP.pda, NOW - 10), [{ signature: "new", signer: payer.toBase58(), blockTime: NOW }]);
+});

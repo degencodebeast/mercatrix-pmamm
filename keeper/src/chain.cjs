@@ -1,0 +1,277 @@
+"use strict";
+// The only import of @pm-amm/sdk. Every chain write goes through `sendSigned`, which signs first, journals the
+// signature, then sends, so a crash never loses a signature. Devnet only: the URL is checked when the chain is
+// made and the genesis hash before the first send. Isomorphic: the connection, signer and journal are passed in.
+//
+// Signer: { publicKey, signTransaction(tx) -> tx, signAllTransactions(txs) -> txs } (Node keypair or browser burner).
+// Pool (readPools): curve.cjs shape plus { pda, name, authority }, raw 6-dp units, unix seconds.
+
+const { Connection, PublicKey, Transaction, VersionedTransaction } = require("@solana/web3.js");
+const { AnchorProvider, utils } = require("@anchor-lang/core");
+const { PmAmmClient, decodeName } = require("@pm-amm/sdk");
+const { i80f48ToNumber } = require("@pm-amm/sdk/math");
+const { quoteSwap } = require("./curve.cjs");
+const { FINAL } = require("./intents.cjs");
+const { FALLBACK_URL, loadCfg } = require("./server/_lib/upstream.cjs");
+
+const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
+const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const SWAP_DIRECTIONS = Object.freeze(["usdcToYes", "usdcToNo", "yesToNo", "noToYes"]);
+const MIN_DURATION_SECS = 360; // 300 s fails on chain with 6012 InvalidDuration
+const SLIPPAGE = 0.99;
+const SETTLE_POLL_MS = 1000;
+const SETTLE_MAX_POLLS = 150;
+
+class ChainError extends Error {
+  constructor(message, { signature = null, status = null } = {}) {
+    super(message);
+    this.name = "ChainError";
+    this.signature = signature;
+    this.status = status;
+  }
+}
+
+function assertDevnetUrl(endpoint) {
+  let u;
+  try { u = new URL(endpoint); } catch { throw new ChainError("chain: refused: RPC endpoint is not a valid URL"); }
+  if (/mainnet/i.test(u.hostname)) throw new ChainError("chain: refused: mainnet RPC host");
+  if (u.pathname.replace(/\/+$/, "") === "/api/rpc") return; // our proxy refuses mainnet; the genesis check backs it
+  try { loadCfg({ RPC_URL: endpoint }); } catch { throw new ChainError("chain: refused: RPC host must be an https devnet host"); }
+}
+
+function keypairSigner(keypair) {
+  const sign = (tx) => { if (tx instanceof VersionedTransaction) tx.sign([keypair]); else tx.partialSign(keypair); return tx; };
+  return {
+    publicKey: keypair.publicKey,
+    signTransaction: async (tx) => sign(tx),
+    signAllTransactions: async (txs) => txs.map(sign),
+  };
+}
+
+function requireSignature(sig, action) {
+  if (typeof sig !== "string" || sig.length < 64) throw new ChainError(`chain: ${action} returned no signature`);
+  return sig;
+}
+
+const isNoHistory = (e) => e?.code === -32011 || /-32011/.test(String(e?.message));
+const isPreflightRefusal = (e) => e?.name === "SendTransactionError" || /simulation failed|blockhash not found/i.test(String(e?.message));
+
+function toPool(pda, m) {
+  return {
+    pda,
+    name: decodeName(m.name),
+    authority: m.authority.toBase58(),
+    reserveYes: i80f48ToNumber(m.reserveYes),
+    reserveNo: i80f48ToNumber(m.reserveNo),
+    lZero: i80f48ToNumber(m.lZero),
+    endTs: Number(m.endTs.toString()),
+    lastAccrualTs: Number(m.lastAccrualTs.toString()),
+    resolved: m.resolved,
+    winningSide: m.winningSide,
+  };
+}
+
+function minOutFor(pool, direction, amountIn, nowS) {
+  const { out } = quoteSwap(pool, direction, amountIn, nowS);
+  if (!(out > 0)) throw new ChainError(`chain: quote for ${direction} ${amountIn} is zero`);
+  return { quotedOut: out, minOut: Math.floor(out * SLIPPAGE) };
+}
+
+function createChain({
+  connection,
+  signer,
+  journal,
+  historyConnection = connection,
+  client,
+  nowS = () => Math.floor(Date.now() / 1000),
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  publicConnection = () => new Connection(FALLBACK_URL, "confirmed"),
+}) {
+  assertDevnetUrl(connection.rpcEndpoint);
+  const sdk = client ?? PmAmmClient.fromProvider(new AnchorProvider(connection, signer, { commitment: "confirmed" }), PROGRAM_ID, USDC_MINT);
+
+  let genesis = null;
+  const ensureDevnet = () => {
+    genesis ??= connection.getGenesisHash().then((hash) => {
+      if (hash !== DEVNET_GENESIS) throw new ChainError("chain: refused: RPC genesis hash is not devnet");
+    });
+    genesis.catch(() => { genesis = null; });
+    return genesis;
+  };
+
+  // One send at a time, so a journal check and its send cannot interleave with another call.
+  let queue = Promise.resolve();
+  let hooks = {};
+  const exclusive = (fn, callHooks = {}) => {
+    const run = queue.then(async () => {
+      hooks = callHooks;
+      try { return await fn(); } finally { hooks = {}; }
+    });
+    queue = run.catch(() => {});
+    return run;
+  };
+
+  let fallback = null;
+  const withHistory = async (fn) => {
+    try { return await fn(historyConnection); } catch (e) {
+      if (!isNoHistory(e)) throw e;
+      fallback ??= publicConnection();
+      return fn(fallback);
+    }
+  };
+
+  // Final status of a signature, polling until it lands or its blockhash expires.
+  async function settle(signature, lastValidBlockHeight) {
+    for (let i = 0; i < SETTLE_MAX_POLLS; i++) {
+      const { value: [st] } = await withHistory((c) => c.getSignatureStatuses([signature], { searchTransactionHistory: true }));
+      if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
+        return st.err ? { status: "failed", error: JSON.stringify(st.err) } : { status: "confirmed" };
+      }
+      if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+        const { value: [again] } = await withHistory((c) => c.getSignatureStatuses([signature], { searchTransactionHistory: true }));
+        if (!again) return { status: "expired" };
+      }
+      await sleep(SETTLE_POLL_MS);
+    }
+    return { status: "unknown" };
+  }
+
+  async function sendSigned(ixs) {
+    await ensureDevnet();
+    const call = hooks;
+    const tx = new Transaction().add(...ixs);
+    tx.feePayer = signer.publicKey;
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
+    tx.recentBlockhash = blockhash;
+    const signed = await signer.signTransaction(tx);
+    const raw = signed?.signature;
+    if (!raw) throw new ChainError("chain: signer returned no signature; nothing sent");
+    const signature = utils.bytes.bs58.encode(raw);
+    const wire = signed.serialize();
+    await call.onSigned?.({ signature, lastValidBlockHeight });
+    try {
+      await connection.sendRawTransaction(wire, { preflightCommitment: "confirmed" });
+    } catch (e) {
+      if (isPreflightRefusal(e)) {
+        await call.onFinal?.({ status: "failed", error: "refused in preflight" });
+        throw new ChainError(`chain: RPC refused the transaction: ${String(e.message).split("\n")[0].slice(0, 200)}`, { signature, status: "failed" });
+      }
+      throw new ChainError("chain: send outcome unknown; the journal keeps the signature", { signature, status: "signed" });
+    }
+    await call.onSent?.();
+    const result = await settle(signature, lastValidBlockHeight); // polling: no websocket (keyed RPCs and /api/rpc have none)
+    if (result.status === "unknown") throw new ChainError("chain: confirmation unknown; the journal keeps the signature", { signature, status: "sent" });
+    await call.onFinal?.(result);
+    if (result.status !== "confirmed") throw new ChainError(`chain: transaction ${result.status}`, { signature, status: result.status });
+    return signature;
+  }
+  sdk.sendIxs = (ixs) => sendSigned(ixs);
+
+  const journalHooks = (id) => ({
+    onSigned: ({ signature, lastValidBlockHeight }) => journal.add(id, { status: "signed", signature, lastValidBlockHeight }),
+    onSent: () => journal.add(id, { status: "sent" }),
+    onFinal: (r) => journal.add(id, r),
+  });
+
+  async function resumeIntent(id, rec) {
+    let { status } = rec;
+    if (!FINAL.has(status)) {
+      const r = await settle(rec.signature, rec.lastValidBlockHeight);
+      if (r.status === "unknown") throw new ChainError(`chain: intent ${id} still unresolved; not resent`, { signature: rec.signature, status });
+      status = journal.add(id, r).status;
+    }
+    if (status !== "confirmed") throw new ChainError(`chain: intent ${id} is ${status}; not resent`, { signature: rec.signature, status });
+    return { signature: rec.signature, status, sent: false };
+  }
+
+  async function readPools(pdas) {
+    const infos = await connection.getMultipleAccountsInfo(pdas.map((p) => new PublicKey(p)), "confirmed");
+    return infos.map((info, i) => (info ? toPool(String(pdas[i]), sdk.program.coder.accounts.decode("market", info.data)) : null));
+  }
+
+  return {
+    publicKey: signer.publicKey,
+    readPools,
+
+    // Raw balances for accounting: the signer's SOL and mUSDC, plus with a market its YES, NO, vault and supplies.
+    async balances(pda) {
+      const owner = signer.publicKey;
+      const amount = (account) => connection.getTokenAccountBalance(account, "confirmed").then((r) => Number(r.value.amount), () => 0);
+      const ata = (mint) => utils.token.associatedAddress({ mint, owner });
+      const out = { lamports: await connection.getBalance(owner, "confirmed"), usdc: await amount(ata(USDC_MINT)) };
+      if (pda == null) return out;
+      const market = new PublicKey(pda);
+      const m = await sdk.fetchMarket(market);
+      if (!m) throw new ChainError("chain: market not found");
+      const supply = (mint) => connection.getTokenSupply(mint, "confirmed").then((r) => Number(r.value.amount));
+      return {
+        ...out,
+        yes: await amount(ata(m.yesMint)), no: await amount(ata(m.noMint)),
+        vault: await amount(m.vault), yesSupply: await supply(m.yesMint), noSupply: await supply(m.noMint),
+        resolved: m.resolved, winningSide: m.winningSide, endTs: Number(m.endTs.toString()),
+      };
+    },
+
+    createMarket: ({ name, durationSecs, seedBps, depositUsdc }) => exclusive(async () => {
+      if (!(durationSecs >= MIN_DURATION_SECS)) throw new ChainError(`chain: durationSecs must be at least ${MIN_DURATION_SECS}`);
+      const r = await sdk.send.createMarket({ name, durationSecs, initialPriceBps: seedBps, depositUsdc });
+      return { pda: r?.marketPda, id: String(r?.marketId), signature: requireSignature(r?.signature, "createMarket") };
+    }),
+
+    swap: async ({ pda, direction, amountIn, minOut, intentId }) => {
+      if (!SWAP_DIRECTIONS.includes(direction)) throw new ChainError(`chain: unknown swap direction ${direction}`);
+      if (typeof intentId !== "string" || !intentId) throw new ChainError("chain: swap needs an intentId");
+      if (!Number.isInteger(amountIn) || amountIn <= 0) throw new ChainError("chain: amountIn must be a positive integer (raw units)");
+      return exclusive(async () => {
+        const prev = journal.get(intentId);
+        if (prev) return resumeIntent(intentId, prev);
+        let quotedOut = null;
+        if (minOut == null) {
+          const [pool] = await readPools([pda]);
+          if (!pool) throw new ChainError("chain: market not found");
+          ({ quotedOut, minOut } = minOutFor(pool, direction, amountIn, nowS()));
+        }
+        const sig = await sdk.send.swap(new PublicKey(pda), direction, amountIn, minOut);
+        return { signature: requireSignature(sig, "swap"), status: "confirmed", sent: true, minOut, quotedOut };
+      }, journalHooks(intentId));
+    },
+
+    resolve: (pda, side) => exclusive(async () => {
+      if (side !== "yes" && side !== "no") throw new ChainError("chain: side must be yes or no");
+      return requireSignature(await sdk.send.resolveMarket(new PublicKey(pda), side), "resolve");
+    }),
+
+    // claimLpResiduals pays the LP its sets as YES + NO tokens; claimWinnings then redeems the winning side.
+    claimAll: (pda) => exclusive(async () => {
+      const market = new PublicKey(pda);
+      const sigs = [];
+      const lp = await sdk.fetchLpPosition(market, signer.publicKey);
+      if (lp && i80f48ToNumber(lp.shares) > 0) sigs.push(requireSignature(await sdk.send.claimLpResiduals(market), "claimLpResiduals"));
+      const m = await sdk.fetchMarket(market);
+      if (!m?.resolved) throw new ChainError("chain: market is not resolved");
+      const winMint = m.winningSide === 1 ? sdk.yesMint(market) : sdk.noMint(market);
+      const ata = utils.token.associatedAddress({ mint: winMint, owner: signer.publicKey });
+      const bal = await connection.getTokenAccountBalance(ata, "confirmed").then((r) => Number(r.value.amount), () => 0);
+      if (bal > 0) sigs.push(requireSignature(await sdk.send.claimWinnings(market), "claimWinnings"));
+      return sigs;
+    }),
+
+    // Signatures on the market since `sinceS` (unix s), oldest first, with the fee payer as signer.
+    async recentSignatures(pda, sinceS) {
+      return withHistory(async (c) => {
+        const list = await c.getSignaturesForAddress(new PublicKey(pda), { limit: 100 }, "confirmed");
+        const fresh = list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).reverse();
+        if (!fresh.length) return [];
+        const txs = await c.getTransactions(fresh.map((s) => s.signature), { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        return fresh.map((s, i) => {
+          const msg = txs[i]?.transaction.message;
+          const payer = msg ? (msg.staticAccountKeys ?? msg.accountKeys)[0] : null;
+          return { signature: s.signature, signer: payer ? payer.toBase58() : null, blockTime: s.blockTime };
+        });
+      });
+    },
+  };
+}
+
+module.exports = { PROGRAM_ID, USDC_MINT, DEVNET_GENESIS, SWAP_DIRECTIONS, ChainError, assertDevnetUrl, keypairSigner, minOutFor, createChain };
