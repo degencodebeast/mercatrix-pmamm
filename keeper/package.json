@@ -9,7 +9,9 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.cjs\"",
-    "check:secrets": "node --env-file=.env scripts/check-no-secrets.cjs"
+    "check:secrets": "node --env-file=.env scripts/check-no-secrets.cjs",
+    "build:dashboard": "node scripts/build-dashboard.cjs",
+    "live:rpc": "node --env-file=.env scripts/rpc-live.cjs"
   },
   "engines": {
     "node": ">=20"
