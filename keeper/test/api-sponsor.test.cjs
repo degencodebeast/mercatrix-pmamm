@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { Readable } = require("node:stream");
-const { createSponsorHandler } = require("../src/server/sponsor.cjs");
+const { createSponsorHandler, DRIP, FEE, FLOOR } = require("../src/server/sponsor.cjs");
 const { b58encode, b58decode } = require("../src/server/_lib/solana.cjs");
 const { scanText } = require("../src/secretscan.cjs");
 const { build } = require("../scripts/build-dashboard.cjs");
@@ -352,7 +352,7 @@ const jitter = (f) => {
 };
 
 test("100 concurrent drips send exactly the allowed number: balance floor and hourly cap hold under jitter", async () => {
-  const X = 50_000_000 + 5000, FLOOR = 100_000_000;
+  const X = DRIP + FEE;
   for (let round = 0; round < 3; round++) {
     const f = chain({ sponsorBal: FLOOR + 2 * X + 1 });
     const h = mk(jitter(f));
@@ -404,4 +404,29 @@ test("upstream returns a non-devnet genesis hash: fixed 503 and no send anywhere
   assert.equal(r.status, 503);
   assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
   assert.deepEqual(g.sends, []);
+});
+
+test("sends the node does not show yet still count toward the floor and the hourly cap", async () => {
+  const lagging = (f) => {
+    const g = async (url, init) => {
+      const before = { bal: f.st.bal[SP.address], sigs: [...f.st.sigs[SP.address]] };
+      const r = await f(url, init);
+      if (JSON.parse(init.body).method === "sendTransaction") { f.st.bal[SP.address] = before.bal; f.st.sigs[SP.address] = before.sigs; }
+      return r;
+    };
+    g.st = f.st;
+    return g;
+  };
+  const low = lagging(chain({ sponsorBal: FLOOR + 2 * (DRIP + FEE) + 1 }));
+  const a = mk(low);
+  const floor = [];
+  for (let i = 0; i < 3; i++) floor.push((await drip(a, fresh(), `10.0.0.${i}`)).status);
+  assert.deepEqual(floor, [200, 200, 503]);
+  assert.equal(low.st.sent.length, 2);
+  const busy = lagging(chain({ sponsorBal: 50 * SOL, sponsorSigs: recentSigs(18, 60) }));
+  const b = mk(busy);
+  const cap = [];
+  for (let i = 0; i < 3; i++) cap.push((await drip(b, fresh(), `10.0.1.${i}`)).status);
+  assert.deepEqual(cap, [200, 200, 429]);
+  assert.equal(busy.st.sent.length, 2);
 });

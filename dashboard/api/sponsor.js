@@ -48,6 +48,7 @@ function createSponsorHandler(opts = {}) {
   const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
   const inflight = new Set();
   const funded = new Map();
+  const sent = new Map();
   let lock = Promise.resolve();
   let nextId = 1;
 
@@ -113,15 +114,19 @@ function createSponsorHandler(opts = {}) {
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
-    const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
+    for (const [k, atS] of sent) if (atS < since) sent.delete(k);
+    const onChain = new Set(recent.map((s) => s.signature));
+    const unseen = [...sent.keys()].filter((k) => !onChain.has(k)).length;
+    const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length + unseen;
     if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    if (sponsorBal - (unseen + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
     const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
     if (!hash || hash.length !== 32) throw new Refuse("upstream");
     const tx = transferTx(signer, to, DRIP, hash).toString("base64");
     const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
     if (typeof signature !== "string") throw new Refuse("upstream");
     funded.set(addr, now() + FUNDED_TTL_MS);
+    sent.set(signature, Math.floor(now() / 1000));
     await confirm(signature);
     return signature;
   }
