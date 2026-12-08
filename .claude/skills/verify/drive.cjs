@@ -3,6 +3,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..", "..", "..");
@@ -17,7 +18,9 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i
 const OUT = path.resolve(ROOT, opt("out", "logs/verify"));
 const PORT = Number(opt("port", mode === "devnet" ? 8102 : 8101));
 const ENV = opt("env", "");
-if (!["fixture", "devnet"].includes(mode)) { console.error("usage: drive.cjs fixture|devnet [--env FILE] [--out DIR] [--port N]"); process.exit(2); }
+const TRADE = args.includes("--trade");
+const SPONSOR_FILE = path.join(os.homedir(), ".config", "solana", "pmamm-sponsor-devnet.json");
+if (!["fixture", "devnet"].includes(mode)) { console.error("usage: drive.cjs fixture|devnet [--env FILE] [--trade] [--out DIR] [--port N]"); process.exit(2); }
 
 const LABELS = new Set(["DEVNET", "LIVE", "SIMULATION", "BACKTEST", "SCRIPTED TRADER", "SCRIPTED FAULT"]);
 const results = [];
@@ -57,7 +60,10 @@ function makeServer() {
     }
     if (!process.env.RPC_KEY) process.env.RPC_KEY = (/helius/i.test(process.env.RPC_URL || "") ? process.env.HELIUS_API_KEY : process.env.ORBITFLARE_LICENSE_KEY) || "";
     process.env.VERCEL = "1";
-    handlers = { "/api/scan": require(path.join(DASH, "api", "scan.js")), "/api/rpc": require(path.join(DASH, "api", "rpc.js")) };
+    if (TRADE) process.env.SPONSOR_SECRET_KEY = fs.readFileSync(SPONSOR_FILE, "utf8");
+    const local = (h) => (req, res) => { req.headers["x-real-ip"] = "127.0.0.1"; return h(req, res); };
+    handlers = { "/api/scan": require(path.join(DASH, "api", "scan.js")), "/api/rpc": local(require(path.join(DASH, "api", "rpc.js"))) };
+    if (TRADE) handlers["/api/sponsor"] = local(require(path.join(DASH, "api", "sponsor.js")));
   }
   return http.createServer((req, res) => {
     const p = new URL(req.url, "http://x").pathname;
@@ -106,6 +112,44 @@ async function main() {
     return page;
   };
   const D = { width: 1440, height: 900 };
+  async function liveTrade() {
+    const page = await open(D, "", "", true);
+    const pageErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(String(e.message).slice(0, 200)));
+    const calls = [];
+    page.on("response", async (r) => {
+      const u = new URL(r.url());
+      const kind = u.pathname === "/api/sponsor" ? "sponsor" : u.pathname.endsWith("/api/faucet") ? "faucet" : null;
+      if (kind) { let sig = null; try { sig = (await r.json()).signature || null; } catch {} calls.push({ kind, status: r.status(), sig }); }
+    });
+    const price = (pda) => page.evaluate((p) => document.querySelector(`.px-row[data-pda="${p}"] [data-h="Pool"] [data-num]`)?.textContent ?? null, pda);
+    const pda = await page.evaluate(() => { const r = [...document.querySelectorAll(".px-row")].find((x) => !x.querySelector(".px-blocked")); return r ? r.dataset.pda : null; });
+    check("trade: a tradable flagged row is on the page", !!pda, pda ? "" : (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, " ").slice(300, 700));
+    if (!pda) return;
+    const before = await price(pda);
+    await page.click(`#trade-${pda}`);
+    await shot(page, "1-scan-trade-live-start");
+    const link = page.locator(`.px-trade[data-pda="${pda}"] a[href*="solscan.io/tx/"]`);
+    const failed = page.locator(`.px-trade[data-pda="${pda}"] .px-error`);
+    let sig = null;
+    try {
+      await Promise.race([link.waitFor({ timeout: 180000 }), failed.waitFor({ timeout: 180000 })]);
+      if (await link.count()) sig = new URL(await link.getAttribute("href")).pathname.split("/").pop();
+    } catch {}
+    const trade = await page.locator(`.px-trade[data-pda="${pda}"]`).innerText().catch(() => "");
+    await shot(page, "1-scan-trade-live-done");
+    check("trade: Solscan devnet link appears", !!sig, sig ? "" : trade.replace(/\s+/g, " ").slice(0, 160));
+    let after = before;
+    for (let i = 0; sig && i < 40 && after === before; i++) { await page.waitForTimeout(1500); after = await price(pda); }
+    const burner = await page.evaluate(() => { try { return window.Mercatrix.loadOrCreateBurner(localStorage).publicKey.toBase58(); } catch { return null; } });
+    check("trade: the row's pool price changes on the next scan", !!sig && after !== before, `${before} -> ${after}`);
+    check("trade: no page errors", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+    console.log(`trade burner ${burner}`);
+    for (const c of calls) console.log(`trade ${c.kind} status ${c.status} signature ${c.sig}`);
+    console.log(`trade swap signature ${sig}`);
+    console.log(`trade pool price before ${before} after ${after}`);
+    await page.close();
+  }
   const fx = (v, st = "state.json") => `?scan=/__v/scan-${v}.json&state=/__v/${st}&now=${NOW}`;
   try {
     if (mode === "fixture") {
@@ -124,7 +168,7 @@ async function main() {
       const txt0 = await text();
       check("unparsed note names what the other markets are", /other open markets? (is|are) not (a )?BTC, SOL or ETH above-strike markets?/.test(txt0) && !txt0.includes("could not be read"));
       check("last trade age is minutes, hours or days", await page.evaluate(() => [...document.querySelectorAll(".px-idle")].every((e) => /^last trade \d+ (min|h|d) ago$/.test(e.textContent))));
-      check("disabled Trade button shows visible text", await page.evaluate(() => { const b = [...document.querySelectorAll(".px-trade-btn")]; return b.length > 0 && b.every((x) => x.textContent === "Trade opens soon" && x.getAttribute("aria-disabled") === "true"); }));
+      check("Trade button is on for each tradable row and says which side it buys", await page.evaluate(() => { const rows = [...document.querySelectorAll(".px-row")]; return rows.length > 0 && rows.every((r) => { const b = r.querySelector(".px-trade-btn"); return r.querySelector(".px-blocked") ? !b : !!b && /^Trade (YES|NO)$/.test(b.textContent) && b.getAttribute("aria-disabled") === null; }); }));
       check("tabs: only the selected tab is in the tab order; panel labelled by its tab", await page.evaluate(() => { const t = [...document.querySelectorAll(".px-tab")]; const p = document.querySelector("[role=tabpanel]"); return t.map((x) => x.tabIndex).join() === "0,-1,-1" && p.getAttribute("aria-labelledby") === "tab-scan" && document.getElementById("tab-scan").getAttribute("aria-controls") === p.id; }));
       await page.focus("#tab-scan");
       await page.keyboard.press("ArrowRight");
@@ -185,6 +229,25 @@ async function main() {
       }
       await page.close();
 
+      const OUTCOMES = { done: "Solscan", slippage: "1% worse than the", sponsor: "faucet.solana.com", faucet: "did not send test mUSDC", rpc: "network did not answer", failed: "did not confirm on devnet" };
+      for (const [name, want] of Object.entries(OUTCOMES)) {
+        page = await open(D, fx("list"));
+        const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
+        await page.evaluate((o) => window.mxFixture.setOutcome(o), name);
+        await page.click(`#trade-${pda}`);
+        const panel = page.locator(`.px-trade[data-pda="${pda}"]`);
+        await panel.waitFor();
+        const body = await panel.innerText();
+        check(`click-through ${name}: steps and copy`, body.includes(want) && (name === "done" ? !body.includes("failed") : body.includes("failed")), name);
+        check(`click-through ${name}: no raw error text`, !/Error|exception|ChainError|0x[0-9a-f]{4}|stack/i.test(body));
+        if (name === "done") check("click-through done: Solscan link is a devnet tx", await page.evaluate((p) => { const a = document.querySelector(`.px-trade[data-pda="${p}"] a[href*="solscan.io/tx/"]`); return !!a && a.href.endsWith("?cluster=devnet"); }, pda));
+        else check(`click-through ${name}: Try again clears the panel`, await (async () => { await page.click(`#retry-${pda}`); return (await panel.count()) === 0; })());
+        if (name !== "done") await page.evaluate((o) => window.mxFixture.setOutcome(o), "done");
+        await labelCheck(page, `click-through ${name}`);
+        await shot(page, `1-scan-click-${name}`);
+        await page.close();
+      }
+
       page = await open(D, fx("list"), "#launch");
       check("tab 2 placeholder shows the fixture fair price", (await page.evaluate(() => document.body.innerText)).includes("OUR FAIR PRICE"));
       await labelCheck(page, "launch");
@@ -218,6 +281,7 @@ async function main() {
       await labelCheck(page, "devnet scan");
       await shot(page, "1-scan-live");
       await page.close();
+      if (TRADE) await liveTrade();
     }
     check("no console or page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
   } finally {

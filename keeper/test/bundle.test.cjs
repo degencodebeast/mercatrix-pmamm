@@ -76,10 +76,10 @@ test("two tabs on one burner send one intent once under the send lock, and twice
   const browser = await chromium.launch({ headless: true });
   t.after(() => browser.close());
   const context = await browser.newContext();
-  await context.route("http://b.test/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>b</title>" }));
+  await context.route("http://localhost/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>b</title>" }));
   const pages = [await context.newPage(), await context.newPage()];
   for (const p of pages) {
-    await p.goto("http://b.test/");
+    await p.goto("http://localhost/");
     await p.addScriptTag({ content: fs.readFileSync(BROWSER_BUNDLE, "utf8") });
   }
   const trySend = ({ locked, id }) => {
@@ -87,8 +87,8 @@ test("two tabs on one burner send one intent once under the send lock, and twice
     const attempt = async () => {
       const journal = M.intents.createJournal(M.createIntentStore(localStorage));
       if (journal.get(id)) return "skipped";
-      journal.add(id, { status: "signed", signature: "s" });
       await new Promise((r) => setTimeout(r, 400));
+      journal.add(id, { status: "signed", signature: "s" });
       journal.add(id, { status: "confirmed" });
       return "sent";
     };

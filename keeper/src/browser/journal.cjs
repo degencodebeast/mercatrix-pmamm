@@ -40,10 +40,19 @@ function createIntentStore(storage) {
   };
 }
 
-// One send at a time per burner across tabs. Without Web Locks the call runs unlocked.
-function withSendLock(owner, fn, locks = globalThis.navigator && globalThis.navigator.locks) {
-  if (!locks) return fn();
-  return locks.request(`mercatrix.send.${owner}`, { mode: "exclusive" }, fn);
+// Chromium delivers a localStorage write to other tabs asynchronously, so a tab that waited for the lock pauses before it reads the journal.
+const STORAGE_SYNC_MS = 250;
+
+// One send at a time per burner across tabs. Web Locks needs a secure page (https or localhost); without it nothing is sent.
+async function withSendLock(owner, fn, locks = globalThis.navigator && globalThis.navigator.locks) {
+  if (!locks) throw new Error("send lock unavailable");
+  const name = `mercatrix.send.${owner}`;
+  const free = await locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => (lock ? Promise.resolve(fn()).then((value) => ({ value })) : null));
+  if (free) return free.value;
+  return locks.request(name, { mode: "exclusive" }, async () => {
+    await new Promise((r) => setTimeout(r, STORAGE_SYNC_MS));
+    return fn();
+  });
 }
 
 module.exports = { createJournal, createIntentStore, withSendLock };
