@@ -7,24 +7,28 @@ const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label":
 const source = (text) => h("p", { class: "small px-source" }, text);
 const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
 const claim = (label, ...kids) => h("div", { class: "px-claim px-c", "data-label": label }, h("p", {}, ...kids), chip(label));
+const claimLine = (label, ...kids) => h("li", { class: "px-line px-c", "data-label": label }, chip(label), h("p", {}, ...kids));
 const head = (cols) => h("thead", {}, h("tr", {}, cols.map((x) => h("th", {}, x))));
 
 function backtest() {
   const b = BACKTEST;
-  return h("div", { class: "px-block" },
-    claim(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " against ", num(b.fifty.text),
-      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events. Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
-    source(b.source));
+  return {
+    line: claimLine(b.label, "Our fair price scored a Brier of ", num(b.ewma.text), " ± ", num(b.ewmaSe.text), " against ", num(b.fifty.text),
+      " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events."),
+    more: h("div", { class: "px-block" },
+      claim(b.label, "Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
+      source(b.source)),
+  };
 }
 
 function guard() {
   const g = SIMULATION.guard;
-  return h("div", { class: "px-block" },
-    claim(SIMULATION.label, "The hold against a one-source cron script, under a feed fault. In a simulation of ", num(g.paths.text), " paths with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
+  return { line: claimLine(SIMULATION.label, "The hold against a one-source cron script, under a feed fault."), more: h("div", { class: "px-block" },
+    claim(SIMULATION.label, "In a simulation of ", num(g.paths.text), " paths with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
       num(g.mercatrix.text.replace("-", "")), " ± ", num(g.mercatrixSe.text), " mUSDC a run with the hold and ", num(g.naive.text.replace("-", "")), " ± ", num(g.naiveSe.text),
       " mUSDC with the script. In the same fair rerun a pool seeded at fair and left alone lost ", num(g.seeded.text.replace("-", "")), " ± ", num(g.seededSe.text),
       " mUSDC, less than either keeper. The hold saved ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run, and did better in ", num(`${g.better.text}%`), " of paths. The informed trader acts before the keeper. Not run on devnet."),
-    source(g.source));
+    source(g.source)) };
 }
 
 function keeping() {
@@ -33,12 +37,12 @@ function keeping() {
     h("td", { "data-label": SIMULATION.label }, first, " ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, diff, " ± ", num(se), " mUSDC ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, num(`${better}%`), " of paths ", chip(SIMULATION.label)));
   const rows = k.rows.map((r) => row([num(`${r.share.text}%`), " of orders informed"], num(r.diff.text), r.se.text, r.better.text));
   rows.push(row("All orders informed (fair rerun, a different keeper)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
-  return h("div", { class: "px-block" },
-    claim(SIMULATION.label, "Keeping helps only with heavy uninformed flow. In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
+  return { line: claimLine(SIMULATION.label, "Keeping helps only with heavy uninformed flow."), more: h("div", { class: "px-block" },
+    claim(SIMULATION.label, "In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
       num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given the true volatility with 10% error, which the naive script did not get, and real implied volatility did not help in the backtest. So these runs do not show that keeping pays on real pm-AMM flow. A creator cannot know the informed share, so keeping is off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
       head(["Informed share", "Keeping minus seeded only, creator result a run", "Keeping better in"]), h("tbody", {}, rows))),
-    source(k.source));
+    source(k.source)) };
 }
 
 function poolCard(p) {
@@ -85,20 +89,27 @@ function settlementBlock(s) {
     s.sigs.length ? h("p", { class: "small" }, "Resolve transactions: ", s.sigs.flatMap((x) => [`${x.pool} `, link(x.url, `${x.sig} ↗`), "  "])) : null);
 }
 
-function devnet(m) {
+function devnetTop(m) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
+  return h("div", { class: "px-cards" }, m.pools.map(poolCard));
+}
+
+function devnetRest(m) {
+  if (m.pending) return null;
   return h("div", { class: "px-block" },
-    h("p", { class: "px-q" }, m.question),
-    h("div", { class: "px-cards" }, m.pools.map(poolCard)),
     m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
     tradeLog(m.trades), holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
 }
 
 export function renderEvidence(state, stateSource = LAST_RUN) {
   const m = devnetModel(state, stateSource);
+  const parts = [backtest(), guard(), keeping()];
   return h("section", { class: "px-ev" },
-    h("h2", {}, "Backtest and simulation"), backtest(), guard(), keeping(),
+    m.pending ? null : h("p", { class: "px-q" }, m.question),
+    h("p", { class: "small px-limits" }, LIMITS),
+    h("h2", {}, "Backtest and simulation"), h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
     h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
-    devnet(m),
-    h("p", { class: "small px-limits" }, LIMITS));
+    devnetTop(m),
+    parts.map((x) => x.more),
+    devnetRest(m));
 }

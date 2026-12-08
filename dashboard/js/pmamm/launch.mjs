@@ -9,6 +9,12 @@ const chip = (label) => h("span", { class: "px-chip" }, String(label).toUpperCas
 const num = (text) => h("span", { class: "px-n", "data-num": "" }, text);
 const stat = (head, text, label, big = false) => h("div", { class: "px-c", "data-label": label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(text)), chip(label));
 const line = (label, text, label2) => h("p", { class: "px-c", "data-label": label2 }, text, " ", chip(label2));
+const busyClick = (fn) => async (e) => {
+  const b = e.currentTarget;
+  b.setAttribute("aria-busy", "true");
+  b.disabled = true;
+  try { await fn(); } finally { b.removeAttribute("aria-busy"); b.disabled = false; }
+};
 const hhmm = (iso) => String(iso).slice(11, 16);
 const link = (href, text) => h("a", { href, target: "_blank", rel: "noopener" }, text);
 const utcT = (ms) => new Date(ms).toISOString().slice(11, 19);
@@ -185,7 +191,7 @@ function lastAction(r, a) {
     h("p", { class: "label" }, dry ? "Last decision" : "Last action"),
     act ? h("p", { class: "px-c", "data-label": dry ? "NOT SENT" : "Devnet" }, act.reason, " ", act.signature ? link(solscanTx(act.signature), `tx ${shortKey(act.signature)}, Solscan ↗`) : null, " ", chip(dry ? "Not sent" : "Devnet")) : h("p", {}, "Waiting for the first step."),
     r.error ? h("p", { class: "px-error", role: "status" }, "The last step failed and will be retried. ", r.fails >= 3 ? "The network may be slow." : "") : null,
-    stopBtn ? h("p", {}, h("button", { class: "btn ghost", type: "button", id: "stop-btn", onclick: a.stop }, "Stop"), " ", dry ? "Ends the dry run." : `Stops re-pricing. Settlement still runs at ${endHm(r)} UTC.`) : null);
+    stopBtn ? h("p", {}, h("button", { class: "btn ghost", type: "button", id: "stop-btn", onclick: busyClick(a.stop) }, "Stop"), " ", dry ? "Ends the dry run." : `Stops re-pricing. Settlement still runs at ${endHm(r)} UTC.`) : null);
 }
 
 function dryBar() {
@@ -243,7 +249,7 @@ function resultStrip(r) {
 }
 
 function newRun(a) {
-  return h("p", {}, h("button", { class: "btn ghost", type: "button", id: "new-run", onclick: a.reset }, "Launch another market"));
+  return h("p", {}, h("button", { class: "btn ghost", type: "button", id: "new-run", onclick: busyClick(a.reset) }, "Launch another market"));
 }
 
 export function renderLaunch(s, a) {

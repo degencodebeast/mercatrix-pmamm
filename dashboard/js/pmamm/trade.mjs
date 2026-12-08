@@ -22,7 +22,7 @@ export function stepStates(trade) {
 
 export const STATE_WORD = { waiting: "waiting", progress: "in progress…", done: "✓", failed: "failed", unconfirmed: "not confirmed yet" };
 
-export function liveAfter(trade, scannedMs) {
+export function afterPriceUntilNewerScan(trade, scannedMs) {
   if (!trade || trade.status !== "done" || trade.done.after === null || trade.done.after === undefined) return null;
   return scannedMs > trade.doneAtMs ? null : trade.done;
 }
