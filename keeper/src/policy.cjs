@@ -115,7 +115,7 @@ const KEEP_RULES = [
     : `${c.sinceS.toFixed(0)} s since the last re-price (needs ${c.rules.minGapS} s).`),
   (c) => (c.leftS > c.rules.noTradeLastS ? null
     : `${(c.leftS / 60).toFixed(1)} minutes left (no re-price in the last ${c.rules.noTradeLastS / 60} minutes).`),
-  (c) => (c.sigma <= c.rules.topRegime * c.sigmaAtOpen ? null
+  (c) => (c.rules.topRegime === Infinity || c.sigma <= c.rules.topRegime * c.sigmaAtOpen ? null
     : `Sigma ${c.sigma.toFixed(3)} is above ${c.rules.topRegime}x its open value ${c.sigmaAtOpen.toFixed(3)}.`),
 ];
 

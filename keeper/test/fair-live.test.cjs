@@ -41,7 +41,8 @@ test("fair-live: picks the nearest Deribit expiry with at least 2 hours left, th
   const rows = [row(today, 100000, 99), row(today + 86_400_000, 90000, 50), row(today + 86_400_000, 101000, 45), row(today + 2 * 86_400_000, 100000, 40)];
   assert.equal(pickIv(rows, 100000, now).name, deribitName(today + 86_400_000, 101000));
   assert.equal(pickIv(rows, 100000, now).markIv, 0.45);
-  assert.equal(pickIv(rows, 100000, today - 7_200_000).name, deribitName(today + 86_400_000, 101000), "exactly 2 hours left is not enough");
+  assert.equal(pickIv(rows, 100000, today - 7_200_000).name, deribitName(today, 100000), "exactly 2 hours left qualifies");
+  assert.equal(pickIv(rows, 100000, today - 7_199_999).name, deribitName(today + 86_400_000, 101000), "under 2 hours left does not");
   assert.equal(pickIv(rows, 100000, today - 7_200_001).name, deribitName(today, 100000), "just over 2 hours left is used");
   assert.throws(() => pickIv([row(today, 100000, 99)], 100000, now), /at least 2 hours/);
 });

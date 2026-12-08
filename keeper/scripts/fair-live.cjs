@@ -41,7 +41,7 @@ const MIN_EXPIRY_LEFT_MS = 7_200_000; // the nearest expiry with at least 2 hour
 function pickIv(result, spot, nowMs) {
   const rows = result
     .map((r) => ({ name: r.instrument_name, iv: r.mark_iv, exp: expiryMs(r.instrument_name), strike: Number(r.instrument_name.split("-")[2]), atMs: r.creation_timestamp }))
-    .filter((r) => r.exp > nowMs + MIN_EXPIRY_LEFT_MS && r.iv > 0);
+    .filter((r) => r.exp >= nowMs + MIN_EXPIRY_LEFT_MS && r.iv > 0);
   if (rows.length === 0) throw new Error("deribit: no expiry with at least 2 hours left");
   const exp = Math.min(...rows.map((r) => r.exp));
   const atExp = rows.filter((r) => r.exp === exp);
