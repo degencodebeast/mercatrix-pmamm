@@ -10,6 +10,8 @@ const FLOOR = 100_000_000;
 const MAX_PER_HOUR = 20;
 const HOUR_S = 3600;
 const LOOKBACK = 25;
+const FUNDED_TTL_MS = 10 * 60 * 1000;
+const POLLS = 8;
 
 const ERR = {
   rate: [429, "rate limit"],
@@ -38,6 +40,8 @@ function createSponsorHandler(opts = {}) {
   const allow = createLimiter({ max: opts.max || 5, windowMs: opts.windowMs || 60000, now });
   const pub = { url: FALLBACK_URL, headers: { "content-type": "application/json" } };
   const inflight = new Set();
+  const funded = new Map();
+  let pending = 0;
   let nextId = 1;
 
   async function once(target, body) {
@@ -59,25 +63,42 @@ function createSponsorHandler(opts = {}) {
   const balance = async (addr) => (await call("getBalance", [addr, C])).value;
   const sigs = (addr, limit) => call("getSignaturesForAddress", [addr, { ...C, limit }]);
 
+  function recentlyFunded(addr) {
+    const t = now();
+    for (const [k, exp] of funded) if (exp <= t) funded.delete(k);
+    return funded.has(addr);
+  }
+
+  async function confirm(signature) {
+    try {
+      for (let i = 0; i < POLLS; i++) {
+        const st = (await call("getSignatureStatuses", [[signature]])).value[0];
+        if (st && (st.err || st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) return;
+        await new Promise((r) => setTimeout(r, pollMs));
+      }
+    } catch { /* the transaction is already sent; the signature is still the answer */ }
+  }
+
   async function drip(addr, to) {
+    if (recentlyFunded(addr)) throw new Refuse("funded");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length;
-    if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - DRIP - FEE < FLOOR) throw new Refuse("empty");
-    const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
-    if (!hash || hash.length !== 32) throw new Refuse("upstream");
-    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
-    const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
-    if (typeof signature !== "string") throw new Refuse("upstream");
-    for (let i = 0; i < 8; i++) {
-      const st = (await call("getSignatureStatuses", [[signature]])).value[0];
-      if (st) break;
-      await new Promise((r) => setTimeout(r, pollMs));
-    }
-    return signature;
+    if (used + pending >= MAX_PER_HOUR) throw new Refuse("cap");
+    if (sponsorBal - (pending + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    pending++;
+    try {
+      const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
+      if (!hash || hash.length !== 32) throw new Refuse("upstream");
+      const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+      const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
+      if (typeof signature !== "string") throw new Refuse("upstream");
+      funded.set(addr, now() + FUNDED_TTL_MS);
+      await confirm(signature);
+      return signature;
+    } finally { pending--; }
   }
 
   return async function handler(req, res) {
