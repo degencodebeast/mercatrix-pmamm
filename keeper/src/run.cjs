@@ -91,8 +91,6 @@ function createRun(options, deps) {
     return true;
   }
 
-  // ---- feed -------------------------------------------------------------------------------------------------------
-
   async function readSpots() {
     const got = await feed.spots();
     const nowMs = clock.nowMs();
@@ -116,8 +114,6 @@ function createRun(options, deps) {
       log({ step: "iv unavailable", error: e.message });
     }
   }
-
-  // ---- plan, commit, create ---------------------------------------------------------------------------------------
 
   async function plan() {
     const history = await feed.history(clock.nowMs());
@@ -215,8 +211,6 @@ function createRun(options, deps) {
     save();
   }
 
-  // ---- sends ------------------------------------------------------------------------------------------------------
-
   // Records the intent before the send; a restart finds it in `pending` and asks the chain again with the same id.
   async function send(poolId, order) {
     const pool = run.pools[poolId];
@@ -266,8 +260,6 @@ function createRun(options, deps) {
       for (const order of [...pool.pending]) await finishSend(pool, order);
     }
   }
-
-  // ---- one step ---------------------------------------------------------------------------------------------------
 
   async function step(k) {
     const { nowMs, spots: raw } = await readSpots();
@@ -409,8 +401,6 @@ function createRun(options, deps) {
     }
   }
 
-  // ---- loop -------------------------------------------------------------------------------------------------------
-
   async function loop() {
     const endMs = run.endTs * 1000;
     for (;;) {
@@ -430,8 +420,6 @@ function createRun(options, deps) {
     await readSpots();
     saveAll();
   }
-
-  // ---- settlement -------------------------------------------------------------------------------------------------
 
   async function settleRun() {
     const endMs = run.endTs * 1000;
@@ -505,8 +493,6 @@ function createRun(options, deps) {
       ...Object.values(s.claimSignatures).flat(),
     ].filter(Boolean);
   }
-
-  // ---- entry ------------------------------------------------------------------------------------------------------
 
   async function start() {
     run = store.loadRun();

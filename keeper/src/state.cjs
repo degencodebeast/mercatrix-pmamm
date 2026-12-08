@@ -143,8 +143,6 @@ function build(run, nowMs) {
   };
 }
 
-// ---- validate ---------------------------------------------------------------------------------------------------
-
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isIso = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v) && Number.isFinite(Date.parse(v));
 const isSig = (v) => typeof v === "string" && v.length > 0;
