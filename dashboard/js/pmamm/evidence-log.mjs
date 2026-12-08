@@ -26,7 +26,7 @@ export function tradeLog(trades) {
       h("div", { class: "px-log-h" }, h("h2", {}, "Trade log, all three pools"), h("span", { class: "small" }, "newest first · one line per devnet transaction")),
       chips,
       h("div", { class: "px-scroll" }, h("table", { class: "t px-trades" }, head(["Time", "Pool", "Who traded", "Side", "Size · price before → after", "Solscan"]), h("tbody", {}, shown.slice(0, n).map(row)))),
-      h("p", { class: "px-cap" }, `Showing ${n} of ${shown.length} trades${ui.filter === "all" ? "" : " in this pool"}. Size in mUSDC; prices are the pool's YES price. `,
+      h("p", { class: "px-cap" }, `Showing ${n} of ${shown.length} trades${ui.filter === "all" ? "" : " in this pool"}. Size is in mUSDC and prices are pool price. `,
         shown.length > ROWS ? h("button", { class: "px-linkbtn", type: "button", "aria-expanded": String(ui.expanded), onclick: () => { ui.expanded = !ui.expanded; draw(); } }, ui.expanded ? `Show latest ${ROWS} only` : `Show all ${shown.length}`) : null));
   };
   draw();

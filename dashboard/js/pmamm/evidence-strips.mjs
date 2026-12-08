@@ -3,7 +3,11 @@ import { chip } from "./chip.mjs";
 import { dayLabel, flap, kicker, num, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
 
-const LIMIT_SOURCE = `Source: ${LAST_RUN} controls.limits (max trade, max loss, min edge) and controls.stale.rule (breaker); keeper/src/policy.cjs line 16 (sources within 0.2%).`;
+const LIMIT_SOURCE = {
+  label: "run 2 limits and policy",
+  path: "keeper/src/policy.cjs",
+  details: `Source: ${LAST_RUN} controls.limits (max trade, max loss, min edge) and controls.stale.rule (breaker); keeper/src/policy.cjs line 16 (sources within 0.2%).`,
+};
 
 export function marketStrip(state) {
   const m = state.market;

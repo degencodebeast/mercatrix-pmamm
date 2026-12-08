@@ -208,7 +208,7 @@ test("Sources disagree by more than 0.2%: retry once after a minute, then hold, 
   await s.c.tick();
   const snap = s.c.snapshot();
   assert.equal(snap.run.kind, "settled-held");
-  assert.match(snap.run.settlement.heldReason, /^Held: sources disagree/);
+  assert.match(snap.run.settlement.heldReason, /^Held, sources disagree/);
   assert.equal(s.calls.resolve.length, 0);
   assert.equal(s.calls.closes, 2);
 });
@@ -220,7 +220,7 @@ test("settleCandles: edge cases", async () => {
   assert.equal(settleCandles({ strike: 100, closes: c(99.9, 99.95) }).outcome, "NO");
   assert.equal(settleCandles({ strike: 100, closes: c(100, 100.2) }).status, "resolved");
   assert.equal(settleCandles({ strike: 100, closes: c(100, 100.21) }).status, "held");
-  assert.match(settleCandles({ strike: 100, closes: { coinbase: { close: 1 }, kraken: null } }).heldReason, /no closed 1-minute candle from Kraken/);
+  assert.match(settleCandles({ strike: 100, closes: { coinbase: { close: 1 }, kraken: null } }).heldReason, /No closed 1-minute candle from Kraken/);
 });
 
 test("clampForm keeps the deposit at 4 mUSDC or less and the market at 7 minutes or more", async () => {

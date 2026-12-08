@@ -42,7 +42,7 @@ test("the toggle is disabled at 7 minutes with the reason, enabled at 30 and 60 
     assert.equal(sw(m).attrs["aria-checked"], "false");
     const note = v.textOf(v.find(setupView(v, { minutes: m }), "keep-note"));
     assert.match(note, /heavy uninformed flow/);
-    assert.match(note, /Keep this tab open; it never re-prices in the last 10 minutes\./);
+    assert.match(note, /Keep this tab open\. Never re-prices in the last 10 minutes\./);
   }
 });
 
@@ -51,7 +51,7 @@ test("the duration choice labels 60 minutes as tested and the others as not test
   const t = (m) => v.textOf(v.find(setupView(v, { minutes: 7 }), `dur-${m}`));
   assert.match(t(7), /7 min.*Not tested/);
   assert.match(t(30), /30 min.*Not tested/);
-  assert.match(t(60), /one-hour BTC, the kind the backtest covers/);
+  assert.match(t(60), /Tested \(1-hour BTC backtest\)/);
 });
 
 test("the deposit is capped at 3 when keeping is on, 4 when off", async () => {

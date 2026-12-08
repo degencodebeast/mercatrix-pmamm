@@ -248,11 +248,11 @@ async function main() {
       await page.screenshot({ path: path.join(OUT, `${mode}-1-scan-all.png`), fullPage: true });
       await page.close();
 
-      for (const [v, want] of [["stale", "STALE FEED"], ["empty", "No market is further from fair than its band plus the fee."], ["rpc", "PUBLIC RPC"], ["sponsor", "SPONSOR EMPTY"]]) {
+      for (const [v, want] of [["stale", "STALE FEED"], ["empty", "No market is further from fair than its band plus the fee."], ["rpc", "PUBLIC NODE"], ["sponsor", "SPONSOR EMPTY"]]) {
         page = await open(D, fx(v));
         check(`state ${v} shows its copy`, (await page.evaluate(() => document.body.innerText)).includes(want));
         if (v === "stale") check("stale: every row Can't trade, list greyed", await page.evaluate(() => [...document.querySelectorAll(".px-row")].every((r) => /Stale feed/.test(r.textContent)) && !!document.querySelector(".px-grey")));
-        if (v === "sponsor") check("sponsor empty: buttons replaced by Paused", (await page.evaluate(() => document.body.innerText)).includes("Paused: sponsor empty"));
+        if (v === "sponsor") check("sponsor empty: buttons replaced by Paused", (await page.evaluate(() => document.body.innerText)).includes("Paused, sponsor empty"));
         await labelCheck(page, v);
         await shot(page, `1-scan-${v}`);
         await page.close();
@@ -339,21 +339,21 @@ async function main() {
       await page.close();
 
       const LAUNCH = {
-        setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT", "Get a wallet first (step 1)."],
+        setup: ["Get a devnet burner wallet", "FAIR PRICE FROM BTC SPOT AND EWMA (RECENT VOLATILITY)", "Get a wallet first (step 1)."],
         "setup-notice": ["A market is already running in this browser"],
-        wallet: ["Save the keypair file", "0.05 devnet SOL from the Mercatrix sponsor"],
+        wallet: ["Save wallet key", "0.05 devnet SOL from the Mercatrix sponsor"],
         "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
         launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades.", "Trade this market", "Trades from a second burner", "CREATOR RESULT", "of your 4 mUSDC deposit", "Buy YES", "Buy NO"],
-        repricing: ["RE-PRICING", "Re-price: the gap was", "Stop", "never in the last 10 minutes"],
+        repricing: ["RE-PRICING", "Re-priced. Gap was", "Stop", "never in the last 10 minutes"],
         "repricing-30": ["RE-PRICING", "Stop", "never in the last 10 minutes"],
         "settled-30": ["Trading closed at", "Resolved by you, the creator", "SETTLEMENT EVIDENCE"],
         hold: ["HOLD", "Re-pricing on hold", "Kraken price is 14 s old"],
-        dryrun: ["DRY RUN", "No market to trade in a dry run.", "Nothing is sent: no market, no pool, no trades", "market not created (dry run)", "Ends the dry run."],
+        dryrun: ["DRY RUN", "No market to trade in a dry run.", "Nothing goes on chain. No market, pool, or trade is sent.", "market not created (dry run)", "Ends the dry run."],
         stopped: ["STOPPED", "Re-pricing stopped by you"],
         losslimit: ["LOSS LIMIT", "Loss limit reached"],
         settling: ["SETTLING", "Waiting for the 1-minute candle"],
-        settled: ["Trading closed at", "Resolved by you, the creator", "1-minute closes: Coinbase $97,431.80, Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
-        "settled-held": ["Held: sources disagree", "0.21% apart", "so the market is not resolved"],
+        settled: ["Trading closed at", "Resolved by you, the creator", "1-minute closes were Coinbase $97,431.80 and Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
+        "settled-held": ["Held, sources disagree", "0.21% apart", "so the market is not resolved"],
         failed: ["FAILED", "too little SOL"],
       };
       const { FIXTURE_KINDS } = await import(path.join(DASH, "js", "pmamm", "launchfixtures.mjs"));
@@ -385,7 +385,7 @@ async function main() {
           check("launch setup: length 7 min by default, deposit at most 4", await page.evaluate(() => document.querySelector("#dur-7").getAttribute("aria-checked") === "true" && document.querySelector("#f-deposit").value === "4"));
           check("launch setup: keeping is disabled at 7 minutes", await page.evaluate(() => document.querySelector("#keep-switch").disabled));
           await page.click("#dur-30");
-          check("launch setup: 30 min enables keeping, 60 min is labelled tested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /one-hour BTC, the kind the backtest covers/.test(document.querySelector("#dur-60").textContent) && /Not tested/.test(document.querySelector("#dur-30").textContent)));
+          check("launch setup: 30 min enables keeping, 60 min is labelled tested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /Tested \(1-hour BTC backtest\)/.test(document.querySelector("#dur-60").textContent) && /Not tested/.test(document.querySelector("#dur-30").textContent)));
           await page.click("#keep-switch");
           check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
@@ -444,7 +444,7 @@ async function main() {
         check(`tab 3 ${name}: Backtest and Simulation labels present`, chips.includes("BACKTEST") && chips.filter((c) => c === "SIMULATION").length >= 2);
         const missing = claimTexts.filter((x) => !t.includes(x));
         check(`tab 3 ${name}: every Backtest and Simulation number is on the page`, missing.length === 0, missing.join(","));
-        check(`tab 3 ${name}: each block has a Source line`, (await page.locator(".px-source").count()) >= 4 && /Source: \S+\.json/.test(t));
+        check(`tab 3 ${name}: each block has a Source line`, (await page.locator(".px-source").count()) >= 4 && /Source: /.test(t) && /\.json/.test(await page.evaluate(() => document.body.textContent)));
         check(`tab 3 ${name}: title`, t.includes("Why keeping is off by default, and what the hold stops when it is on."));
         if (pools) check(`tab 3 ${name}: Solscan devnet links`, (await page.locator('.px-trades a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]').count()) >= 4);
         await labelCheck(page, name);
@@ -456,12 +456,12 @@ async function main() {
       {
         const t = await text();
         check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("resolves NO"));
-        for (const want of ["Amendment 1: proposed at 09:52Z, not applied", "Run 1: invalid", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22Z", "pools of 200 mUSDC"]) {
+        for (const want of ["Amendment 1, proposed at 09:52 UTC and not applied", "Run 1 (invalid)", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22 UTC", "pools of 200 mUSDC"]) {
           check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
         }
         const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
         check("tab 3 run 2 data: the 17 fault-window swaps and 55 holds carry Scripted fault", fault.includes("17") && fault.includes("55"), fault.join(","));
-        check("tab 3 run 2 data: each pool card has its DEVNET-labelled bad-price line", await page.evaluate(() => [...document.querySelectorAll(".px-card .px-bad")].map((e) => e.textContent).join("|").includes("Bad-price window: 0 trades, 55 holds") && document.querySelectorAll(".px-card .px-bad .px-chip").length === 3));
+        check("tab 3 run 2 data: each pool card has its DEVNET-labelled bad-price line", await page.evaluate(() => [...document.querySelectorAll(".px-card .px-bad")].map((e) => e.textContent).join("|").includes("Bad-price window, 0 trades and 55 holds") && document.querySelectorAll(".px-card .px-bad .px-chip").length === 3));
         check("tab 3 run 2 data: trade log shows 12 rows and \"Showing 12 of N trades\"; Show all N reveals the rest", await (async () => {
           const rows = () => page.locator(".px-trades tbody tr").count();
           const first = await rows();

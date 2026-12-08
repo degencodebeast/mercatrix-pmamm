@@ -73,13 +73,13 @@ export function settleCandles({ strike, closes, limit = AGREE_LIMIT }) {
   const held = (reason, extra = {}) => ({ status: "held", outcome: null, heldReason: reason, ...extra });
   for (const [src, label] of [["coinbase", "Coinbase"], ["kraken", "Kraken"]]) {
     const c = closes?.[src];
-    if (!c || !(c.close > 0)) return held(`Held: no closed 1-minute candle from ${label} yet.`, { missing: src });
+    if (!c || !(c.close > 0)) return held(`Held. No closed 1-minute candle from ${label} yet.`, { missing: src });
   }
   const cb = closes.coinbase.close;
   const kr = closes.kraken.close;
   const diff = Math.abs(cb / kr - 1);
   if (diff > limit) {
-    return held(`Held: sources disagree. The 1-minute closes were $${fmt(cb)} on Coinbase and $${fmt(kr)} on Kraken, ${(diff * 100).toFixed(2)}% apart. The limit is ${(limit * 100).toFixed(1)}%, so the market is not resolved.`, { diff });
+    return held(`Held, sources disagree. The 1-minute closes were $${fmt(cb)} on Coinbase and $${fmt(kr)} on Kraken, ${(diff * 100).toFixed(2)}% apart. The limit is ${(limit * 100).toFixed(1)}%, so the market is not resolved.`, { diff });
   }
   const mean = (cb + kr) / 2;
   return { status: "resolved", outcome: mean >= strike ? "YES" : "NO", mean, diff, heldReason: null };
@@ -309,7 +309,7 @@ export function createLaunch(deps) {
           stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, liveResult: null, error: null, fails: 0,
         };
         R.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
-        if (dry) act("Dry run: Skip", `Would launch at fair, ${(p.F * 100).toFixed(1)}%, with ${f.deposit} mUSDC. Nothing sent.`, nowMs);
+        if (dry) act("Dry run: Skip", `Would launch at fair price, ${(p.F * 100).toFixed(1)}%, with ${f.deposit} mUSDC. Nothing sent.`, nowMs);
         save();
       });
     } finally { busy = false; changed(); }
@@ -374,7 +374,7 @@ export function createLaunch(deps) {
     R.phase = "running";
     R.error = null;
     sample(now());
-    act("Launch", `Launched at the fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${endMinute(R.endTs)} UTC.`, now(), R.createSignature);
+    act("Launch", `Launched at fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${endMinute(R.endTs)} UTC.`, now(), R.createSignature);
     save();
   }
 
@@ -473,7 +473,7 @@ export function createLaunch(deps) {
       else { s.nextTryMs = nowMs + SETTLE_RETRY_MS; s.lastHeld = r.heldReason; }
       save();
       if (s.status !== "resolved") return;
-      act("Settle", `1-minute closes $${fmt(closes.coinbase.close)} (Coinbase) and $${fmt(closes.kraken.close)} (Kraken), ${(r.diff * 100).toFixed(3)}% apart, ${r.mean >= R.strike ? "at or above" : "below"} the $${fmt(R.strike)} strike. Resolving ${r.outcome}.`, nowMs);
+      act("Settle", `1-minute closes were $${fmt(closes.coinbase.close)} on Coinbase and $${fmt(closes.kraken.close)} on Kraken, ${(r.diff * 100).toFixed(3)}% apart, ${r.mean >= R.strike ? "at or above" : "below"} the $${fmt(R.strike)} strike. Resolving ${r.outcome}.`, nowMs);
       R.phase = "resolving";
     }
     if (R.phase === "resolving") {
