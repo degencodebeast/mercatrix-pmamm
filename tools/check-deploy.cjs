@@ -151,6 +151,59 @@ function render(result) {
     .join("\n");
 }
 
+const VOTE_ADDR = "Vote111111111111111111111111111111111111111";
+
+async function runRpcChecks(rawUrl, opts = {}) {
+  let u;
+  try { u = new URL(String(rawUrl)); } catch { throw new UsageError("not a valid url"); }
+  if (!/^https?:$/.test(u.protocol)) throw new UsageError("url must be http(s)");
+  if (/mainnet/i.test(u.hostname)) throw new UsageError("refusing to run against a mainnet host");
+
+  const fetchFn = opts.fetch || globalThis.fetch;
+  let key = null;
+  if (opts.key !== undefined && opts.key !== null) key = String(opts.key);
+  else if (opts.keyEnv) {
+    const v = process.env[opts.keyEnv];
+    if (v) key = String(v);
+  }
+  const headers = { ...JSON_HEADERS };
+  if (key) headers["x-api-key"] = key;
+  const post = (method, params) => one(fetchFn, String(rawUrl), { method: "POST", headers, body: rpcBody(method, params) });
+
+  const checks = [];
+  const record = (name, status, detail) => checks.push({ name, status, detail });
+
+  {
+    const r = await post("getGenesisHash");
+    const j = r.status === 200 ? jsonOf(r) : null;
+    if (j && j.result === DEVNET_GENESIS) record("genesis", "PASS", "devnet genesis hash");
+    else record("genesis", "FAIL", "getGenesisHash did not return the devnet hash");
+  }
+  {
+    const r = await post("getSlot", []);
+    const j = r.status === 200 ? jsonOf(r) : null;
+    if (j && typeof j.result === "number") record("slot", "PASS", "getSlot returned a number");
+    else record("slot", "FAIL", "getSlot did not return a number");
+  }
+  {
+    const r = await post("getLatestBlockhash", []);
+    const j = r.status === 200 ? jsonOf(r) : null;
+    if (j && j.result && typeof j.result.value === "object" && typeof j.result.value.blockhash === "string" && j.result.value.blockhash.length > 0)
+      record("blockhash", "PASS", "getLatestBlockhash returned a blockhash");
+    else record("blockhash", "FAIL", "getLatestBlockhash did not return a blockhash");
+  }
+  {
+    const r = await post("getSignaturesForAddress", [VOTE_ADDR, { limit: 1 }]);
+    const j = r.status === 200 ? jsonOf(r) : null;
+    if (j && Array.isArray(j.result)) record("vote-history", "PASS", "vote account history is available");
+    else if (j && j.error && j.error.code === -32011)
+      record("vote-history", "WARN", "no tx history on this node; /api/rpc falls back");
+    else record("vote-history", "FAIL", "getSignaturesForAddress did not work");
+  }
+
+  return { base: u.hostname, checks, ok: !checks.some((c) => c.status === "FAIL") };
+}
+
 function parseArgs(argv) {
   const args = [...argv];
   const out = { mode: "site", url: null, json: false, rate: false, keyEnv: null };
@@ -187,11 +240,28 @@ async function main() {
     process.exitCode = 2;
     return;
   }
-  const result = await runChecks(parsed.url, { rate: parsed.rate });
-  process.stdout.write(`${parsed.json ? JSON.stringify(result) : render(result)}\n`);
-  process.exitCode = result.ok ? 0 : 1;
+  if (parsed.mode === "site") {
+    const result = await runChecks(parsed.url, { rate: parsed.rate });
+    process.stdout.write(`${parsed.json ? JSON.stringify(result) : render(result)}\n`);
+    process.exitCode = result.ok ? 0 : 1;
+    return;
+  }
+  try {
+    const result = await runRpcChecks(parsed.url, { keyEnv: parsed.keyEnv });
+    const text = parsed.json ? JSON.stringify(result) : `host ${result.base}\n${render(result)}`;
+    process.stdout.write(`${text}\n`);
+    process.exitCode = result.ok ? 0 : 1;
+  } catch (e) {
+    if (e instanceof UsageError) {
+      process.stderr.write(`${USAGE}\n${e.message}\n`);
+      process.exitCode = 2;
+    } else {
+      process.stderr.write(`${e}\n`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 if (require.main === module) main();
 
-module.exports = { runChecks, render, parseArgs, main, USAGE, UsageError, DEVNET_GENESIS };
+module.exports = { runChecks, runRpcChecks, render, parseArgs, main, USAGE, UsageError, DEVNET_GENESIS };

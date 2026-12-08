@@ -3,8 +3,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { runChecks } = require("../check-deploy.cjs");
+const { runChecks, runRpcChecks, render, UsageError } = require("../check-deploy.cjs");
 const { makeSite, row, PAGE } = require("./fixtures/deploy/site.cjs");
+const { makeNode } = require("./fixtures/deploy/rpcNode.cjs");
 
 const BASE = "https://ok.example";
 const NAMES = [
@@ -121,4 +122,68 @@ test("cli with no url exits 2", () => {
 test("cli with an ftp url exits 2", () => {
   const r = cli(["ftp://x"]);
   assert.equal(r.status, 2);
+});
+
+const RPC_URL = "https://devnet.example-provider.test/?api-key=url-query-secret-999";
+const RPC_NAMES = ["genesis", "slot", "blockhash", "vote-history"];
+
+test("rpc mode: a devnet node passes every check", async () => {
+  const node = makeNode();
+  const r = await runRpcChecks(RPC_URL, { fetch: node.fetch });
+  assert.equal(r.base, "devnet.example-provider.test");
+  assert.deepEqual(r.checks.map((c) => c.name), RPC_NAMES);
+  for (const c of r.checks) assert.equal(c.status, "PASS", `${c.name}: ${c.detail}`);
+  assert.equal(r.ok, true);
+});
+
+test("rpc mode: a wrong genesis hash fails only the genesis check", async () => {
+  const node = makeNode({ genesis: "Wrong1Wrong1Wrong1Wrong1Wrong1Wrong1Wrong1Wrong" });
+  const r = await runRpcChecks(RPC_URL, { fetch: node.fetch });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.checks.filter((c) => c.status === "FAIL").map((c) => c.name), ["genesis"]);
+});
+
+test("rpc mode: error -32011 on the vote account is a WARN, ok stays true", async () => {
+  const node = makeNode({ vote: { error: { code: -32011, message: "node has no tx history" } } });
+  const r = await runRpcChecks(RPC_URL, { fetch: node.fetch });
+  const c = r.checks.find((x) => x.name === "vote-history");
+  assert.equal(c.status, "WARN");
+  assert.ok(c.detail.includes("/api/rpc falls back"), c.detail);
+  assert.equal(r.ok, true);
+});
+
+test("rpc mode: a mainnet host is refused before any call goes out", async () => {
+  const node = makeNode();
+  await assert.rejects(
+    () => runRpcChecks("https://mainnet.helius-rpc.com/?api-key=x", { fetch: node.fetch }),
+    UsageError
+  );
+  assert.equal(node.calls.length, 0);
+});
+
+test("rpc mode: key from the env goes out as x-api-key and never appears in the output", async () => {
+  const KEY_ENV = "PKT3_FAKE_RPC_KEY";
+  const KEY = "fake-key-zz-778899-do-not-print";
+  process.env[KEY_ENV] = KEY;
+  try {
+    const node = makeNode();
+    const r = await runRpcChecks(RPC_URL, { fetch: node.fetch, keyEnv: KEY_ENV });
+    const dump = `${JSON.stringify(r)}\n${render(r)}`;
+    assert.ok(!dump.includes(KEY), "the key leaked into the output");
+    assert.ok(!dump.includes("url-query-secret-999"), "the url query string leaked into the output");
+    assert.ok(node.calls.length >= 4);
+    for (const c of node.calls) {
+      assert.equal(c.method, "POST");
+      assert.equal(c.headers["x-api-key"], KEY);
+    }
+  } finally {
+    delete process.env[KEY_ENV];
+  }
+});
+
+test("cli with a mainnet rpc url exits 2 and never echoes the url", () => {
+  const r = cli(["--rpc", "https://mainnet.helius-rpc.com/?api-key=url-query-secret-999"]);
+  assert.equal(r.status, 2);
+  const out = `${r.stdout || ""}${r.stderr || ""}`;
+  assert.ok(!out.includes("url-query-secret-999"), out);
 });
