@@ -1,11 +1,6 @@
 "use strict";
-// pm-AMM pool math, ported from docs/sources/pm-amm-helpers.ts. Pure: no I/O, no clock (callers pass `nowS`).
-// Works in Node and in the browser (the SDK math module has no Node imports).
-//
 // Pool shape (plain numbers, raw 6-dp units, times in unix seconds), as read from the Market account:
 //   { reserveYes, reserveNo, lZero, endTs, lastAccrualTs, winningSide? }   winningSide: 0 open, 1 YES, 2 NO
-// Resolution is modeled by `winningSide` only: 1 or 2 means resolved (price 1 or 0, no swaps). The helper's separate
-// `resolved` flag is not used; a pool with `resolved: true` and winningSide 0 quotes as open until it expires.
 // Reserves are stored as of `lastAccrualTs`. Liquidity decays as L_eff = lZero * sqrt(endTs - t), and every swap
 // first rescales the reserves to now, so all quotes rescale too (marketState).
 //
@@ -34,7 +29,6 @@ const xFromY = (y, L) => y - L * solve(base, y / L, true);
 const yFromX = (x, L) => x + L * solve((v) => base(v) - v, x / L, false);
 const phiInv = (p) => solve(capitalPhi, p, true);
 
-// The pool as the program sees it at `nowS` (after accrual).
 function marketState(pool, nowS) {
   const secondsLeft = Math.max(pool.endTs - nowS, 0);
   const lEff = pool.lZero * Math.sqrt(Math.max(pool.endTs - nowS, 1));
@@ -47,20 +41,17 @@ function marketState(pool, nowS) {
   return { x, y, lEff, price, secondsLeft, expired: secondsLeft === 0, winner };
 }
 
-// YES price in [0, 1]. Accrual scales x, y and L together, so the price does not depend on the time.
 function price(pool) {
   return marketState(pool, pool.lastAccrualTs).price;
 }
 
-// A new pool seeded at YES price `p0` with `depositRaw` collateral: the larger reserve equals the deposit
-// (matches the devnet create, PROBE_1C). For planning and tests; the chain is the source of truth.
+// A new pool seeded at YES price `p0` with `depositRaw` collateral: the larger reserve equals the deposit.
 function seedPool({ price: p0, depositRaw, nowS, endTs }) {
   const u = phiInv(p0);
   const k = depositRaw / Math.max(base(u) - u, base(u));
   return { reserveYes: k * (base(u) - u), reserveNo: k * base(u), lZero: k / Math.sqrt(endTs - nowS), endTs, lastAccrualTs: nowS, winningSide: 0 };
 }
 
-// Curve output for `dIn` (after the input fee) and the reserves after the swap.
 function curveSwap({ x, y, lEff: L }, dir, dIn) {
   const clampZ = (z) => Math.max(-Z_CLAMP, Math.min(Z_CLAMP, z));
   switch (dir) {
@@ -74,7 +65,6 @@ function curveSwap({ x, y, lEff: L }, dir, dIn) {
   }
 }
 
-// Exact quote for a swap of `amountIn` raw units at `nowS`. `after` is the pool right after the swap.
 function quoteSwap(pool, direction, amountIn, nowS) {
   const s = marketState(pool, nowS);
   if (s.winner || s.expired) throw new Error("quoteSwap: market is resolved or expired: no swaps");

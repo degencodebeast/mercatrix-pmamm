@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { digitalProb, EwmaVol, fairPrice, stepFair, IV_MAX_AGE_MS } = require("../src/fair.cjs");
 const ref = require("./fixtures/model-py-reference.json");
 
-const T0_MS = Date.UTC(2026, 11, 8); // the fixture's atS origin
+const T0_MS = Date.UTC(2026, 11, 8);
 const NOW = 1_796_700_000_000;
 
 function rng(seed) {
@@ -35,7 +35,6 @@ test("EwmaVol ignores a repeated source timestamp (a frozen feed adds no zero re
   for (const e of [frozen, fresh]) { e.update(47600, NOW); e.update(47700, NOW + 10_000); }
   for (let i = 0; i < 20; i++) assert.equal(frozen.update(47700, NOW + 10_000), false);
   assert.equal(frozen.sigma, fresh.sigma);
-  // the next new reading measures dt from the last new timestamp
   frozen.update(47650, NOW + 30_000);
   fresh.update(47650, NOW + 30_000);
   assert.equal(frozen.sigma, fresh.sigma);
@@ -57,7 +56,6 @@ test("fairPrice: F from the mean spot and EWMA sigma; u has a band and an age te
   assert.equal(r.uParts.iv, 0);
   assert.equal(r.ivUsed, false);
   assert.ok(Math.abs(r.u - (r.uParts.band + r.uParts.age)) < 1e-15);
-  // older data, wider u, same F
   const old = fairPrice(baseInput({ spots: [{ source: "coinbase", price: 47600, atMs: NOW - 9000 }, { source: "kraken", price: 47610, atMs: NOW - 2000 }] }));
   assert.equal(old.F, r.F);
   assert.ok(old.uParts.age > r.uParts.age);
@@ -79,11 +77,9 @@ test("one-way rule: mark IV only widens u and never changes F or sigma", () => {
     assert.equal(withIv.F, without.F);
     assert.equal(withIv.sigma, without.sigma);
     assert.ok(withIv.u >= without.u, `case ${i}: ${withIv.u} < ${without.u}`);
-    // stale or missing IV: u unchanged, ivUsed false
     const stale = fairPrice({ ...shared, ewma, markIv, markIvAtMs: NOW - IV_MAX_AGE_MS - 1 });
     assert.equal(stale.ivUsed, false);
     assert.equal(stale.u, without.u);
-    // implausible or non-number IV (outside 0.05..5 annualized): u unchanged, ivUsed false, F identical
     for (const bad of [Infinity, -Infinity, 1e308, 1e-9, NaN, "0.9", 0, -0.5, 5.01, null]) {
       const b = fairPrice({ ...shared, ewma, markIv: bad, markIvAtMs: NOW - 1000 });
       assert.equal(b.ivUsed, false, `case ${i}: markIv ${String(bad)}`);
@@ -102,7 +98,6 @@ test("mark IV timestamp in the future or not finite is not fresh: ivUsed false, 
     assert.equal(r.u, without.u);
     assert.equal(r.F, without.F);
   }
-  // control: the same IV at a fresh past timestamp is used
   assert.equal(fairPrice(baseInput({ markIv: 0.9, markIvAtMs: NOW })).ivUsed, true);
 });
 
@@ -113,7 +108,6 @@ test("fairPrice throws RangeError on a NaN, non-finite or non-positive mean spot
   }
 });
 
-// A feed of readings: every 5 s, coinbase and kraken; kraken repeats its timestamp now and then (a frozen feed).
 function readings(seed, n) {
   const r = rng(seed);
   let s = 47600;
@@ -131,7 +125,6 @@ function runHonest(feed) {
   return feed.map((spots, i) => stepFair({ spots, strike: 47600, endMs: NOW + 3_600_000, nowMs: NOW + i * 5000 + 500, ewma }));
 }
 
-// Planted leak: updates the EWMA with the NEXT reading before pricing.
 function runLeaky(feed) {
   const ewma = new EwmaVol(0.5, 600, 0.05);
   ewma.update(feed[0][0].price, feed[0][0].atMs);

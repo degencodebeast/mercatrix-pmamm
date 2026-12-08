@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 "use strict";
 // Live check of fair.cjs. Read-only public GETs, no keys. Usage: node keeper/scripts/fair-live.cjs
-// Fetches Coinbase and Kraken BTC spot, warms the EWMA on closed Coinbase 1-minute candles, and reads Deribit
-// mark IV (nearest expiry, strike nearest spot; one get_book_summary_by_currency call; soft dependency).
 // Prints F and u for strikes spot x 0.995, 1.0, 1.005, 60 minutes out. Exit 1 unless F in (0,1), u > 0 and
 // u with IV >= u without.
 const { EwmaVol, fairPrice } = require("../src/fair.cjs");
@@ -51,7 +49,7 @@ async function deribitIv(spot, nowMs) {
 
 (async () => {
   const spots = await Promise.all([coinbase(), kraken()]);
-  const nowMs = Date.now(); // after the fetches: a reading is never newer than now
+  const nowMs = Date.now();
   const { ewma, candles } = await warmEwma(nowMs);
   const mid = (spots[0].price + spots[1].price) / 2;
   let iv = null;

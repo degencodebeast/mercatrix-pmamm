@@ -4,17 +4,15 @@ const assert = require("node:assert/strict");
 const { DIRECTIONS, price, seedPool, quoteSwap, sizeTo, marketState } = require("../src/curve.cjs");
 
 const NOW = 1_796_700_000;
-const USDC = 1_000_000; // raw units per mUSDC
-// PROBE_1C: createMarket 420 s, seed 23%, 50 mUSDC.
+const USDC = 1_000_000;
 const devnetPool = () => seedPool({ price: 0.23, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });
 
 test("devnet fact: 23% pool with 50 mUSDC moves to 33.27% after a 5 mUSDC YES buy", () => {
   const pool = devnetPool();
   assert.ok(Math.abs(price(pool) - 0.23) < 1e-9);
-  // the swap landed about 3 s after the create
   const q = quoteSwap(pool, "usdcToYes", 5 * USDC, NOW + 3);
   assert.ok(Math.abs(q.priceAfter - 0.3327) <= 0.0005, `priceAfter ${q.priceAfter}`);
-  assert.equal(q.fee, 0.1 * USDC); // 2% of the USDC leg
+  assert.equal(q.fee, 0.1 * USDC);
 });
 
 test("fee: 2% on the USDC leg only; YES<->NO swaps are fee-free", () => {
