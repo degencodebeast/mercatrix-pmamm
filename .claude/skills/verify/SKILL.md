@@ -54,4 +54,4 @@ The driver closes its browser and server on exit. Confirm with the doctor line. 
 
 ## Limits
 
-Fixture mode cannot show real pool prices changing. Tab 2 and tab 3 are placeholders until B6 and B7; extend `features/` and `drive.cjs` with them. See `features/README.md`.
+Fixture mode cannot show real pool prices changing. Tab 2 is a placeholder until B6; extend `features/` and `drive.cjs` with them. See `features/README.md`.
