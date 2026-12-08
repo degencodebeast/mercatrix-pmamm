@@ -16,7 +16,8 @@
     "live:scan": "node --env-file=.env scripts/scan-live.cjs",
     "live:bundle": "node --env-file=.env scripts/bundle-live.cjs",
     "live:chain": "node --env-file=.env scripts/chain-devnet.cjs",
-    "live:run": "node --env-file=.env scripts/run-live.cjs"
+    "live:run": "node --env-file=.env scripts/run-live.cjs",
+    "live:evidence": "node --env-file=.env scripts/evidence-run.cjs"
   },
   "engines": {
     "node": ">=20"
