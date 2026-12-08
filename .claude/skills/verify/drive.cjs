@@ -461,6 +461,11 @@ async function main() {
       page = await open({ width: 390, height: 844 }, fx("list", "state.settled.json"), "#evidence");
       await shot(page, "3-evidence-settled-390");
       await page.close();
+      page = await open({ width: 390, height: 844 }, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
+      await shot(page, "3-evidence-run2-390");
+      check("390px evidence (run 2 data) has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      await page.screenshot({ path: path.join(OUT, "3-evidence-run2-390-full.png"), fullPage: true });
+      await page.close();
       for (const name of ["done", "unknown", "faucet"]) {
         page = await open({ width: 390, height: 844 }, fx("list"));
         const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
