@@ -36,7 +36,7 @@ export function settlementCard(state, m) {
   const t = (x) => num(money(x));
   const lead = d ? (done
     ? ["Over the 60 seconds before ", `${end} UTC`, ", BTC averaged ", t(d.va), " on Coinbase and ", t(d.vb), " on Kraken, ", num(d.diffText), "% apart. Their mean, ", t(d.mean), `, is ${s.outcome === "YES" ? "at or above" : "below"} the ${strike} strike. The market resolves ${s.outcome}.`]
-    : [s.heldReason || "Held, not resolved."])
+    : [s.heldReason || "Held. Not resolved."])
     : [s.heldReason || `Resolved ${s.outcome}.`];
   const cls = (ok) => (ok ? "✓ passed" : "✗ not passed");
   const steps = d ? [
@@ -48,7 +48,7 @@ export function settlementCard(state, m) {
   ] : [];
   const sig = s.sigs[0];
   return h("article", { class: "px-rc px-c", "data-label": "Live", "aria-label": "Settlement evidence" },
-    banner("SETTLEMENT EVIDENCE · " + s.method.toUpperCase() + " · DEVNET", state, word, s.at ? `${s.at} UTC` : "", done ? "Resolved by the market creator" : "Held, sources disagree", word, done ? "" : "sub"),
+    banner("SETTLEMENT EVIDENCE · " + s.method.toUpperCase() + " · DEVNET", state, word, s.at ? `${s.at} UTC` : "", done ? "Resolved by the market creator" : "Held. Sources disagree.", word, done ? "" : "sub"),
     h("p", { class: "px-rc-lead" }, lead),
     steps.length ? h("div", { class: "px-rc-s" }, h("div", { class: "px-rc-sh" }, h("span", { class: "px-k" }, "STEPS"), h("span", {}, "Fixed checks run in code. The market creator signs the resolve, not an oracle.")),
       h("div", { class: "px-pipe" }, steps.map(([n, v, ok, tag]) => h("div", { class: "px-pc" }, h("span", { class: "px-sub" }, n), h("b", {}, v), h("span", { class: ok ? "px-ok" : "px-no" }, cls(ok)), h("span", { class: "px-rc-tag" }, tag))))) : null,

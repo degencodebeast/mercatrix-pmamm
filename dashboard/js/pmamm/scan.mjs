@@ -27,6 +27,8 @@ export function staleNote(feed) {
   return `${sourceName(worst.source)} last updated ${worst.ageS} s ago (limit ${STALE_LIMIT_S} s). Fair prices and trading are paused until it updates.`;
 }
 
+export const reasonSentence = (r) => { const t = String(r).replace(/\.$/, ""); return t.charAt(0).toUpperCase() + t.slice(1) + "."; };
+
 export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
   if (feed.stale) return "Stale feed";
   if (row.endTs - nowS < MIN_TRADE_LEFT_S) return "Under 2 minutes left";
@@ -39,7 +41,7 @@ export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
   return null;
 }
 
-const REASON_TEXT = { "Other collateral": "pays in another token, not devnet mUSDC" };
+const REASON_TEXT = { "Other collateral": "Pays in another token, not devnet mUSDC" };
 
 export function whyFlagged(row) {
   const gap = row.gap.value;

@@ -33,7 +33,7 @@ const KINDS = {
   losslimit: { word: "LOSS LIMIT", status: (r) => `Re-pricing stopped at your loss limit. Settles at ${endHm(r)} UTC.` },
   settling: { word: "SETTLING", status: (r) => settlingText(r) },
   settled: { word: (r) => r.settlement.outcome, status: (r) => `Final at ${endHm(r)} UTC. Resolved ${r.settlement.outcome} by you, the creator.` },
-  "settled-held": { word: "HELD", status: () => "Held, sources disagree. Nobody resolved the market." },
+  "settled-held": { word: "HELD", status: () => "Held. Sources disagree. Nobody resolved the market." },
   failed: { word: "FAILED", status: (r) => failText(r) },
 };
 const endHm = (r) => endMinute(r.endTs);
@@ -336,7 +336,7 @@ function evidence(r) {
       h("div", { class: "px-sethead" },
         wordTiles(held ? "HELD" : s.outcome || "-", "s"),
         h("div", { class: "px-setmid" }, h("p", { class: "label" }, "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET"), h("p", { class: "px-settitle" }, day),
-          h("p", { class: "px-banner-big", id: "resolver" }, held ? "Held, sources disagree" : "Resolved by you, the creator")),
+          h("p", { class: "px-banner-big", id: "resolver" }, held ? "Held. Sources disagree." : "Resolved by you, the creator")),
         h("div", { class: "px-setbig" }, h("b", {}, held ? "HELD" : s.outcome), at ? h("span", {}, at) : null)),
       h("div", { class: "px-setbody" },
         h("p", { class: "px-lead", id: "settle-text" }, lines),

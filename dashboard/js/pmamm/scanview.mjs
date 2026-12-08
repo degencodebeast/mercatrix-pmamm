@@ -1,6 +1,6 @@
 import { h, flap } from "../dom.mjs";
 import { chip } from "./chip.mjs";
-import { DEFAULT_ROWS, whyAfterTrade } from "./scan.mjs";
+import { DEFAULT_ROWS, reasonSentence, whyAfterTrade } from "./scan.mjs";
 import { idleAgo, pct, pctFloor, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, STATE_WORD, doneMessage, sentUsdc, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
@@ -40,7 +40,7 @@ export function tradePanel(row, trade, view) {
 
 export function action(row, trade, view) {
   if (!row.tradable) {
-    return h("div", { class: "px-c px-act", "data-h": "" }, h("span", { class: "px-blocked" }, h("span", {}, h("b", {}, "Can't trade."), " ", row.blockedReason)));
+    return h("div", { class: "px-c px-act", "data-h": "" }, h("span", { class: "px-blocked" }, h("span", {}, h("b", {}, "Can't trade."), " ", reasonSentence(row.blockedReason))));
   }
   const busy = trade && trade.status === "running";
   // aria-disabled, not disabled: the button keeps keyboard focus and a redraw can restore it.

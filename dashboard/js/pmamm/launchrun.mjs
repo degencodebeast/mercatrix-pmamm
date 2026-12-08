@@ -79,7 +79,7 @@ export function settleCandles({ strike, closes, limit = AGREE_LIMIT }) {
   const kr = closes.kraken.close;
   const diff = Math.abs(cb / kr - 1);
   if (diff > limit) {
-    return held(`Held, sources disagree. The 1-minute closes were $${fmt(cb)} on Coinbase and $${fmt(kr)} on Kraken, ${(diff * 100).toFixed(2)}% apart. The limit is ${(limit * 100).toFixed(1)}%, so the market is not resolved.`, { diff });
+    return held(`Held. Sources disagree. The 1-minute closes were $${fmt(cb)} on Coinbase and $${fmt(kr)} on Kraken, ${(diff * 100).toFixed(2)}% apart. The limit is ${(limit * 100).toFixed(1)}%, so the market is not resolved.`, { diff });
   }
   const mean = (cb + kr) / 2;
   return { status: "resolved", outcome: mean >= strike ? "YES" : "NO", mean, diff, heldReason: null };

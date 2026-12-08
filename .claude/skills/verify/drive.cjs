@@ -261,7 +261,7 @@ async function main() {
       page = await open(D, fx("blocked"));
       await page.evaluate(() => window.mxFixture.setExpanded(true));
       const t = await page.evaluate(() => document.body.innerText);
-      check("blocked rows: under 2 minutes, sources disagree, other collateral", ["Under 2 minutes left", "Sources disagree (", "pays in another token, not devnet mUSDC"].every((s) => t.includes(s)));
+      check("blocked rows: under 2 minutes, sources disagree, other collateral", ["Under 2 minutes left", "Sources disagree (", "Pays in another token, not devnet mUSDC."].every((s) => t.includes(s)));
       const gaps = await page.evaluate(() => [...document.querySelectorAll(".px-row")].map((r) => ({ tested: !!r.querySelector(".px-tested"), far: r.querySelector("[data-h='Our fair ± band'] [data-num]").textContent.startsWith("<"), blocked: !!r.querySelector(".px-blocked") })));
       let seenBlocked = false, ok = true, lastKey = "";
       for (const g of gaps) { const k = `${g.tested}${g.far}`; if (k !== lastKey) { seenBlocked = false; lastKey = k; } if (g.blocked) seenBlocked = true; else if (seenBlocked) ok = false; }
@@ -353,7 +353,7 @@ async function main() {
         losslimit: ["LOSS LIMIT", "Loss limit reached"],
         settling: ["SETTLING", "Waiting for the 1-minute candle"],
         settled: ["Trading closed at", "Resolved by you, the creator", "1-minute closes were Coinbase $97,431.80 and Kraken $97,434.60", "SETTLEMENT EVIDENCE · 1-MINUTE CANDLE CLOSES · DEVNET", "Resolve transaction"],
-        "settled-held": ["Held, sources disagree", "0.21% apart", "so the market is not resolved"],
+        "settled-held": ["Held. Sources disagree.", "0.21% apart", "so the market is not resolved"],
         failed: ["FAILED", "too little SOL"],
       };
       const { FIXTURE_KINDS } = await import(path.join(DASH, "js", "pmamm", "launchfixtures.mjs"));

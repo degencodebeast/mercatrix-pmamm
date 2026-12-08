@@ -50,7 +50,7 @@ function header() {
       h("a", { class: "wordmark", href: "/pmamm" }, "MERCATRIX"),
       h("span", { class: "tag solid", title: "Pools, trades and records are on Solana devnet. No real money." }, "DEVNET"),
       FIXTURE ? h("span", { class: "tag dashed", title: "This page reads recorded files, not the live scanner." }, "RECORDED DATA") : null,
-      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`))));
+      h("div", { class: "px-hdr-r" }, h("span", {}, "pm-AMM pools on Solana devnet"), h("b", {}, `${hms} UTC`), app.state ? h("span", { class: "px-runid" }, "run ", h("span", { class: "mono" }, app.state.run.id)) : null)));
 }
 
 const REPO = "https://github.com/degencodebeast/mercatrix-pmamm";
@@ -58,10 +58,10 @@ function howToRead() {
   return h("section", { class: "px-read", "aria-labelledby": "read-h" },
     h("h2", { id: "read-h" }, "How to read this"),
     h("ol", {},
-      h("li", {}, "A creator funds each pool and loses money when traders buy at a stale price. All three devnet pools lost test money. Lower loss is better."),
+      h("li", {}, "A creator funds each pool and loses money when traders buy at a wrong price. In the Evidence run, all three pools lost test money. Lower loss is better."),
       h("li", {}, "In Evidence, three pools share one market. At each step, Mercatrix and the naive script act before the scripted trader. Neither sees that step's trade ahead of time."),
       h("li", {}, "Our fair price estimates the chance an asset finishes above the strike, using EWMA (recent volatility) and the Coinbase and Kraken average. Gap is pool price minus fair price, in points. It is not a promise of return."),
-      h("li", {}, "Every number carries a label. ", chip("Devnet"), " comes from Solana devnet. ", chip("Live"), " comes from Coinbase and Kraken now. ", chip("Simulation"), " and ", chip("Backtest"), " are offline tests. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry run.")));
+      h("li", {}, "Every pool, fair-price and gap number carries a label. ", chip("Devnet"), " comes from Solana devnet. ", chip("Live"), " comes from Coinbase and Kraken now. ", chip("Simulation"), " and ", chip("Backtest"), " are offline tests. ", chip("Scripted trader"), " and ", chip("Scripted fault"), " come from the test script. ", chip("Not sent"), " marks a dry run.")));
 }
 
 function selectTab(id, focus = false) {

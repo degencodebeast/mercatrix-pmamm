@@ -208,7 +208,7 @@ test("Sources disagree by more than 0.2%: retry once after a minute, then hold, 
   await s.c.tick();
   const snap = s.c.snapshot();
   assert.equal(snap.run.kind, "settled-held");
-  assert.match(snap.run.settlement.heldReason, /^Held, sources disagree/);
+  assert.match(snap.run.settlement.heldReason, /^Held\. Sources disagree/);
   assert.equal(s.calls.resolve.length, 0);
   assert.equal(s.calls.closes, 2);
 });

@@ -67,7 +67,7 @@ test("sponsor empty pauses tradable rows; other collateral stays its own reason"
   const { prepareScan } = await mod();
   const m = prepareScan(body(), { nowMs: NOW(), sponsorEmpty: true });
   assert.ok(m.rows.some((r) => r.blockedReason === "Paused, sponsor empty"));
-  assert.ok(m.rows.some((r) => r.blockedReason === "pays in another token, not devnet mUSDC"));
+  assert.ok(m.rows.some((r) => r.blockedReason === "Pays in another token, not devnet mUSDC"));
   assert.strictEqual(m.header.sponsorEmpty, true);
 });
 

@@ -107,6 +107,7 @@ export const RUN2 = {
 
 const clock = (iso) => iso.slice(11, 19);
 const metric = (m, text) => ({ text, label: m.label });
+const chainRead = (m, text) => ({ text, label: "Devnet" });
 const mu = (v, sign = false) => `${sign && v > 0 ? "+" : ""}${Number(v).toFixed(1)} mUSDC`;
 
 function pool(p) {
@@ -124,8 +125,8 @@ function pool(p) {
       ["Fee share", metric(p.creator.feeShare, mu(p.creator.feeShare.value, true))],
     ],
     seed: metric(p.seedPrice, pct(p.seedPrice.value)),
-    price: metric(p.poolPrice, pct(p.poolPrice.value)),
-    gap: metric(p.gap, `${(p.gap.value * 100).toFixed(1)} pts`),
+    price: chainRead(p.poolPrice, pct(p.poolPrice.value)),
+    gap: chainRead(p.gap, `${(p.gap.value * 100).toFixed(1)} pts`),
     trades: metric(p.trades, String(p.trades.value)),
   };
 }
