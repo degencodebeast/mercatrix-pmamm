@@ -294,7 +294,7 @@ async function main() {
       check("#scan selects the scanner tab", await page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"));
       for (const [hash, want] of [["", "launch"], ["#bogus", "launch"], ["#launch", "launch"], ["#evidence", "evidence"]]) {
         const dp = await open(D, fx("list"), hash, true);
-        check(`hash "${hash}" opens ${want} with its own headline`, await dp.evaluate((w) => document.getElementById("tab-" + w).getAttribute("aria-selected") === "true" && document.querySelector(".px-h1").textContent.length > 20 && (w !== "launch" || document.querySelector(".px-h1").textContent === "Launch your prediction market at a fair price. Stop on bad or stale data. Settle from prices anyone can check."), want));
+        check(`hash "${hash}" opens ${want} with its own headline`, await dp.evaluate((w) => document.getElementById("tab-" + w).getAttribute("aria-selected") === "true" && document.querySelector(".px-h1").textContent.length > 20 && (w !== "launch" || document.querySelector(".px-h1").textContent === "Launch your prediction market at a fair price. Settle it from prices anyone can check."), want));
         await dp.close();
       }
       await (async () => { const dm = await open({ width: 390, height: 844 }, fx("list"), "", true); check("390 px: no hash opens Launch first", await dm.evaluate(() => document.querySelectorAll(".px-tab")[0].getAttribute("aria-selected") === "true")); await dm.close(); })();

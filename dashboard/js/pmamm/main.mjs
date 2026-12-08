@@ -32,7 +32,7 @@ const TABS = [
 ];
 const HEADLINES = {
   scan: "Devnet markets priced further from our fair price than the band plus the 2% fee.",
-  launch: "Launch your prediction market at a fair price. Stop on bad or stale data. Settle from prices anyone can check.",
+  launch: "Launch your prediction market at a fair price. Settle it from prices anyone can check.",
   evidence: HEADLINE,
 };
 

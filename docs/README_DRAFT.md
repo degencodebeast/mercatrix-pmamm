@@ -1,6 +1,6 @@
 # README draft: Mercatrix on pm-AMM
 
-**Mercatrix: launch tools for pm-AMM markets.** Open at a fair price, pause on bad data, settle by a public rule anyone can recheck. It also flags live devnet pools priced far from fair.
+**Mercatrix: launch tools for pm-AMM markets.** Open at a fair price, hold on bad data, settle by a public rule anyone can recheck. It also flags live devnet pools priced far from fair.
 
 Draft for the builder. Every number carries its source in brackets. The lead line and the live URL are placeholders. The A6 devnet run is not finished, so its numbers are placeholders too.
 
@@ -34,6 +34,8 @@ Before the market is created, the tool saves the forecast record with its SHA-25
 Keeping the pool after launch is optional and off by default. [PRODUCT_FRAME.md builder decision 3] When on, it re-prices only past a gap bigger than u plus the fee, only after the outside spot moved since the last re-price, at most once a minute, and never in the last 10 minutes. [PRODUCT_FRAME.md P0 step 5]
 
 Settlement uses the mean of the 60-second spot averages from Coinbase and Kraken before endTs, with at least 8 samples per source. Each average must sit inside that exchange's public 1-minute candle, and the candle URL is saved. If the two averages differ by more than 0.2%, the tool retries once after a minute, then holds without resolving. The market creator signs the resolution. [PRODUCT_FRAME.md P0 step 8] This is settlement with a saved price record. The signature and the candle URLs let anyone re-check it.
+
+This follows the same idea as Kalshi's BTC markets, which settle on a simple average of the CF Benchmarks Bitcoin index over the 60 seconds before close and wait when data is missing. Kalshi's index combines many exchanges; Mercatrix uses two. The browser launch flow uses Coinbase and Kraken 1-minute closes instead of 60-second averages. [Kalshi BTC contract terms https://assets.kalshi.com/contract_terms/BTC.pdf]
 
 ## What we measured
 
