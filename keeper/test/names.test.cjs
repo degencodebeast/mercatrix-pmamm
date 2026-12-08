@@ -66,3 +66,81 @@ test("refuses below-strike, up/down, other assets, other pairs and missing strik
     null,
   ]) assert.equal(parseName(name), null, String(name));
 });
+
+test("ratio names are refused: the asset is part of a pair", () => {
+  for (const name of [
+    "ETH/BTC > 0.05 at 5",
+    "BTC/ETH > 3000 at 5",
+    "ETH / BTC > 0.05 at 5",
+    "SOL > 100 /ETH at 5",
+    "USD/SOL > 5 at 5",
+    "ETH-BTC > 0.05 at 5",
+  ]) assert.equal(parseName(name), null, name);
+});
+
+test("compound names are refused: a second asset or any below operator anywhere", () => {
+  for (const name of [
+    "BTC < 40 | BTC > 50",
+    "BTC > 50 | BTC < 40",
+    "SOL > 100 and ETH > 3000",
+    "SOL > 100 | SOL > 120",
+    "BTC > 50 at 5 or BTC ≤ 40",
+    "BTC > 50 or BTC <= 40",
+    "BTC > 50 and below 40",
+    "BTC > 50 | under 40",
+    "BTC > 50 at 5 | BTC below 40",
+  ]) assert.equal(parseName(name), null, name);
+});
+
+test("a European thousands strike (57.000) is refused, real decimals still parse", () => {
+  assert.equal(parseName("BTC > 57.000 at 5"), null);
+  assert.equal(parseName("BTC > $57.000 at 5"), null);
+  assert.deepEqual(parseName("BTC > 57.00 at 5"), { asset: "BTC", strike: 57 });
+  assert.deepEqual(parseName("BTC > 57.0001 at 5"), { asset: "BTC", strike: 57.0001 });
+  assert.deepEqual(parseName("BTC > 57,000.500 at 5"), { asset: "BTC", strike: 57000.5 });
+  assert.deepEqual(parseName("BTC > 57,000 at 5"), { asset: "BTC", strike: 57000 });
+});
+
+// The 30 most frequent recorded names that parsed before the strict rules (docs/probes/pmamm-scan-devnet-3.json).
+// Their parse must not change. A name the strict rules refuse on purpose would be listed in REFUSED_ON_PURPOSE: none of the 30 is.
+const TOP30 = [
+  ["BTC above $46500 in 7m?", "BTC", 46500],
+  ["BTC above $46000 in 7m?", "BTC", 46000],
+  ["BTC above $48000 in 7m?", "BTC", 48000],
+  ["Will SOL be above $62 in 1 hour?", "SOL", 62],
+  ["Will SOL be above $73 in 1 hour?", "SOL", 73],
+  ["BTC above $48500 in 7m?", "BTC", 48500],
+  ["BTC above $47500 in 7m?", "BTC", 47500],
+  ["BTC above $47000 in 7m?", "BTC", 47000],
+  ["BTC above $1,000", "BTC", 1000],
+  ["BTC above $100k at 2026-11-20 12:00 UTC? (CoinGecko)", "BTC", 100000],
+  ["BTC above $95k by Dec 9?", "BTC", 95000],
+  ["BTC ≥ $47375.06 · Dec 07 19:00 UTC · 1h", "BTC", 47375.06],
+  ["BTC ≥ $47437.64 · Dec 07 21:41 UTC · 15m", "BTC", 47437.64],
+  ["BTC ≥ $47507.84 · Dec 07 19:45 UTC · 15m", "BTC", 47507.84],
+  ["BTC ≥ $47507.84 · Dec 07 20:00 UTC · 30m", "BTC", 47507.84],
+  ["BTC ≥ $47507.84 · Dec 07 20:15 UTC · 45m", "BTC", 47507.84],
+  ["BTC ≥ $47519.81 · Dec 07 19:40 UTC · 5m", "BTC", 47519.81],
+  ["BTC ≥ $47544.75 · Dec 07 19:45 UTC · 5m", "BTC", 47544.75],
+  ["BTC ≥ $47554.03 · Dec 07 20:25 UTC · 5m", "BTC", 47554.03],
+  ["BTC ≥ $47554.95 · Dec 07 20:00 UTC · 1h", "BTC", 47554.95],
+  ["BTC ≥ $47563.09 · Dec 07 20:52 UTC · 15m", "BTC", 47563.09],
+  ["BTC ≥ $47593.80 · Dec 07 20:20 UTC · 5m", "BTC", 47593.8],
+  ["BTC ≥ $47593.80 · Dec 07 20:30 UTC · 15m", "BTC", 47593.8],
+  ["BTC ≥ $47593.80 · Dec 07 21:00 UTC · 45m", "BTC", 47593.8],
+  ["BTC ≥ $47631.84 · Dec 07 20:30 UTC · 5m", "BTC", 47631.84],
+  ["BTC ≥ $47639.66 · Dec 07 22:00 UTC · 1h", "BTC", 47639.66],
+  ["BTC ≥ $47644.73 · Dec 07 20:35 UTC · 5m", "BTC", 47644.73],
+  ["BTC ≥ $47674.42 · Dec 07 21:18 UTC · 15m", "BTC", 47674.42],
+  ["BTC ≥ $47728.29 · Dec 07 20:15 UTC · 5m", "BTC", 47728.29],
+  ["BTC ≥ $47728.29 · Dec 07 20:30 UTC · 30m", "BTC", 47728.29],
+];
+const REFUSED_ON_PURPOSE = new Set([]);
+
+test("the 30 most common recorded names parse to the same asset and strike as before", () => {
+  assert.equal(TOP30.length, 30);
+  for (const [name, asset, strike] of TOP30) {
+    if (REFUSED_ON_PURPOSE.has(name)) assert.equal(parseName(name), null, name);
+    else assert.deepEqual(parseName(name), { asset, strike }, name);
+  }
+});
