@@ -5,7 +5,7 @@ function __req(id) { if (!(id in __cache)) { const m = { exports: {} }; __cache[
 __defs["server/rpc.cjs"] = function (module, exports) {
 "use strict";
 const { createLimiter } = __req("server/_lib/limit.cjs");
-const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post, RETRY_STATUS } = __req("server/_lib/upstream.cjs");
+const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post, RETRY_STATUS, leaksKey } = __req("server/_lib/upstream.cjs");
 const { send, clientIp, readBody } = __req("server/_lib/http.cjs");
 
 const ALLOWED = new Set([
@@ -63,11 +63,12 @@ function createRpcHandler(opts = {}) {
 
       let r = up ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
       let fellBack = !up;
-      if (!r || r.status === 0 || RETRY_STATUS(r.status)) {
+      const jsonRpcError = (x) => { try { return Boolean(JSON.parse(x.text).error); } catch { return false; } };
+      if (!r || r.status === 0 || RETRY_STATUS(r.status) || (!Array.isArray(parsed) && r.status === 200 && jsonRpcError(r))) {
         fellBack = true;
         r = await post(fetchFn, pub.url, pub.headers, body, timeoutMs);
       }
-      if (r.status !== 200 || (cfg.key && r.text.includes(cfg.key))) return fail(res, "upstream");
+      if (r.status !== 200 || leaksKey(r.text, cfg.key)) return fail(res, "upstream");
       send(res, 200, r.text, fellBack ? { "x-rpc-fallback": "1" } : {});
     } catch { fail(res, "upstream"); }
   };
@@ -109,7 +110,8 @@ function loadCfg(env) {
     let parsed;
     try { parsed = new URL(raw); } catch { throw new Error("rpc: RPC_URL is not a valid URL"); }
     if (parsed.protocol !== "https:") throw new Error("rpc: RPC_URL must be https");
-    if (!/devnet/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
+    const labels = parsed.hostname.split(".");
+    if (labels.some((l) => /mainnet/i.test(l)) || !/(^|[.-])devnet([.-]|$)/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
   }
   return { url: raw, key: (env.RPC_KEY || "").trim() };
 }
@@ -124,6 +126,8 @@ function upstream(cfg) {
   }
   return { url: u.toString(), headers };
 }
+
+const leaksKey = (text, key) => Boolean(key) && (text.includes(key) || text.includes(encodeURIComponent(key)));
 
 const RETRY_STATUS = (s) => s === 401 || s === 403 || s === 429 || s >= 500;
 
@@ -158,7 +162,7 @@ function createDevnetCheck(fetchFn, targets, timeoutMs) {
   };
 }
 
-module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
+module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS, leaksKey };
 
 };
 __defs["server/_lib/http.cjs"] = function (module, exports) {
@@ -173,15 +177,16 @@ function send(res, status, body, extra = {}) {
   res.end(body);
 }
 
-// These headers are trusted only behind Vercel, which sets them itself and overwrites client values.
-// Anywhere else a client can forge them.
+// Behind Vercel the platform sets these headers itself and overwrites client values; anywhere else a client can forge them.
 function clientIp(req) {
   const h = req.headers || {};
   const one = (v) => (Array.isArray(v) ? v[0] : v || "").trim();
-  const vercel = one(h["x-vercel-forwarded-for"]).split(",")[0].trim();
-  if (vercel) return vercel;
-  const real = one(h["x-real-ip"]);
-  if (real) return real;
+  if (process.env.VERCEL) {
+    const vercel = one(h["x-vercel-forwarded-for"]).split(",")[0].trim();
+    if (vercel) return vercel;
+    const real = one(h["x-real-ip"]);
+    if (real) return real;
+  }
   if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
   const xff = one(h["x-forwarded-for"]).split(",");
   return xff[xff.length - 1].trim() || "unknown";

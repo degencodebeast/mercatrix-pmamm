@@ -8,7 +8,8 @@ function loadCfg(env) {
     let parsed;
     try { parsed = new URL(raw); } catch { throw new Error("rpc: RPC_URL is not a valid URL"); }
     if (parsed.protocol !== "https:") throw new Error("rpc: RPC_URL must be https");
-    if (!/devnet/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
+    const labels = parsed.hostname.split(".");
+    if (labels.some((l) => /mainnet/i.test(l)) || !/(^|[.-])devnet([.-]|$)/i.test(parsed.hostname)) throw new Error("rpc: RPC_URL refused (host must be devnet; mainnet is not allowed)");
   }
   return { url: raw, key: (env.RPC_KEY || "").trim() };
 }
@@ -23,6 +24,8 @@ function upstream(cfg) {
   }
   return { url: u.toString(), headers };
 }
+
+const leaksKey = (text, key) => Boolean(key) && (text.includes(key) || text.includes(encodeURIComponent(key)));
 
 const RETRY_STATUS = (s) => s === 401 || s === 403 || s === 429 || s >= 500;
 
@@ -57,4 +60,4 @@ function createDevnetCheck(fetchFn, targets, timeoutMs) {
   };
 }
 
-module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
+module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS, leaksKey };

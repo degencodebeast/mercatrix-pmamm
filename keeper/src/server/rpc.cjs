@@ -1,6 +1,6 @@
 "use strict";
 const { createLimiter } = require("./_lib/limit.cjs");
-const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post, RETRY_STATUS } = require("./_lib/upstream.cjs");
+const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post, RETRY_STATUS, leaksKey } = require("./_lib/upstream.cjs");
 const { send, clientIp, readBody } = require("./_lib/http.cjs");
 
 const ALLOWED = new Set([
@@ -58,11 +58,12 @@ function createRpcHandler(opts = {}) {
 
       let r = up ? await post(fetchFn, up.url, up.headers, body, timeoutMs) : null;
       let fellBack = !up;
-      if (!r || r.status === 0 || RETRY_STATUS(r.status)) {
+      const jsonRpcError = (x) => { try { return Boolean(JSON.parse(x.text).error); } catch { return false; } };
+      if (!r || r.status === 0 || RETRY_STATUS(r.status) || (!Array.isArray(parsed) && r.status === 200 && jsonRpcError(r))) {
         fellBack = true;
         r = await post(fetchFn, pub.url, pub.headers, body, timeoutMs);
       }
-      if (r.status !== 200 || (cfg.key && r.text.includes(cfg.key))) return fail(res, "upstream");
+      if (r.status !== 200 || leaksKey(r.text, cfg.key)) return fail(res, "upstream");
       send(res, 200, r.text, fellBack ? { "x-rpc-fallback": "1" } : {});
     } catch { fail(res, "upstream"); }
   };

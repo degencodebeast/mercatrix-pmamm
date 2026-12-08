@@ -9,15 +9,16 @@ function send(res, status, body, extra = {}) {
   res.end(body);
 }
 
-// These headers are trusted only behind Vercel, which sets them itself and overwrites client values.
-// Anywhere else a client can forge them.
+// Behind Vercel the platform sets these headers itself and overwrites client values; anywhere else a client can forge them.
 function clientIp(req) {
   const h = req.headers || {};
   const one = (v) => (Array.isArray(v) ? v[0] : v || "").trim();
-  const vercel = one(h["x-vercel-forwarded-for"]).split(",")[0].trim();
-  if (vercel) return vercel;
-  const real = one(h["x-real-ip"]);
-  if (real) return real;
+  if (process.env.VERCEL) {
+    const vercel = one(h["x-vercel-forwarded-for"]).split(",")[0].trim();
+    if (vercel) return vercel;
+    const real = one(h["x-real-ip"]);
+    if (real) return real;
+  }
   if (req.socket && req.socket.remoteAddress) return req.socket.remoteAddress;
   const xff = one(h["x-forwarded-for"]).split(",");
   return xff[xff.length - 1].trim() || "unknown";
