@@ -46,16 +46,60 @@ function loadSecret(text) {
   return { pub: Buffer.from(pub), address: b58encode(pub), sign: (msg) => crypto.sign(null, msg, key) };
 }
 
-// Legacy System Program transfer: one signer, accounts [from, to, system program].
-function transferTx(signer, to, lamports, blockhash) {
-  const data = Buffer.alloc(12);
-  data.writeUInt32LE(2, 0);
-  data.writeBigUInt64LE(BigInt(lamports), 4);
+const MUSDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+const TOKEN_PROGRAM = b58decode("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ATA_PROGRAM = b58decode("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+const P = 2n ** 255n - 19n;
+const D = 37095705934669439343138083508754565189542113879843219016388785533085940283555n;
+function powmod(b, e, m) {
+  let r = 1n;
+  b %= m;
+  for (; e > 0n; e >>= 1n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; }
+  return r;
+}
+// A 32-byte string is a curve point when x^2 = (y^2 - 1) / (d y^2 + 1) has a square root mod p.
+function onCurve(b) {
+  const y = BigInt("0x" + Buffer.from(b).reverse().toString("hex")) & ((1n << 255n) - 1n);
+  if (y >= P) return false;
+  const y2 = (y * y) % P;
+  const num = (y2 - 1n + P) % P;
+  const den = (D * y2 + 1n) % P;
+  const x2 = (num * powmod(den, P - 2n, P)) % P;
+  return x2 === 0n || powmod(x2, (P - 1n) / 2n, P) === 1n;
+}
+function findPda(seeds, programId) {
+  for (let bump = 255; bump >= 0; bump--) {
+    const h = crypto.createHash("sha256").update(Buffer.concat([...seeds, Buffer.from([bump]), programId, Buffer.from("ProgramDerivedAddress")])).digest();
+    if (!onCurve(h)) return h;
+  }
+  throw new Error("no program address");
+}
+const ataAddress = (owner, mint) => findPda([owner, TOKEN_PROGRAM, mint], ATA_PROGRAM);
+
+// Legacy transaction with one signer and three instructions: a System transfer of lamports, a create-idempotent
+// of the burner's token account, and a transferChecked of units from the sponsor's token account to it.
+// Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (writable), 4 mint, 5 system, 6 token, 7 ata program.
+function dripTx(signer, to, { lamports, units, decimals, mint }, blockhash) {
+  const mintKey = b58decode(mint);
+  const toAta = ataAddress(to, mintKey);
+  const fromAta = ataAddress(signer.pub, mintKey);
+  const transfer = Buffer.alloc(12);
+  transfer.writeUInt32LE(2, 0);
+  transfer.writeBigUInt64LE(BigInt(lamports), 4);
+  const checked = Buffer.alloc(10);
+  checked[0] = 12;
+  checked.writeBigUInt64LE(BigInt(units), 1);
+  checked[9] = decimals;
+  const ix = (prog, accs, data) => Buffer.concat([Buffer.from([prog, accs.length, ...accs, data.length]), data]);
   const message = Buffer.concat([
-    Buffer.from([1, 0, 1, 3]), signer.pub, to, SYSTEM_PROGRAM, blockhash,
-    Buffer.from([1, 2, 2, 0, 1, data.length]), data,
+    Buffer.from([1, 0, 4, 8]), signer.pub, to, toAta, fromAta, mintKey, SYSTEM_PROGRAM, TOKEN_PROGRAM, ATA_PROGRAM, blockhash,
+    Buffer.from([3]),
+    ix(5, [0, 1], transfer),
+    ix(7, [0, 2, 1, 4, 5, 6], Buffer.from([1])),
+    ix(6, [3, 4, 2, 0], checked),
   ]);
   return Buffer.concat([Buffer.from([1]), signer.sign(message), message]);
 }
 
-module.exports = { b58decode, b58encode, parsePubkey, loadSecret, transferTx };
+module.exports = { b58decode, b58encode, parsePubkey, loadSecret, ataAddress, dripTx, MUSDC_MINT };

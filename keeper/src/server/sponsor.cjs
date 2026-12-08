@@ -2,10 +2,14 @@
 const { createLimiter } = require("./_lib/limit.cjs");
 const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post } = require("./_lib/upstream.cjs");
 const { send, clientIp, readBody } = require("./_lib/http.cjs");
-const { b58decode, b58encode, parsePubkey, loadSecret, transferTx } = require("./_lib/solana.cjs");
+const { b58decode, b58encode, parsePubkey, loadSecret, ataAddress, dripTx, MUSDC_MINT } = require("./_lib/solana.cjs");
 
 const DRIP = 50_000_000;
 const FEE = 5000;
+const MUSDC_DROP = 10_000_000;
+const MUSDC_DECIMALS = 6;
+// Rent-exempt minimum for a 165 byte token account: (128 + 165) * 3480 * 2.
+const ATA_RENT = 2_039_280;
 const FLOOR = 100_000_000;
 const MAX_PER_HOUR = 20;
 const HOUR_S = 3600;
@@ -69,6 +73,8 @@ function createSponsorHandler(opts = {}) {
   }
   const C = { commitment: "confirmed" };
   const balance = async (addr) => (await call("getBalance", [addr, C])).value;
+  const sponsorAta = b58encode(ataAddress(signer ? signer.pub : Buffer.alloc(32), b58decode(MUSDC_MINT)));
+  const musdc = async () => BigInt((await call("getTokenAccountBalance", [sponsorAta, C])).value.amount);
   const sigs = (addr, limit) => call("getSignaturesForAddress", [addr, { ...C, limit }]);
 
   function recentlyFunded(addr) {
@@ -105,17 +111,18 @@ function createSponsorHandler(opts = {}) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
-    const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
+    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     for (const [k, atS] of sent) if (atS < since) sent.delete(k);
     const onChain = new Set(recent.map((s) => s.signature));
     const unseen = [...sent.keys()].filter((k) => !onChain.has(k)).length;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length + unseen;
     if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (unseen + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    if (sponsorBal - (unseen + 1) * (DRIP + FEE + ATA_RENT) < FLOOR) throw new Refuse("empty");
+    if (sponsorMusdc < BigInt(unseen + 1) * BigInt(MUSDC_DROP)) throw new Refuse("empty");
     const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
     if (!hash || hash.length !== 32) throw new Refuse("upstream");
-    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+    const tx = dripTx(signer, to, { lamports: DRIP, units: MUSDC_DROP, decimals: MUSDC_DECIMALS, mint: MUSDC_MINT }, hash).toString("base64");
     const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
     if (typeof signature !== "string") throw new Refuse("upstream");
     funded.set(addr, now() + FUNDED_TTL_MS);
@@ -140,10 +147,10 @@ function createSponsorHandler(opts = {}) {
       inflight.add(addr);
       try {
         const sig = await drip(addr, to);
-        send(res, 200, JSON.stringify({ signature: sig }));
+        send(res, 200, JSON.stringify({ signature: sig, musdc: MUSDC_DROP / 10 ** MUSDC_DECIMALS }));
       } finally { inflight.delete(addr); }
     } catch (e) { fail(res, e instanceof Refuse ? e.kind : "upstream"); }
   };
 }
 
-module.exports = { createSponsorHandler, DRIP, FEE, FLOOR, MAX_PER_HOUR };
+module.exports = { createSponsorHandler, DRIP, FEE, FLOOR, MAX_PER_HOUR, ATA_RENT, MUSDC_DROP };

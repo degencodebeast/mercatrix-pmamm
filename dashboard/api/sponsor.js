@@ -7,10 +7,14 @@ __defs["server/sponsor.cjs"] = function (module, exports) {
 const { createLimiter } = __req("server/_lib/limit.cjs");
 const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post } = __req("server/_lib/upstream.cjs");
 const { send, clientIp, readBody } = __req("server/_lib/http.cjs");
-const { b58decode, b58encode, parsePubkey, loadSecret, transferTx } = __req("server/_lib/solana.cjs");
+const { b58decode, b58encode, parsePubkey, loadSecret, ataAddress, dripTx, MUSDC_MINT } = __req("server/_lib/solana.cjs");
 
 const DRIP = 50_000_000;
 const FEE = 5000;
+const MUSDC_DROP = 10_000_000;
+const MUSDC_DECIMALS = 6;
+// Rent-exempt minimum for a 165 byte token account: (128 + 165) * 3480 * 2.
+const ATA_RENT = 2_039_280;
 const FLOOR = 100_000_000;
 const MAX_PER_HOUR = 20;
 const HOUR_S = 3600;
@@ -74,6 +78,8 @@ function createSponsorHandler(opts = {}) {
   }
   const C = { commitment: "confirmed" };
   const balance = async (addr) => (await call("getBalance", [addr, C])).value;
+  const sponsorAta = b58encode(ataAddress(signer ? signer.pub : Buffer.alloc(32), b58decode(MUSDC_MINT)));
+  const musdc = async () => BigInt((await call("getTokenAccountBalance", [sponsorAta, C])).value.amount);
   const sigs = (addr, limit) => call("getSignaturesForAddress", [addr, { ...C, limit }]);
 
   function recentlyFunded(addr) {
@@ -110,17 +116,18 @@ function createSponsorHandler(opts = {}) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
-    const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
+    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     for (const [k, atS] of sent) if (atS < since) sent.delete(k);
     const onChain = new Set(recent.map((s) => s.signature));
     const unseen = [...sent.keys()].filter((k) => !onChain.has(k)).length;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length + unseen;
     if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (unseen + 1) * (DRIP + FEE) < FLOOR) throw new Refuse("empty");
+    if (sponsorBal - (unseen + 1) * (DRIP + FEE + ATA_RENT) < FLOOR) throw new Refuse("empty");
+    if (sponsorMusdc < BigInt(unseen + 1) * BigInt(MUSDC_DROP)) throw new Refuse("empty");
     const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
     if (!hash || hash.length !== 32) throw new Refuse("upstream");
-    const tx = transferTx(signer, to, DRIP, hash).toString("base64");
+    const tx = dripTx(signer, to, { lamports: DRIP, units: MUSDC_DROP, decimals: MUSDC_DECIMALS, mint: MUSDC_MINT }, hash).toString("base64");
     const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
     if (typeof signature !== "string") throw new Refuse("upstream");
     funded.set(addr, now() + FUNDED_TTL_MS);
@@ -145,13 +152,13 @@ function createSponsorHandler(opts = {}) {
       inflight.add(addr);
       try {
         const sig = await drip(addr, to);
-        send(res, 200, JSON.stringify({ signature: sig }));
+        send(res, 200, JSON.stringify({ signature: sig, musdc: MUSDC_DROP / 10 ** MUSDC_DECIMALS }));
       } finally { inflight.delete(addr); }
     } catch (e) { fail(res, e instanceof Refuse ? e.kind : "upstream"); }
   };
 }
 
-module.exports = { createSponsorHandler, DRIP, FEE, FLOOR, MAX_PER_HOUR };
+module.exports = { createSponsorHandler, DRIP, FEE, FLOOR, MAX_PER_HOUR, ATA_RENT, MUSDC_DROP };
 
 };
 __defs["server/_lib/limit.cjs"] = function (module, exports) {
@@ -347,19 +354,63 @@ function loadSecret(text) {
   return { pub: Buffer.from(pub), address: b58encode(pub), sign: (msg) => crypto.sign(null, msg, key) };
 }
 
-// Legacy System Program transfer: one signer, accounts [from, to, system program].
-function transferTx(signer, to, lamports, blockhash) {
-  const data = Buffer.alloc(12);
-  data.writeUInt32LE(2, 0);
-  data.writeBigUInt64LE(BigInt(lamports), 4);
+const MUSDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+const TOKEN_PROGRAM = b58decode("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ATA_PROGRAM = b58decode("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+const P = 2n ** 255n - 19n;
+const D = 37095705934669439343138083508754565189542113879843219016388785533085940283555n;
+function powmod(b, e, m) {
+  let r = 1n;
+  b %= m;
+  for (; e > 0n; e >>= 1n) { if (e & 1n) r = (r * b) % m; b = (b * b) % m; }
+  return r;
+}
+// A 32-byte string is a curve point when x^2 = (y^2 - 1) / (d y^2 + 1) has a square root mod p.
+function onCurve(b) {
+  const y = BigInt("0x" + Buffer.from(b).reverse().toString("hex")) & ((1n << 255n) - 1n);
+  if (y >= P) return false;
+  const y2 = (y * y) % P;
+  const num = (y2 - 1n + P) % P;
+  const den = (D * y2 + 1n) % P;
+  const x2 = (num * powmod(den, P - 2n, P)) % P;
+  return x2 === 0n || powmod(x2, (P - 1n) / 2n, P) === 1n;
+}
+function findPda(seeds, programId) {
+  for (let bump = 255; bump >= 0; bump--) {
+    const h = crypto.createHash("sha256").update(Buffer.concat([...seeds, Buffer.from([bump]), programId, Buffer.from("ProgramDerivedAddress")])).digest();
+    if (!onCurve(h)) return h;
+  }
+  throw new Error("no program address");
+}
+const ataAddress = (owner, mint) => findPda([owner, TOKEN_PROGRAM, mint], ATA_PROGRAM);
+
+// Legacy transaction with one signer and three instructions: a System transfer of lamports, a create-idempotent
+// of the burner's token account, and a transferChecked of units from the sponsor's token account to it.
+// Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (writable), 4 mint, 5 system, 6 token, 7 ata program.
+function dripTx(signer, to, { lamports, units, decimals, mint }, blockhash) {
+  const mintKey = b58decode(mint);
+  const toAta = ataAddress(to, mintKey);
+  const fromAta = ataAddress(signer.pub, mintKey);
+  const transfer = Buffer.alloc(12);
+  transfer.writeUInt32LE(2, 0);
+  transfer.writeBigUInt64LE(BigInt(lamports), 4);
+  const checked = Buffer.alloc(10);
+  checked[0] = 12;
+  checked.writeBigUInt64LE(BigInt(units), 1);
+  checked[9] = decimals;
+  const ix = (prog, accs, data) => Buffer.concat([Buffer.from([prog, accs.length, ...accs, data.length]), data]);
   const message = Buffer.concat([
-    Buffer.from([1, 0, 1, 3]), signer.pub, to, SYSTEM_PROGRAM, blockhash,
-    Buffer.from([1, 2, 2, 0, 1, data.length]), data,
+    Buffer.from([1, 0, 4, 8]), signer.pub, to, toAta, fromAta, mintKey, SYSTEM_PROGRAM, TOKEN_PROGRAM, ATA_PROGRAM, blockhash,
+    Buffer.from([3]),
+    ix(5, [0, 1], transfer),
+    ix(7, [0, 2, 1, 4, 5, 6], Buffer.from([1])),
+    ix(6, [3, 4, 2, 0], checked),
   ]);
   return Buffer.concat([Buffer.from([1]), signer.sign(message), message]);
 }
 
-module.exports = { b58decode, b58encode, parsePubkey, loadSecret, transferTx };
+module.exports = { b58decode, b58encode, parsePubkey, loadSecret, ataAddress, dripTx, MUSDC_MINT };
 
 };
 __defs["server/_lib/vercel.cjs"] = function (module, exports) {
