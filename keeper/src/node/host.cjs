@@ -1,6 +1,4 @@
 "use strict";
-// Node wiring for run.cjs: env RPC connection, keypair signer, file journal, live feed, run folder. The run folder
-// holds run.json (resume point), journal.jsonl, forecast.json (write-once), settlement-samples.json and state.json.
 const fs = require("fs");
 const path = require("path");
 const { createChain } = require("../chain.cjs");
@@ -32,7 +30,6 @@ function runFolderStore(runDir) {
 
 const realClock = { nowMs: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
-// The keeper chain and, with traderKeyFile, a trader chain on its own key and its own journal (trader.jsonl).
 function openChains({ connection, runDir, keyFile, traderKeyFile }) {
   const stores = [];
   const build = (file, name) => {
@@ -50,7 +47,6 @@ function openChains({ connection, runDir, keyFile, traderKeyFile }) {
   }
 }
 
-// A stale journal lock throws here (journal.cjs refuses it); the caller prints the error and stops.
 async function runInFolder(config, { runDir, keyFile, traderKeyFile, env = process.env, hooks, log }) {
   fs.mkdirSync(runDir, { recursive: true });
   const { connection } = connectionFromEnv(env);

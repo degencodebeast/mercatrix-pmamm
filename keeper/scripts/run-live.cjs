@@ -1,10 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// A4 live check: one 7-minute devnet pool, keeping off, from ~/.config/solana/pmamm-devnet.json.
-// Usage: npm run live:run            (new run)
-//        npm run live:run -- --resume <runId>   (continue a stopped run from its folder)
-// Pass if the forecast was saved before the create, every state.json write validated, settlement resolved on the
-// 60 s average (or held with a reason), claims landed, and creator value equals the wallet change within 0.00001.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -66,7 +61,6 @@ async function main() {
       candles: s.candles && { coinbase: s.candles.coinbase && { low: s.candles.coinbase.low, high: s.candles.coinbase.high }, kraken: s.candles.kraken && { low: s.candles.kraken.low, high: s.candles.kraken.high } } },
     creatorValue: s.settledValues?.mercatrix ?? null, walletCheck: s.walletCheck ?? null, invalidWrites: run.invalidWrites, checks,
   });
-  // The wallet is shared: every USDC move since the start is either the run's own transaction or listed here.
   if (s.status === "resolved") {
     const audit = walletAudit(probe.publicKey);
     const nowUsdc = (await probe.balances()).usdc;

@@ -1,8 +1,5 @@
 "use strict";
-// USDC change of one wallet per transaction, from each transaction's pre and post token balances. The keeper
-// wallet is shared (other units fund or drip from it), so a run's creator value is checked against the change in
-// the run's own transactions, and every other transaction on the USDC account is listed. Read-only history calls
-// go to public devnet, which keeps full history.
+// Read-only history calls go to public devnet, which keeps full history.
 const { Connection, PublicKey } = require("@solana/web3.js");
 const { utils } = require("@anchor-lang/core");
 const { USDC_MINT } = require("../chain.cjs");
@@ -23,7 +20,6 @@ function walletAudit(owner, connection = new Connection(FALLBACK_URL, "confirmed
       for (const s of signatures) out[s] = await change(s);
       return out;
     },
-    // Signatures that touched the wallet's USDC account at or after sinceS, oldest first.
     async signaturesSince(sinceS) {
       const list = await connection.getSignaturesForAddress(ata, { limit: 100 }, "confirmed");
       return list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).map((s) => s.signature).reverse();

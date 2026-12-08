@@ -1,7 +1,4 @@
 "use strict";
-// Live public price feed for run.cjs: spot from Coinbase and Kraken, Deribit IV, 1-minute candles. Read-only GETs,
-// no keys. Every reading carries the source time; a source time up to 5 s ahead of this clock (skew) counts as now,
-// further ahead is dropped, so run.cjs never sees a reading from after its decision time.
 const { pickIv } = require("../../scripts/fair-live.cjs");
 
 const SKEW_MS = 5000;
@@ -34,7 +31,6 @@ async function krakenSpot(asset) {
   return { source: "kraken", price: Number(row.c[0]), atMs: Date.now() }; // Kraken gives no ticker time
 }
 
-// Closed 1-minute Coinbase candles [{low, high, close, startMs}], oldest first.
 async function coinbaseCandles(asset, startMs, endMs) {
   const url = `https://api.exchange.coinbase.com/products/${asset}-USD/candles?granularity=60&start=${iso(startMs)}&end=${iso(endMs)}`;
   const rows = await getJson(url);
@@ -48,7 +44,6 @@ async function krakenCandles(asset, startMs) {
   return { url, rows: rows.map((c) => ({ startMs: c[0] * 1000, low: Number(c[3]), high: Number(c[2]), close: Number(c[4]) })) };
 }
 
-// The candles that cover the settlement window (startMs, endMs]: every minute must be present and closed.
 function windowCandle({ url, rows }, startMs, endMs, nowMs) {
   const first = Math.floor((startMs + 1) / 60_000) * 60_000;
   const last = Math.floor((endMs - 1) / 60_000) * 60_000;

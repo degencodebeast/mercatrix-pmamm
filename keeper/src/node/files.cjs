@@ -2,7 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 
-// Readers never see a half-written file: write a temp file in the same folder, fsync, then rename over the target.
+// POSIX rename(2) replaces the target atomically only within one file system, so the temp file sits in the same folder.
 function writeAtomic(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
@@ -11,7 +11,6 @@ function writeAtomic(file, text) {
   fs.renameSync(tmp, file);
 }
 
-// Fails if the file exists ("wx"), then makes it read-only: a written forecast cannot be replaced or edited.
 function writeOnce(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const fd = fs.openSync(file, "wx", 0o444);

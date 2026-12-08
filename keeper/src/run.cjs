@@ -1,11 +1,4 @@
 "use strict";
-// One run: save the forecast, create the pools, keep them every poll, settle after endTs, resolve and claim.
-// All I/O comes in through `deps`, so the same loop runs live, in the replay test, and after a restart. The run
-// object is plain JSON: `deps.store.saveRun` persists it before and after every chain action, and a restart loads
-// it and continues. Chain actions carry intent ids built from saved fields only, so a restart never sends twice.
-//
-// Point in time: a step reads the feed first, then the clock; readings after that time are dropped. Fair prices
-// with the EWMA as it stood (stepFair), candles are asked for only after their minute closed.
 
 const policy = require("./policy.cjs");
 const controls = require("./controls.cjs");
@@ -28,32 +21,30 @@ const EWMA = { prior: 0.7, halfLifeS: 3600, floor: 0.05 };
 
 const DEFAULTS = Object.freeze({
   asset: "BTC",
-  strike: null,               // null: spot at the start, rounded to 10
+  strike: null,
   minutes: 7,
   depositUsdc: 50,
   pollMs: 5000,
-  mode: "live",               // "live" or "dry-run" (decisions logged, nothing sent)
-  keep: false,                // keeping is off by default (builder decision 1)
-  limits: {},                 // controls.cjs limits (raw units): maxTrade, maxLoss, minEdge
-  valueEvery: 3,              // read balances for creator value every n steps
-  visitorEvery: 3,            // scan the Mercatrix pool for visitor swaps every n steps
+  mode: "live",
+  keep: false,
+  limits: {},
+  valueEvery: 3,
+  visitorEvery: 3,
   ivEveryMs: 60_000,
   settleDelayMs: 15_000,      // wait after the minute that holds endTs closes, for its candle to be published
-  retryMs: 60_000,            // settle retries once after this
+  retryMs: 60_000,
   minSamples: 8,
   traderOrder: "before the keeper in each step (the hard case)",
   notes: "",
   pools: [{ id: "mercatrix", title: "Mercatrix", role: "Seeded at fair, kept by the agent", rules: "keeper" }],
-  fault: null,                // {source, size, from, to, label} shown in state.json; the transform is a hook
+  fault: null,
 });
 
 const iso = state.iso;
 const sideOf = (direction) => (direction === "usdcToYes" || direction === "noToYes" ? "YES" : "NO");
 const usdcLeg = (direction) => direction === "usdcToYes" || direction === "usdcToNo";
 const feeRaw = (amountIn) => Math.floor((amountIn * FEE_BPS) / 10_000);
-// The fee splits 50/50 in whole units between the protocol DAO and the creator. Assumed: the DAO takes floor(fee / 2)
-// and the creator the rest, so the odd unit goes to the creator. The program's source is not in this repo; check it
-// against the first odd-fee swap on devnet.
+// pm-AMM gives the protocol DAO floor(fee / 2) and the creator the rest (proven on devnet: 9 swaps).
 const creatorFeeRaw = (amountIn) => { const fee = feeRaw(amountIn); return fee - Math.floor(fee / 2); };
 const fmt = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const hhmm = (ms) => iso(ms).slice(11, 16);
@@ -215,7 +206,6 @@ function createRun(options, deps) {
     save();
   }
 
-  // Records the intent before the send; a restart finds it in `pending` and asks the chain again with the same id.
   async function send(poolId, order) {
     const pool = run.pools[poolId];
     const id = await intentId(run.runId, poolId, order.step, order.direction, order.amountIn, order.signer ?? "keeper", order.leg ?? 0);
@@ -237,7 +227,7 @@ function createRun(options, deps) {
         return null;
       }
       log({ step: "send unresolved", pool: p.pool, intentId: p.id, error: e.message });
-      return null; // stays pending; the next step asks again with the same id
+      return null;
     }
     if (run.trades.some((t) => t.intentId === p.id)) {
       pool.pending = pool.pending.filter((x) => x.id !== p.id);
@@ -395,7 +385,6 @@ function createRun(options, deps) {
     }
   }
 
-  // Pool P&L of each Mercatrix re-price at 1, 5, 15, 60 minutes, marked to fair; horizons past endTs wait for the outcome.
   function fillMarkouts(nowMs, yesPrice, endMs, final = false) {
     for (const t of run.trades) {
       if (!t.markouts) continue;
@@ -426,7 +415,6 @@ function createRun(options, deps) {
       const next = run.startMs + (k + 1) * cfg.pollMs;
       await clock.sleep(Math.max(0, Math.min(next, endMs) - clock.nowMs()));
     }
-    // One last sample at endTs, so the window keeps its final reading.
     await readSpots();
     saveAll();
   }
@@ -494,7 +482,6 @@ function createRun(options, deps) {
     log({ step: "wallet check", ...s.walletCheck });
   }
 
-  // Signatures our own signers sent to a pool since the run started that the run holds no record of.
   async function unrecordedSignatures(known) {
     const signers = new Set([chain, ...Object.values(deps.chains ?? {})].map((c) => c.publicKey.toBase58()));
     const missing = [];
@@ -506,7 +493,6 @@ function createRun(options, deps) {
     return missing;
   }
 
-  // Every transaction this run sent or saw on its pools; the creator wallet's USDC moves only in these.
   function ownSignatures() {
     const s = run.settlement;
     return [

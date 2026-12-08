@@ -9,7 +9,6 @@ const { seedPool, quoteSwap, FEE_BPS } = require("../src/curve.cjs");
 const USDC = 1e6;
 const T0 = Date.UTC(2026, 11, 8, 10, 0, 7);
 
-// Recorded feed: one reading per source per second. `at(t)` throws on any read after the clock's now.
 function recordedFeed(clock, { minutes = 25, jumpAtS = 120, jump = 0.004, shiftAfterMs = null, shift = 0 } = {}) {
   let seed = 7;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31 - 0.5; };
@@ -52,7 +51,6 @@ function fakeClock(t = T0) {
   return c;
 }
 
-// The chain contract of chain.cjs: one send per intent id; a known id returns its journaled signature, sent: false.
 function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usdc: 1000 * USDC, lamports: 1e9 }, n: 0 }, { crashOn = null, key = "KeeperWallet1111111111111111111111111111111" } = {}) {
   const journal = createJournal(memoryStore(world.lines));
   const sends = { create: 0, swap: 0, resolve: 0, claim: 0 };
@@ -229,7 +227,6 @@ test("settlement holds with a reason and does not resolve when the sources disag
   assert.equal(last.pools[0].creator.basis, "mark_to_fair");
 });
 
-// A kill is simulated where a real process could die: right after the chain call returned, before the run file saved it.
 const killAfterCreate = { crashOn: (kind) => kind === "create" };
 const killAfterTrade = { killWhen: (run) => run.trades.length === 1 };
 for (const [what, kill] of [["after the create", killAfterCreate], ["after a trade was sent but not saved", killAfterTrade]]) {

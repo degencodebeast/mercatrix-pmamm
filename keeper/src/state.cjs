@@ -1,6 +1,4 @@
 "use strict";
-// state.json (`mercatrix.state/1`): built from the run, checked by `validate` before every write. Pure: no I/O, no
-// clock (callers pass nowMs). The page is the only reader; the contract is add-only.
 
 const SCHEMA = "mercatrix.state/1";
 const LABELS = Object.freeze(["Devnet", "Live", "Scripted trader", "Scripted fault", "Simulation", "Backtest"]);
@@ -59,7 +57,6 @@ function settlementOf(run) {
   };
 }
 
-// run: the in-memory run (see run.cjs). Returns a State that `validate` accepts.
 function build(run, nowMs) {
   const endTs = run.endTs ?? run.plannedEndTs;
   const fair = run.fair;
@@ -147,7 +144,6 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isIso = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(v) && Number.isFinite(Date.parse(v));
 const isSig = (v) => typeof v === "string" && v.length > 0;
 
-// Returns a list of problems; empty means valid.
 function validate(state) {
   const errs = [];
   const err = (path, msg) => errs.push(`${path}: ${msg}`);
