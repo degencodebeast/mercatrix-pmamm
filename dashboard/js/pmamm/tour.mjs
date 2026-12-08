@@ -36,12 +36,12 @@ export function cardPlace(rect, vw, vh, cardH = 200, avoid = null) {
 // deps: query(sel) finds a real part, selectTab(id) shows a tab, wait(ms) pauses. waitMs is how long a part may take to appear.
 export function openTour({ steps = STEPS, query, selectTab = () => {}, doc = globalThis.document, win = globalThis.window, storage = null, mount, unmount, onClose = () => {}, waitMs = 1500, wait = (ms) => new Promise((r) => setTimeout(r, ms)), restoreFocus = null } = {}) {
   if (openNow || !steps.length) return null;
-  let i = -1, done = false, token = 0, target = null;
+  let i = -1, done = false, token = 0, target = null, shownTab = null, seeking = false;
   const stepWord = h("span", { class: "tour-n" }), title = h("b", { class: "tour-title", id: "tour-title" }), text = h("p", { class: "tour-text", id: "tour-text" });
   const dots = h("span", { class: "tour-dots", "aria-hidden": "true" });
   const hole = h("div", { class: "tour-hole", "aria-hidden": "true" });
   const back = h("button", { type: "button", class: "btn ghost tour-back", onclick: () => go(i - 1, -1) }, "Back");
-  const next = h("button", { type: "button", class: "btn tour-next", onclick: () => (i >= steps.length - 1 ? finish() : go(i + 1, 1)) }, "Next");
+  const next = h("button", { type: "button", class: "btn tour-next", onclick: () => forward() }, "Next");
   const skip = h("button", { type: "button", class: "tour-skip", onclick: () => finish() }, "Skip tour ×");
   const card = h("div", { class: "tour-card px-tour-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "tour-title", "aria-describedby": "tour-text" },
     h("div", { class: "tour-head" }, stepWord, skip), title, text, h("div", { class: "tour-foot" }, dots, back, next));
@@ -59,18 +59,26 @@ export function openTour({ steps = STEPS, query, selectTab = () => {}, doc = glo
     const p = cardPlace(box, vw, vh, card.offsetHeight || 200, br && { top: br.top, bottom: br.bottom });
     card.setAttribute("style", `top:${p.top}px;left:${p.left}px;width:${p.width}px`);
   };
+  // A part may still be drawing after a tab switch, or waiting for live data (ready). A part missing from the tab already shown
+  // is absent, as the setup steps are after a launch: skip it at once instead of waiting.
   const find = async (step) => {
+    const switched = step.tab !== shownTab;
+    shownTab = step.tab;
     selectTab(step.tab);
     for (let waited = 0; ; waited += 100) {
       const el = query(step.target);
       if (el && (!step.ready || step.ready(el))) return el;
-      if (waited >= waitMs) return null;
+      if (waited >= waitMs || (!el && !switched)) return null;
       await wait(100);
     }
   };
   // Step toward `dir` (1 or -1) from index k; a step whose part is missing is skipped. Stays put when nothing is left in that direction.
   async function go(k, dir = 1) {
     const mine = ++token;
+    seeking = true;
+    try { await seek(mine, k, dir); } finally { if (mine === token) seeking = false; }
+  }
+  async function seek(mine, k, dir) {
     for (; k >= 0 && k < steps.length; k += dir) {
       const step = steps[k], el = await find(step);
       if (mine !== token || done) return;
@@ -88,13 +96,14 @@ export function openTour({ steps = STEPS, query, selectTab = () => {}, doc = glo
     }
     if (i < 0 || dir > 0) finish(); // nothing left to show in that direction
   }
+  // A press while the tour is still looking is ignored: restarting would put the search back to the start.
+  const forward = () => { if (seeking) return; if (i >= steps.length - 1) finish(); else return go(i + 1, 1); };
   const finish = () => { if (done) return; done = true; token++; close(); };
   const keys = (e) => {
     if (e.key === "Escape") { e.preventDefault?.(); e.stopPropagation?.(); finish(); return; }
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault?.(); e.stopPropagation?.();
-      if (e.key === "ArrowRight") { if (i >= steps.length - 1) finish(); else go(i + 1, 1); } else go(i - 1, -1);
-      return;
+      return e.key === "ArrowRight" ? forward() : go(i - 1, -1);
     }
     if (e.key === "Tab") {
       const ctl = [skip, back, next].filter((b) => !b.attrs?.disabled), at = ctl.indexOf(doc.activeElement);

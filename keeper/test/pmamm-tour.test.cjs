@@ -129,3 +129,30 @@ test("a step with a ready check waits for live data and is skipped when it never
   assert.equal(t.index, 3, "the placeholder card is skipped");
   t.close();
 });
+
+test("after a launch the setup steps are gone: Next skips them at once, with no wait on the tab already shown", async () => {
+  const r = await rig({ missing: ["#step-wallet", "#step-market", "#step-launch"] });
+  let waits = 0;
+  const t = r.T.openTour({ ...r.deps, waitMs: 1500, wait: async () => { waits++; } });
+  await t.first;
+  await t.go(1, 1);
+  assert.equal(t.index, 4, "lands on Mispriced markets");
+  assert.equal(waits, 0, "no 1.5 s wait per missing launch-tab step");
+  t.close();
+});
+
+test("a second Next while the tour is still looking does not restart the search", async () => {
+  const r = await rig();
+  let release; const gate = new Promise((res) => { release = res; });
+  let seen = 0;
+  const query = (s) => (s === ".px-rows" ? (seen++ < 1 ? null : r.deps.query(s)) : r.deps.query(s));
+  const t = r.T.openTour({ ...r.deps, query, waitMs: 1500, wait: () => gate });
+  await t.first;
+  await t.go(3, 1);
+  assert.equal(t.index, 3);
+  r.keys.keydown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} });
+  const again = r.keys.keydown({ key: "ArrowRight", preventDefault() {}, stopPropagation() {} });
+  release(); await again; await new Promise((res) => setTimeout(res, 0));
+  assert.equal(t.index, 4, "the second press is ignored, not a restart that skips ahead or stalls");
+  t.close();
+});
