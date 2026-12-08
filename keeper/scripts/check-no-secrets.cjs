@@ -5,7 +5,9 @@
 // Prints file paths and pattern names only, never the matched text.
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const { scanFiles } = require("../src/secretscan.cjs");
+const { b58encode } = require("../src/server/_lib/solana.cjs");
 
 const repo = path.resolve(__dirname, "..", "..");
 const dash = path.join(repo, "dashboard");
@@ -23,7 +25,16 @@ walk(dash, (n) => /\.(js|mjs|json|html|css)$/.test(n));          // everything t
 walk(path.join(keeper, "runs"), (n) => /\.(json|log|txt)$/.test(n)); // run state, run logs, cached data
 
 const seen = new Set(), unique = files.filter((f) => (seen.has(f.path) ? false : seen.add(f.path)));
-const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "", process.env.HELIUS_API_KEY || "");
+const secrets = [];
+for (const name of ["pmamm-sponsor-devnet.json", "pmamm-devnet.json"]) {
+  const p = path.join(os.homedir(), ".config", "solana", name);
+  if (!fs.existsSync(p)) continue;
+  let bytes;
+  try { bytes = JSON.parse(fs.readFileSync(p, "utf8")); } catch { bytes = null; }
+  if (!Array.isArray(bytes) || !bytes.every((n) => Number.isInteger(n) && n >= 0 && n < 256)) { console.log(`FAIL ${name}: unreadable keypair file`); process.exit(1); }
+  secrets.push(b58encode(Buffer.from(bytes)), JSON.stringify(bytes), bytes.join(", "));
+}
+const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "", process.env.HELIUS_API_KEY || "", secrets);
 if (!process.env.ORBITFLARE_LICENSE_KEY) console.log("note: ORBITFLARE_LICENSE_KEY not set; scanning for shape and host only");
 if (bad.length) { for (const b of bad) console.log(`FAIL ${b.path}: ${b.hits.join(", ")}`); process.exit(1); }
-console.log(`ok: ${unique.length} files scanned, no OrbitFlare or Helius key, license-shaped string or RPC host`);
+console.log(`ok: ${unique.length} files scanned, ${secrets.length / 3} devnet keypairs checked, no OrbitFlare or Helius key, license-shaped string or RPC host`);

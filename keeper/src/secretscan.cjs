@@ -8,7 +8,12 @@ const HELIUS_HOST = /helius-rpc\.com|helius\.xyz/i;
 const UUID_SHAPE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const API_KEY_QUERY = /[?&]api[-_]key=[^&\s"']{8,}/i;
 
-function scanText(text, key, heliusKey) {
+// A Solana keypair file: 64 integers 0-255 in a JSON array.
+const ARRAY_SHAPE = /\[\s*(?:\d{1,3}\s*,\s*){63}\d{1,3}\s*\]/g;
+const isKeypairShaped = (text) => (text.match(ARRAY_SHAPE) || []).some((m) => m.match(/\d+/g).every((n) => Number(n) <= 255));
+
+// A shape rule cannot work for base58 keys: a 64-byte transaction signature has the same base58 shape as a 64-byte secret key.
+function scanText(text, key, heliusKey, secrets = []) {
   const hits = [];
   if (key && key.length >= 8 && text.includes(key)) hits.push("license key");
   if (heliusKey && heliusKey.length >= 8 && text.includes(heliusKey)) hits.push("helius key");
@@ -17,12 +22,14 @@ function scanText(text, key, heliusKey) {
   if (API_KEY_QUERY.test(text)) hits.push("api-key query value");
   if (LICENSE_SHAPE.test(text)) hits.push("license-shaped string");
   if (HOST.test(text)) hits.push("orbitflare host");
+  if (isKeypairShaped(text)) hits.push("keypair-shaped array");
+  if (secrets.some((x) => x && x.length >= 32 && text.includes(x))) hits.push("known secret key");
   return hits;
 }
 
 // files: [{ path, text }]. Returns [{ path, hits }] for files with any hit. Never returns the matched text.
-function scanFiles(files, key, heliusKey) {
-  return files.map((f) => ({ path: f.path, hits: scanText(f.text, key, heliusKey) })).filter((r) => r.hits.length > 0);
+function scanFiles(files, key, heliusKey, secrets = []) {
+  return files.map((f) => ({ path: f.path, hits: scanText(f.text, key, heliusKey, secrets) })).filter((r) => r.hits.length > 0);
 }
 
 module.exports = { scanText, scanFiles };

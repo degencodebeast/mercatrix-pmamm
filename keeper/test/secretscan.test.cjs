@@ -42,3 +42,22 @@ test("a planted fake Helius key and URL fail the scan without the match in the r
   assert.equal(JSON.stringify(r).includes(fakeKey), false);
   assert.deepEqual(scanFiles(files, "", fakeKey)[1].hits.includes("helius key"), true);
 });
+
+test("a keypair-shaped array is caught without the match in the result", () => {
+  const arr = JSON.stringify(Array.from({ length: 64 }, (_, i) => (i * 7 + 3) % 256));
+  assert.deepEqual(scanText(`{"k":${arr}}`, "", ""), ["keypair-shaped array"]);
+  assert.equal(JSON.stringify(scanFiles([{ path: "a.json", text: arr }], "", "")).includes("[3,10"), false);
+  const short = JSON.stringify(Array.from({ length: 63 }, () => 1));
+  const big = JSON.stringify(Array.from({ length: 64 }, () => 256));
+  assert.deepEqual(scanText(short, "", ""), []);
+  assert.deepEqual(scanText(big, "", ""), []);
+});
+
+test("a known secret is caught exactly; a transaction signature of the same base58 shape is not", () => {
+  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const b58 = (n, o = 0) => Array.from({ length: n }, (_, i) => A[(i * 7 + o) % 58]).join("");
+  const secret = b58(88), signature = b58(88, 3);
+  assert.deepEqual(scanText(`{"k":"${secret}"}`, "", "", [secret]), ["known secret key"]);
+  assert.deepEqual(scanText(`{"signature":"${signature}"}`, "", "", [secret]), []);
+  assert.ok(!scanText(`{"k":"${secret}"}`, "", "", [secret]).join(" ").includes(secret));
+});
