@@ -202,6 +202,7 @@ function createChain({
   }
 
   async function readPools(pdas) {
+    await ensureDevnet();
     const infos = await connection.getMultipleAccountsInfo(pdas.map((p) => new PublicKey(p)), "confirmed");
     return infos.map((info, i) => (info ? toPool(String(pdas[i]), sdk.program.coder.accounts.decode("market", info.data)) : null));
   }
@@ -212,6 +213,7 @@ function createChain({
 
     // Raw balances for accounting: the signer's SOL and mUSDC, plus with a market its YES, NO, vault and supplies.
     async balances(pda) {
+      await ensureDevnet();
       const owner = signer.publicKey;
       const amount = (account) => connection.getTokenAccountBalance(account, "confirmed").then((r) => Number(r.value.amount), () => 0);
       const ata = (mint) => utils.token.associatedAddress({ mint, owner });
