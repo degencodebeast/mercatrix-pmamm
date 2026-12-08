@@ -5,7 +5,8 @@ const { creatorValue, lpTokensRaw } = require("../src/accounting.cjs");
 
 // Balances recorded on devnet in lane A step 1 (keeper/runs/accounting-step1.json): deposit 50 at 30%,
 // creator bought NO with 5 mUSDC (fee 0.1: 0.05 back to the creator, 0.05 to the DAO), market resolved NO.
-const afterSwap = { deposit: 50, vaultUsdc: 54.9, yesSupply: 0, noSupply: 6.836422, wallet: { yes: 0, no: 6.836422 }, keeperUsdcNet: -5, feeShare: 0.05 };
+// Step 1 recorded no LP position, so its LP claim here is vault minus supply (54.9 - 0, 54.9 - 6.836422).
+const afterSwap = { deposit: 50, lp: { yes: 54.9, no: 48.063578 }, wallet: { yes: 0, no: 6.836422 }, keeperUsdcNet: -5, feeShare: 0.05 };
 const near = (a, b, eps = 1e-5) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
 test("sole LP: own swaps cost exactly the DAO half of the fee, at any mark price", () => {
@@ -26,13 +27,13 @@ test("parts always sum to the total", () => {
 
 test("an outsider's winning tokens are the creator's loss", () => {
   // Outsider holds 10 YES that the creator's pool sold; YES wins: the LP pays those 10 sets.
-  const v = creatorValue({ deposit: 50, vaultUsdc: 54.9, yesSupply: 10, noSupply: 0, wallet: { yes: 0, no: 0 }, keeperUsdcNet: 0, feeShare: 0.05, yesPrice: 1 });
+  const v = creatorValue({ deposit: 50, lp: { yes: 44.9, no: 54.9 }, wallet: { yes: 0, no: 0 }, keeperUsdcNet: 0, feeShare: 0.05, yesPrice: 1 });
   near(v.total, 54.9 - 10 - 50 + 0.05);
 });
 
 test("rejects bad input", () => {
   assert.throws(() => creatorValue({ ...afterSwap, yesPrice: 1.2 }), RangeError);
-  assert.throws(() => creatorValue({ ...afterSwap, vaultUsdc: NaN, yesPrice: 0.5 }), TypeError);
+  assert.throws(() => creatorValue({ ...afterSwap, lp: { yes: NaN, no: 1 }, yesPrice: 0.5 }), TypeError);
 });
 
 // A6 evidence run (keeper/runs/evidence/a6-20261208T074946), devnet, resolved YES. Each pool: deposit 200 at

@@ -4,6 +4,7 @@ const { AnchorProvider, utils } = require("@anchor-lang/core");
 const { PmAmmClient, decodeName } = require("@pm-amm/sdk");
 const { i80f48ToNumber } = require("@pm-amm/sdk/math");
 const { quoteSwap } = require("./curve.cjs");
+const { lpTokensRaw } = require("./accounting.cjs");
 const { FINAL } = require("./intents.cjs");
 const { FALLBACK_URL, isDevnetHttps } = require("./server/_lib/devnet-host.cjs");
 
@@ -231,11 +232,16 @@ function createChain({
       const market = new PublicKey(pda);
       const m = await sdk.fetchMarket(market);
       if (!m) throw new ChainError("chain: market not found");
-      const supply = (mint) => connection.getTokenSupply(mint, "confirmed").then((r) => Number(r.value.amount));
+      const pos = await sdk.fetchLpPosition(market, owner);
+      const lp = (cum, checkpoint, excess, reserve) => (pos ? lpTokensRaw({
+        cumPerShare: cum.toString(), checkpoint: checkpoint.toString(), shares: pos.shares.toString(), totalShares: m.totalLpShares.toString(),
+        excess: excess.toString(), reserve: i80f48ToNumber(reserve),
+      }) : 0);
       return {
         ...out,
         yes: await amount(ata(m.yesMint)), no: await amount(ata(m.noMint)),
-        vault: await amount(m.vault), yesSupply: await supply(m.yesMint), noSupply: await supply(m.noMint),
+        lpYes: lp(m.cumYesPerShare, pos?.yesPerShareCheckpoint, pos?.excessYes, m.reserveYes),
+        lpNo: lp(m.cumNoPerShare, pos?.noPerShareCheckpoint, pos?.excessNo, m.reserveNo),
         resolved: m.resolved, winningSide: m.winningSide, endTs: Number(m.endTs.toString()),
       };
     },

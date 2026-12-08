@@ -387,7 +387,7 @@ function createRun(options, deps) {
   }
 
   const valueOf = (pool, b, yesPrice) => creatorValue({
-    deposit: cfg.depositUsdc, vaultUsdc: b.vault / USDC, yesSupply: b.yesSupply / USDC, noSupply: b.noSupply / USDC,
+    deposit: cfg.depositUsdc, lp: { yes: b.lpYes / USDC, no: b.lpNo / USDC },
     wallet: { yes: b.yes / USDC, no: b.no / USDC }, keeperUsdcNet: pool.keeperUsdcNetRaw / USDC, feeShare: pool.feeShareRaw / USDC, yesPrice,
   });
 

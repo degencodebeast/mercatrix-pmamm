@@ -70,7 +70,7 @@ function fakeChain(clock, world = { markets: new Map(), lines: [], wallet: { usd
     balances: async (pda) => {
       if (pda == null) return { lamports: wallet.lamports, usdc: wallet.usdc };
       const m = world.markets.get(pda);
-      return { lamports: wallet.lamports, usdc: wallet.usdc, yes: m.yes, no: m.no, vault: m.vault, yesSupply: m.yesSupply, noSupply: m.noSupply };
+      return { lamports: wallet.lamports, usdc: wallet.usdc, yes: m.yes, no: m.no, lpYes: m.vault - m.yesSupply, lpNo: m.vault - m.noSupply };
     },
     readPools: async (pdas) => pdas.map((p) => ({ ...world.markets.get(p).pool, pda: p })),
     createMarket: async ({ name, durationSecs, seedBps, depositUsdc, intentId }) => {
