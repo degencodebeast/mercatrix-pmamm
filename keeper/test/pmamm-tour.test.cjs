@@ -44,17 +44,18 @@ test("a stored dismissal keeps the offer away, but the link can still start the 
   t.close();
 });
 
-test("five steps in order, tabs switch, Done ends the tour", async () => {
+test("six steps in order, tabs switch, Done ends the tour", async () => {
   const r = await rig();
   const t = r.T.openTour(r.deps);
   await t.first;
-  assert.deepEqual(r.T.STEPS.map((s) => s.id), ["headline", "wallet", "fair", "launch", "evidence"]);
-  for (let k = 1; k < 5; k++) { await t.go(t.index + 1, 1); assert.equal(t.index, k); }
+  assert.deepEqual(r.T.STEPS.map((s) => s.id), ["headline", "wallet", "fair", "launch", "scan", "evidence"]);
+  for (let k = 1; k < 6; k++) { await t.go(t.index + 1, 1); assert.equal(t.index, k); }
   assert.equal(r.tabs.at(-1), "evidence");
+  assert.ok(r.tabs.includes("scan"));
   await t.go(t.index - 1, -1);
-  assert.equal(t.index, 3);
-  press(r, "ArrowRight"); await new Promise((x) => setImmediate(x));
   assert.equal(t.index, 4);
+  press(r, "ArrowRight"); await new Promise((x) => setImmediate(x));
+  assert.equal(t.index, 5);
   press(r, "ArrowRight");
   assert.equal(r.T.isTourOpen(), false);
 });
@@ -95,6 +96,15 @@ test("the card moves below a band it must not cover", async () => {
   const { T } = await rig();
   const p = T.cardPlace({ top: 64, left: 34, width: 1212, height: 105 }, 1440, 900, 210, { top: 181, bottom: 244 });
   assert.ok(p.top >= 256, JSON.stringify(p));
+});
+
+test("copy: card 1 says what to do, the bad-data wait is said once, the Mispriced card targets its tab", async () => {
+  const { T } = await rig();
+  assert.equal(T.STEPS[0].text, "Start with step 1 for free test funds, set a strike, then launch. Everything is Solana devnet test money.");
+  assert.equal(T.STEPS.filter((s) => /waits while/i.test(s.text)).length, 1);
+  const m = T.STEPS.find((s) => s.id === "scan");
+  assert.deepEqual([m.tab, m.target], ["scan", "#tab-scan"]);
+  assert.equal(m.text, "Live devnet pools priced far from our fair price. Trade buys the cheap side with test money.");
 });
 
 test("step text follows the copy rules", async () => {

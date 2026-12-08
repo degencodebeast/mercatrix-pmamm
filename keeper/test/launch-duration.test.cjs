@@ -50,7 +50,7 @@ test("the duration buttons show the length and chip only; one line under them ho
   const v = await view();
   const root = setupView(v, { minutes: 7 });
   for (const m of [7, 30, 60]) assert.match(v.textOf(v.find(root, `dur-${m}`)), new RegExp(`^${m} min\\s*BACKTEST$`));
-  assert.match(v.textOf(v.find(root, "dur-brier")), /^Backtested fair price\. Brier 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess\./);
+  assert.match(v.textOf(v.find(root, "dur-brier")), /^Backtested fair price\. Brier score, lower is better: 0\.12 \(7 min, 6,179 events\), 0\.12 \(30 min, 1,441\), 0\.13 \(60 min, 720\) vs 0\.25 for a 50% guess\./);
   assert.match(v.textOf(v.find(root, "dur-limit")), /One 30-day window of BTC/);
   assert.match(v.textOf(v.find(root, "dur-src")), /Source: backtest/);
 });
@@ -58,7 +58,7 @@ test("the duration buttons show the length and chip only; one line under them ho
 test("the launch tab explains the product, the wallet step and the terminal fold", async () => {
   const v = await view();
   const root = setupView(v, { minutes: 30 });
-  assert.match(v.textOf(v.find(root, "launch-explain")), /^The problem\. On pm-AMM, whoever creates a market funds its pool and settles the result\..*You sign the result\. It is not an oracle\.$/);
+  assert.match(v.textOf(v.find(root, "launch-explain")), /^The problem\. On pm-AMM, the creator funds the pool and settles the result\. If it opens at a wrong price, traders buy the cheap side and the creator pays\. What Mercatrix does\. It opens your pool at a fair BTC price, waits if the exchange feeds disagree or go stale, and settles from Coinbase and Kraken closes anyone can check\. Everything here uses Solana devnet test money, and your wallet signs the outcome, not an oracle\.$/);
   const t = v.textOf(v.find(root, "step-wallet"));
   assert.match(t, /Get free devnet test funds/);
   assert.match(t, /A burner is a temporary wallet kept in this browser\. mUSDC is free devnet test money with no real value\./);
@@ -73,7 +73,7 @@ test("the deposit is capped at 3 when keeping is on, 4 when off", async () => {
 
 test("the budget split uses the real burner balance", async () => {
   const v = await view();
-  const split = (usdc, form) => v.textOf(v.find(setupView(v, { minutes: 30, ...form }, usdc), "budget-split"));
+  const split = (usdc, form) => v.textOf(v.find(setupView(v, { minutes: 30, keep: true, ...form }, usdc), "budget-split"));
   assert.equal(split(5_000_000, { deposit: 3 }), "Deposit 3 mUSDC · keeper budget 2 mUSDC");
   assert.equal(split(4_000_000, { deposit: 3 }), "Deposit 3 mUSDC · keeper budget 1 mUSDC");
 });

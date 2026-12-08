@@ -172,7 +172,7 @@ test("a settled market shows the outcome and last pool price, not fair and gap; 
   assert.match(t, /LAST POOL PRICE/);
   assert.doesNotMatch(t, /FAIR|GAP/);
   const run = devnetModel(data("last-run.json"), "x", data("run1.json"));
-  assert.match(fx.textOf(poolCards(run)[0]), /^In this single devnet run the naive script ended ahead on money \(lost 18\.2 vs 22\.6 mUSDC\)\. .*The run tests the bad-data hold; the 300-run simulation tests money\./);
+  assert.match(fx.textOf(poolCards(run)[0]), /^In this single devnet run the naive script ended ahead on money \(lost 18\.2 vs 22\.6 mUSDC\)\. .*The run tests the bad-data hold; the 300-run simulation measures creator loss\./);
   const live = devnetModel(state("state.example.json"), "x");
   assert.doesNotMatch(fx.textOf(poolCards(live)), /single devnet run/);
 });
