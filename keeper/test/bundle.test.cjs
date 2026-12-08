@@ -71,3 +71,32 @@ test("the burner and the journal keep state in storage", async (t) => {
   assert.deepEqual(r.rows, [{ id: 1 }, { id: 2 }]);
   assert.equal(r.url, "http://127.0.0.1:1234/api/rpc");
 });
+
+test("two tabs on one burner send one intent once under the send lock, and twice without it", async (t) => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await context.route("http://b.test/**", (r) => r.fulfill({ contentType: "text/html", body: "<title>b</title>" }));
+  const pages = [await context.newPage(), await context.newPage()];
+  for (const p of pages) {
+    await p.goto("http://b.test/");
+    await p.addScriptTag({ content: fs.readFileSync(BROWSER_BUNDLE, "utf8") });
+  }
+  const trySend = ({ locked, id }) => {
+    const M = window.Mercatrix;
+    const attempt = async () => {
+      const journal = M.intents.createJournal(M.createIntentStore(localStorage));
+      if (journal.get(id)) return "skipped";
+      journal.add(id, { status: "signed", signature: "s" });
+      await new Promise((r) => setTimeout(r, 400));
+      journal.add(id, { status: "confirmed" });
+      return "sent";
+    };
+    return locked ? M.withSendLock("burner-1", attempt) : attempt();
+  };
+  const both = (opts) => Promise.all(pages.map((p) => p.evaluate(trySend, opts)));
+  assert.deepEqual((await both({ locked: true, id: "a" })).sort(), ["sent", "skipped"]);
+  assert.deepEqual((await both({ locked: false, id: "b" })).sort(), ["sent", "sent"]);
+  const stored = await pages[0].evaluate(() => window.Mercatrix.intents.createJournal(window.Mercatrix.createIntentStore(localStorage)).get("a").status);
+  assert.equal(stored, "confirmed");
+});
