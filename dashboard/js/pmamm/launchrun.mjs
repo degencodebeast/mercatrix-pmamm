@@ -88,7 +88,8 @@ export const poolName = (strike, endMs) => {
   if (new TextEncoder().encode(name).length > 32) throw new Error(`launch: market name "${name}" is over 32 bytes`);
   return name;
 };
-export const candleStartMs = (endTs) => Math.floor(endTs / 60) * 60_000 - 60_000;
+// The first 1-minute candle that closes at or after endTs.
+export const candleStartMs = (endTs) => Math.ceil(endTs / 60) * 60_000 - 60_000;
 export const defaultStrike = (mid) => Math.round(mid / 25) * 25;
 
 export function clampForm(f) {
@@ -114,9 +115,41 @@ export function createLaunch(deps) {
   let ewma = null;
   let busy = false;
   let formTouched = false;
+  let notice = null;
+  let lastRaw;
 
   const changed = () => onChange();
-  const save = () => { if (R) storage.setItem(RECORD_KEY, JSON.stringify(R)); };
+  const save = () => {
+    if (!R) return;
+    lastRaw = JSON.stringify(R);
+    storage.setItem(RECORD_KEY, lastRaw);
+  };
+
+  // The record in storage is shared by every tab. A step reads it again inside the run lock and writes it back before the lock is released.
+  // Chromium delivers a localStorage write to other tabs late, so a tab that waited for the lock pauses before it reads (see journal.cjs).
+  const STORAGE_SYNC_MS = 250;
+  async function locked(fn) {
+    const locks = deps.locks ?? globalThis.navigator?.locks;
+    if (!locks) return fn();
+    const name = "mercatrix.launch.run";
+    const free = await locks.request(name, { mode: "exclusive", ifAvailable: true }, (lock) => (lock ? Promise.resolve(fn()).then((value) => ({ value })) : null));
+    if (free) return free.value;
+    return locks.request(name, { mode: "exclusive" }, async () => { await sleep(STORAGE_SYNC_MS); return fn(); });
+  }
+
+  function adopt() {
+    const raw = storage.getItem(RECORD_KEY);
+    if (raw === lastRaw) return false;
+    lastRaw = raw;
+    try { R = JSON.parse(raw || "null"); } catch { R = null; }
+    if (R && R.v !== 1) R = null;
+    if (R) {
+      ewma = Object.assign(new M.fair.EwmaVol(EWMA.prior, EWMA.halfLifeS, EWMA.floor), R.ewma || {});
+      form = clampForm({ ...R.form });
+      formTouched = true;
+    }
+    return true;
+  }
   const burner = () => M.loadOrCreateBurner(storage);
   const address = () => burner().publicKey.toBase58();
 
@@ -130,13 +163,8 @@ export function createLaunch(deps) {
   }
 
   function load() {
-    try { R = JSON.parse(storage.getItem(RECORD_KEY) || "null"); } catch { R = null; }
-    if (R && R.v !== 1) R = null;
-    if (R) {
-      ewma = Object.assign(new M.fair.EwmaVol(EWMA.prior, EWMA.halfLifeS, EWMA.floor), R.ewma || {});
-      form = clampForm({ ...R.form });
-      formTouched = true;
-    }
+    lastRaw = undefined;
+    adopt();
     try { wallet.address = storage.getItem("mercatrix.burner.v1") ? address() : null; } catch { wallet.address = null; }
     if (wallet.address) wallet.status = "ready";
     changed();
@@ -231,34 +259,39 @@ export function createLaunch(deps) {
 
   // ---- start ----
   async function start({ dry = false } = {}) {
-    if (busy || (R && !FINAL_PHASES.has(R.phase))) return;
+    if (busy) return;
     busy = true;
     try {
-      if (!dry && wallet.status !== "ready") return;
-      const nowMs = now();
-      const f = clampForm(form);
-      const [spots, w] = await Promise.all([feed.spots(nowMs), buildEwma(nowMs)]);
-      const endMs = Math.ceil((nowMs / 1000 + f.minutes * 60) / 60) * 60_000;
-      const p = priceNow(spots, nowMs, endMs, f.strike, w);
-      if (!p.ok) { preview = { ...p, endMs }; return; }
-      const runId = (await M.intents.actionIntentId("launch", "run", nowMs, f.strike, f.minutes)).slice(0, 8);
-      const name = poolName(f.strike, endMs);
-      ewma = w;
-      const seedBps = Math.round(Math.min(0.99, Math.max(0.01, p.F)) * 10_000);
-      R = {
-        v: 1, runId, phase: dry ? "dry" : "creating", mode: dry ? "dry-run" : "live", keep: f.keep || dry, userKeep: f.keep,
-        form: f, startMs: nowMs, plannedEndMs: endMs, endTs: endMs / 1000, strike: f.strike, deposit: f.deposit, name, seedBps,
-        question: `BTC above $${fmt(f.strike)} at ${hhmm(endMs)} UTC?`,
-        fair: { F: p.F, u: p.u, sigma: p.sigma, spots: p.spots, atMs: nowMs, ok: true, reason: null },
-        sigmaAtOpen: p.sigma, ewma: null,
-        controls: M.controls.initial({ mode: dry ? "dry-run" : "live", limits: { maxTrade: f.limits.maxTrade * USDC, maxLoss: f.limits.maxLoss * USDC, minEdge: f.limits.minEdge }, nowMs }),
-        stale: M.policy.newStaleTracker(), actions: [], trades: [], lastAction: null, lastReprice: null, lastPollMs: nowMs, step: 0,
-        pda: null, createSignature: null, createIntentId: null, poolPrice: seedBps / 10_000, walletStart: null, holdings: { usdc: 0, yes: 0, no: 0 }, spentRaw: 0, feeRaw: 0,
-        stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, error: null, fails: 0,
-      };
-      R.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
-      if (dry) act("Dry run: Skip", `Would launch at fair, ${(p.F * 100).toFixed(1)}%, with ${f.deposit} mUSDC. Nothing sent.`, nowMs);
-      save();
+      await locked(async () => {
+        adopt();
+        if (R && !FINAL_PHASES.has(R.phase)) { notice = "A market is already running in this browser"; return; }
+        notice = null;
+        if (!dry && wallet.status !== "ready") return;
+        const nowMs = now();
+        const f = clampForm(form);
+        const [spots, w] = await Promise.all([feed.spots(nowMs), buildEwma(nowMs)]);
+        const endMs = Math.ceil((nowMs / 1000 + f.minutes * 60) / 60) * 60_000;
+        const p = priceNow(spots, nowMs, endMs, f.strike, w);
+        if (!p.ok) { preview = { ...p, endMs }; return; }
+        const runId = (await M.intents.actionIntentId("launch", "run", nowMs, f.strike, f.minutes)).slice(0, 8);
+        const name = poolName(f.strike, endMs);
+        ewma = w;
+        const seedBps = Math.round(Math.min(0.99, Math.max(0.01, p.F)) * 10_000);
+        R = {
+          v: 1, runId, phase: dry ? "dry" : "creating", mode: dry ? "dry-run" : "live", keep: f.keep || dry, userKeep: f.keep,
+          form: f, startMs: nowMs, plannedEndMs: endMs, endTs: endMs / 1000, strike: f.strike, deposit: f.deposit, name, seedBps,
+          question: `BTC above $${fmt(f.strike)} at ${hhmm(endMs)} UTC?`,
+          fair: { F: p.F, u: p.u, sigma: p.sigma, spots: p.spots, atMs: nowMs, ok: true, reason: null },
+          sigmaAtOpen: p.sigma, ewma: null,
+          controls: M.controls.initial({ mode: dry ? "dry-run" : "live", limits: { maxTrade: f.limits.maxTrade * USDC, maxLoss: f.limits.maxLoss * USDC, minEdge: f.limits.minEdge }, nowMs }),
+          stale: M.policy.newStaleTracker(), actions: [], trades: [], lastAction: null, lastReprice: null, lastPollMs: nowMs, step: 0,
+          pda: null, createSignature: null, createIntentId: null, poolPrice: seedBps / 10_000, walletStart: null, holdings: { usdc: 0, yes: 0, no: 0 }, spentRaw: 0, feeRaw: 0,
+          stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, error: null, fails: 0,
+        };
+        R.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
+        if (dry) act("Dry run: Skip", `Would launch at fair, ${(p.F * 100).toFixed(1)}%, with ${f.deposit} mUSDC. Nothing sent.`, nowMs);
+        save();
+      });
     } finally { busy = false; changed(); }
     if (R && R.phase === "creating") await tick({ force: true });
   }
@@ -271,6 +304,7 @@ export function createLaunch(deps) {
   }
 
   function stop() {
+    adopt();
     if (!R || FINAL_PHASES.has(R.phase) || R.settlement) return;
     R.stopRequested = true;
     const nowMs = now();
@@ -282,9 +316,11 @@ export function createLaunch(deps) {
   }
 
   function reset() {
+    adopt();
     if (R && !FINAL_PHASES.has(R.phase)) return;
     R = null; ewma = null; preview = null;
     storage.removeItem(RECORD_KEY);
+    lastRaw = null;
     changed();
   }
 
@@ -370,7 +406,7 @@ export function createLaunch(deps) {
   }
 
   async function settleStep(nowMs) {
-    if (!R.settlement) R.settlement = { status: "pending", attempts: 0, nextTryMs: R.endTs * 1000 + SETTLE_AFTER_MS, closes: null };
+    if (!R.settlement) R.settlement = { status: "pending", attempts: 0, nextTryMs: candleStartMs(R.endTs) + 60_000 + SETTLE_AFTER_MS, closes: null };
     const s = R.settlement;
     if (s.status === "pending") {
       if (nowMs < s.nextTryMs) return;
@@ -405,28 +441,37 @@ export function createLaunch(deps) {
   }
 
   async function tick({ force = false } = {}) {
-    if (busy || !R || FINAL_PHASES.has(R.phase)) return;
+    if (busy) return;
+    if (adopt()) changed();
+    if (!R || FINAL_PHASES.has(R.phase)) return;
     busy = true;
-    const nowMs = now();
     try {
-      if (R.phase === "creating") await create();
-      if (R.phase === "dry" && nowMs >= R.endTs * 1000) { R.phase = "dry-ended"; act("Dry run: Skip", "Market end time reached. Nothing was sent.", nowMs); }
-      else if (R.phase === "dry" || R.phase === "running") {
-        if (nowMs < R.endTs * 1000) {
-          if (force || nowMs - R.lastPollMs >= POLL_MS) { R.lastPollMs = nowMs; await runStep(nowMs); }
-        } else if (R.phase === "running") R.phase = "settling";
-      }
-      if (["settling", "resolving", "claiming"].includes(R.phase)) await settleStep(nowMs);
-      R.error = null;
-      R.fails = 0;
-    } catch (e) {
-      const final = e && e.name === "ChainError" && (e.status === "failed" || e.status === "expired");
-      R.fails = (R.fails || 0) + 1;
-      R.error = e && e.kind ? e.kind : final ? "failed" : "rpc";
-      if (final || R.fails >= 5 || R.error === "sol" || R.error === "usdc") R.phase = "failed";
+      await locked(async () => {
+        adopt();
+        if (!R || FINAL_PHASES.has(R.phase)) return;
+        const nowMs = now();
+        try {
+          if (R.phase === "creating") await create();
+          if (R.phase === "dry" && nowMs >= R.endTs * 1000) { R.phase = "dry-ended"; act("Dry run: Skip", "Market end time reached. Nothing was sent.", nowMs); }
+          else if (R.phase === "dry" || R.phase === "running") {
+            if (nowMs < R.endTs * 1000) {
+              if (force || nowMs - R.lastPollMs >= POLL_MS) { R.lastPollMs = nowMs; await runStep(nowMs); }
+            } else if (R.phase === "running") R.phase = "settling";
+          }
+          if (["settling", "resolving", "claiming"].includes(R.phase)) await settleStep(nowMs);
+          R.error = null;
+          R.fails = 0;
+        } catch (e) {
+          const final = e && e.name === "ChainError" && (e.status === "failed" || e.status === "expired");
+          R.fails = (R.fails || 0) + 1;
+          R.error = e && e.kind ? e.kind : final ? "failed" : "rpc";
+          if (final || R.fails >= 5 || R.error === "sol" || R.error === "usdc") R.phase = "failed";
+        } finally {
+          save();
+        }
+      });
     } finally {
       busy = false;
-      save();
       changed();
     }
   }
@@ -438,7 +483,7 @@ export function createLaunch(deps) {
       ...R, kind: runKind(R), secondsLeft: Math.max(0, R.endTs - Math.floor(nowMs / 1000)),
       busy,
     };
-    return { wallet: { ...wallet }, form: { ...form }, preview, run, nowMs, minutesFloor: MIN_MINUTES, maxDeposit: MAX_DEPOSIT };
+    return { wallet: { ...wallet }, form: { ...form }, preview, notice, run, nowMs, minutesFloor: MIN_MINUTES, maxDeposit: MAX_DEPOSIT };
   }
 
   return { load, setForm, getWallet, readWallet, refreshFair, start, stop, tick, reset, snapshot, get record() { return R; } };

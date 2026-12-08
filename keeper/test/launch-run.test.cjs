@@ -20,6 +20,20 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
 
+function fakeLocks() {
+  const tails = new Map();
+  const held = new Set();
+  return {
+    request(name, opts, cb) {
+      if (opts.ifAvailable && held.has(name)) return Promise.resolve(cb(null));
+      const run = async () => { held.add(name); try { return await cb({ name }); } finally { held.delete(name); } };
+      const p = (tails.get(name) ?? Promise.resolve()).then(run);
+      tails.set(name, p.catch(() => {}));
+      return p;
+    },
+  };
+}
+
 function setup({ storage = memoryStorage(), closes, failFirstCreate = false, shared } = {}) {
   const clock = shared?.clock ?? { t: T0 };
   const calls = shared?.calls ?? { createMarket: [], swap: [], resolve: [], claimAll: [], chainBuilt: 0, closes: 0 };
@@ -28,7 +42,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
   const feed = {
     spots: async (nowMs) => [{ source: "coinbase", price: mid, atMs: nowMs }, { source: "kraken", price: mid + 5, atMs: nowMs }],
     history: async () => [],
-    closes: async () => { calls.closes += 1; return closes; },
+    closes: async (startMs, nowMs) => { calls.closes += 1; (calls.closeArgs ??= []).push([startMs, nowMs]); return closes; },
   };
   const chain = {
     balances: async () => ({ lamports: 50_000_000, usdc: chainState.usdc, yes: 0, no: 0 }),
@@ -54,8 +68,9 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
     createConnection: (origin) => ({ origin }),
     createChain: () => { calls.chainBuilt += 1; return chain; },
   };
-  const ctl = run().then(({ createLaunch }) => createLaunch({ M, storage, fetchFn: async () => { throw new Error("no network"); }, origin: "http://x", now: () => clock.t, feed, sleep: async () => {} }));
-  return { ctl, clock, calls, storage, chainState, shared: { clock, calls, chainState } };
+  const locks = shared?.locks ?? fakeLocks();
+  const ctl = run().then(({ createLaunch }) => createLaunch({ M, storage, locks, fetchFn: async () => { throw new Error("no network"); }, origin: "http://x", now: () => clock.t, feed, sleep: async () => {} }));
+  return { ctl, clock, calls, storage, chainState, shared: { clock, calls, chainState, locks } };
 }
 
 async function launched({ keep = false, minutes = 7, closes, failFirstCreate } = {}) {
@@ -210,4 +225,67 @@ test("clampForm keeps the deposit at 4 mUSDC or less and the market at 7 minutes
   const f = clampForm({ strike: 97000, minutes: 5, deposit: 50 });
   assert.equal(f.minutes, 7);
   assert.equal(f.deposit, 4);
+});
+
+const setEndTs = (storage, endTs) => {
+  const r = JSON.parse(storage.getItem("mercatrix.launch.v1"));
+  r.endTs = endTs;
+  storage.setItem("mercatrix.launch.v1", JSON.stringify(r));
+};
+
+test("candleStartMs is the first 1-minute candle that closes at or after the end time", async () => {
+  const { candleStartMs } = await run();
+  const base = Date.parse("2026-12-08T12:06:00Z") / 1000;
+  assert.equal(candleStartMs(base + 58), Date.parse("2026-12-08T12:06:00Z"));
+  assert.equal(candleStartMs(base + 30), Date.parse("2026-12-08T12:06:00Z"));
+  assert.equal(candleStartMs(base), Date.parse("2026-12-08T12:05:00Z"));
+});
+
+test("An off-minute end time waits for the candle that closes after it and spends no retry", async () => {
+  const closes = { coinbase: { close: 97_431.8, low: 1, high: 2, url: "u1" }, kraken: { close: 97_434.6, low: 1, high: 2, url: "u2" } };
+  const s = await launched({ closes });
+  const endTs = Date.parse("2026-12-08T14:06:58Z") / 1000;
+  setEndTs(s.storage, endTs);
+  s.clock.t = endTs * 1000 + 6_000;
+  await s.c.tick();
+  assert.equal(s.calls.closes, 0, "the 14:06 candle is not closed yet");
+  s.clock.t = Date.parse("2026-12-08T14:07:06Z");
+  await s.c.tick();
+  assert.equal(s.calls.closes, 1);
+  assert.equal(s.calls.closeArgs[0][0], Date.parse("2026-12-08T14:06:00Z"));
+  assert.equal(s.c.snapshot().run.kind, "settled");
+});
+
+test("Two tabs that start at once make one market", async () => {
+  const a = setup();
+  const b = setup({ storage: a.storage, shared: a.shared });
+  const [ca, cb] = [await a.ctl, await b.ctl];
+  a.storage.setItem("mercatrix.burner.v1", "[]");
+  ca.load(); cb.load();
+  ca.setForm({ strike: 97_400, minutes: 7, deposit: 4 });
+  cb.setForm({ strike: 97_400, minutes: 7, deposit: 4 });
+  await Promise.all([ca.start(), cb.start()]);
+  assert.equal(a.calls.createMarket.length, 1);
+  assert.equal(JSON.parse(a.storage.getItem("mercatrix.launch.v1")).phase, "running");
+  assert.equal(cb.snapshot().run.pda, PDA);
+});
+
+test("Two tabs ticking with keeping on make no more trades than one tab", async () => {
+  const swaps = async (tabs) => {
+    const a = await launched({ keep: true, minutes: 40 });
+    const others = [];
+    for (let i = 1; i < tabs; i++) {
+      const o = setup({ storage: a.storage, shared: a.shared });
+      const c = await o.ctl;
+      c.load();
+      others.push(c);
+    }
+    lowPool(a);
+    a.clock.t += 16_000;
+    await Promise.all([a.c, ...others].map((c) => c.tick()));
+    return a.calls.swap.length;
+  };
+  const one = await swaps(1);
+  assert.ok(one >= 1);
+  assert.equal(await swaps(2), one);
 });
