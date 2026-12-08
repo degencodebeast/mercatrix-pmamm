@@ -72,7 +72,14 @@ test("helius-style host gets ?api-key= and no header", async () => {
 
 test("every allowlisted method passes", async () => {
   for (const m of ALLOWED) assert.equal((await run(mk(stub([ok()])), mkReq(rpc(m)))).status, 200, m);
-  assert.equal(ALLOWED.size, 11);
+  assert.equal(ALLOWED.size, 15);
+});
+
+test("the read-only methods the chain adapter needs pass; getProgramAccounts still fails", async () => {
+  for (const m of ["getBlockHeight", "getTransaction", "getGenesisHash", "getTokenSupply"]) {
+    assert.equal((await run(mk(stub([ok()])), mkReq(rpc(m)))).status, 200, m);
+  }
+  assert.equal((await run(mk(stub([ok()])), mkReq(rpc("getProgramAccounts")))).status, 403);
 });
 
 for (const m of ["getProgramAccounts", "requestAirdrop", "madeUpMethod", "constructor", "__proto__"]) {
