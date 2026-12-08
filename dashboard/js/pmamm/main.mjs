@@ -30,7 +30,7 @@ const HEADLINES = {
   evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
-const app = { launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const app = { launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -71,7 +71,7 @@ function tabs() {
 
 function panel() {
   if (app.tab === "launch") return launchPanel();
-  if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined);
+  if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   return renderScan({
@@ -185,6 +185,7 @@ async function pollScan() {
 
 async function loadState() {
   try { app.state = await getJson(STATE_URL); } catch { app.state = null; }
+  try { app.run1 = await getJson("/data/run1.json"); } catch { app.run1 = null; }
   draw();
 }
 

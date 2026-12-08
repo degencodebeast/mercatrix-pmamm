@@ -422,3 +422,25 @@ test("recentSignatures stops paging once a full page reaches back before the win
   assert.equal(calls, 3);
   assert.equal(seen.length, 250);
 });
+
+test("balances reads the LP claim from the position and market, as claimLpResiduals mints it", async () => {
+  const shares = 56294995342131200000000n;
+  const connection = stubConnection();
+  connection.getBalance = async () => 1;
+  const sdk = stubSdk();
+  const half = (BigInt(100e6) << 48n).toString();
+  sdk.fetchMarket = async () => ({
+    yesMint: Keypair.generate().publicKey, noMint: Keypair.generate().publicKey, vault: Keypair.generate().publicKey,
+    cumYesPerShare: "248499702741967", cumNoPerShare: "313775589532940", totalLpShares: shares.toString(),
+    reserveYes: fixed(0), reserveNo: fixed(1000), resolved: true, winningSide: 1, endTs: { toString: () => String(NOW) },
+  });
+  sdk.fetchLpPosition = async () => ({ shares: shares.toString(), yesPerShareCheckpoint: "0", noPerShareCheckpoint: "0", excessYes: "2249198", excessNo: "0" });
+  const { chain } = make({ connection, sdk });
+  const b = await chain.balances(SWAP.pda);
+  assert.equal(b.lpYes, 178818856);
+  assert.equal(b.lpNo, 222950965 + 1000);
+  sdk.fetchLpPosition = async () => ({ shares: half, yesPerShareCheckpoint: "0", noPerShareCheckpoint: "0", excessYes: "0", excessNo: "0" });
+  assert.equal((await chain.balances(SWAP.pda)).lpNo, Math.floor(222950965 / 2) + 500);
+  sdk.fetchLpPosition = async () => null;
+  assert.deepEqual([(await chain.balances(SWAP.pda)).lpYes, (await chain.balances(SWAP.pda)).lpNo], [0, 0]);
+});

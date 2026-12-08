@@ -1,0 +1,1896 @@
+{
+  "schema": "mercatrix.state/1",
+  "writtenAt": "2026-12-08T10:38:49Z",
+  "run": {
+    "id": "a6r2-20261208T0948",
+    "status": "finished",
+    "network": "devnet",
+    "keeperPollSecs": 5,
+    "traderOrder": "before the keeper in each step (the hard case)",
+    "notes": "Evidence run 2: three pools of 120 mUSDC each (the simulation used 200), one strike, 45 minutes, a scripted trader on its own wallet and one scripted 0.5% fault on Coinbase. Each trading keeper has a hard budget of 50 mUSDC."
+  },
+  "market": {
+    "question": "BTC above $47,780 at 10:34 UTC?",
+    "asset": "BTC",
+    "strike": 47780,
+    "startTs": 1796723300,
+    "endTs": 1796726040,
+    "secondsLeft": 0
+  },
+  "fair": {
+    "price": {
+      "value": 0,
+      "label": "Live"
+    },
+    "uncertainty": {
+      "value": 0.000366,
+      "label": "Live"
+    },
+    "sigmaAnnual": {
+      "value": 0.726265,
+      "label": "Live"
+    },
+    "spot": [
+      {
+        "source": "coinbase",
+        "price": {
+          "value": 47515.27,
+          "label": "Live"
+        },
+        "at": "2026-12-08T10:33:55Z",
+        "ageS": {
+          "value": 1,
+          "label": "Live"
+        }
+      },
+      {
+        "source": "kraken",
+        "price": {
+          "value": 47515.6,
+          "label": "Live"
+        },
+        "at": "2026-12-08T10:33:56Z",
+        "ageS": {
+          "value": 0,
+          "label": "Live"
+        }
+      }
+    ],
+    "sourcesAgree": true
+  },
+  "pools": [
+    {
+      "id": "mercatrix",
+      "title": "Mercatrix",
+      "role": "Seeded at fair, kept by the agent",
+      "marketPda": "AfVZDRbPmXuqk4gzUDFdZsZi5QamhgPHFnBewQYV4fqb",
+      "seedPrice": {
+        "value": 0.493542,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.305821,
+        "label": "Devnet"
+      },
+      "gap": {
+        "value": 0.305821,
+        "label": "Devnet"
+      },
+      "creator": {
+        "basis": "settled",
+        "total": {
+          "value": -22.640164,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -49.721661,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": 26.341497,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 0.74,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 21,
+        "label": "Devnet"
+      }
+    },
+    {
+      "id": "naive",
+      "title": "Naive script",
+      "role": "One source, 2% gate, no hold",
+      "marketPda": "AwiLrMgaoqbHaxEVoPx6g2eWWULHz3AY5yfQvvYmDmWW",
+      "seedPrice": {
+        "value": 0.493542,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.31516,
+        "label": "Devnet"
+      },
+      "gap": {
+        "value": 0.31516,
+        "label": "Devnet"
+      },
+      "creator": {
+        "basis": "settled",
+        "total": {
+          "value": -18.15799,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -53.171879,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": 34.214238,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 0.799651,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 50,
+        "label": "Devnet"
+      }
+    },
+    {
+      "id": "seeded",
+      "title": "Seeded only",
+      "role": "Seeded at fair, never re-priced",
+      "marketPda": "CygBTEEUfuVUN3hHvLRX8iNreCFdXTGukeWAxk21rHgs",
+      "seedPrice": {
+        "value": 0.493542,
+        "label": "Devnet"
+      },
+      "poolPrice": {
+        "value": 0.417241,
+        "label": "Scripted trader"
+      },
+      "gap": {
+        "value": 0.417241,
+        "label": "Scripted trader"
+      },
+      "creator": {
+        "basis": "settled",
+        "total": {
+          "value": -24.340638,
+          "label": "Devnet"
+        },
+        "lpClaim": {
+          "value": -24.640638,
+          "label": "Devnet"
+        },
+        "keeperWallet": {
+          "value": 0,
+          "label": "Devnet"
+        },
+        "feeShare": {
+          "value": 0.3,
+          "label": "Devnet"
+        }
+      },
+      "trades": {
+        "value": 10,
+        "label": "Devnet"
+      }
+    }
+  ],
+  "lastAction": {
+    "pool": "mercatrix",
+    "kind": "Settle",
+    "reason": "60-second averages 47,519.56 (coinbase) and 47,523.16 (kraken) agree and lie inside their candles; mean below the strike 47,780; resolving NO.",
+    "at": "2026-12-08T10:34:15Z",
+    "signature": "56YBJN9wyCyXZ9nyp7d6hsk9ER1EybcqQ88XCoUYwx5pTZbJuPXqXaQmnytr4hTTTW2urC5BJUkt7WvQYDxcNJUg"
+  },
+  "controls": {
+    "mode": "live",
+    "limits": {
+      "maxTrade": {
+        "value": 4,
+        "label": "Devnet"
+      },
+      "maxLoss": {
+        "value": 50,
+        "label": "Devnet"
+      },
+      "minEdge": {
+        "value": 0.005,
+        "label": "Devnet"
+      }
+    },
+    "status": "Running",
+    "statusReason": "Running.",
+    "since": "2026-12-08T10:08:21Z",
+    "stale": {
+      "holdsInWindow": {
+        "value": 0,
+        "label": "Live"
+      },
+      "holdsInFaultWindow": {
+        "value": 55,
+        "label": "Devnet",
+        "source": "keeper/runs/evidence/a6r2-20261208T0948/live.log, 55 'Sources disagree' lines"
+      },
+      "staleSources": [],
+      "breaker": false,
+      "reason": null,
+      "rule": "Hold if a price is more than 10 s old. Breaker after 3 stale holds in 10 minutes, or one source stale for more than 60 s."
+    },
+    "keep": true
+  },
+  "actions": [
+    {
+      "at": "2026-12-08T10:34:15Z",
+      "pool": "mercatrix",
+      "kind": "Settle",
+      "reason": "60-second averages 47,519.56 (coinbase) and 47,523.16 (kraken) agree and lie inside their candles; mean below the strike 47,780; resolving NO."
+    },
+    {
+      "at": "2026-12-08T10:33:56Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 0.77 to 28.20 (cap 0.77)."
+    },
+    {
+      "at": "2026-12-08T10:33:56Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.035% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:51Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 1.16 to 28.20 (cap 1.16)."
+    },
+    {
+      "at": "2026-12-08T10:33:55Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 1.16 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:51Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.045% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:45Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 1.49 to 28.20 (cap 1.49)."
+    },
+    {
+      "at": "2026-12-08T10:33:46Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 1.49 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:45Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.045% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:41Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 1.68 to 28.20 (cap 1.68)."
+    },
+    {
+      "at": "2026-12-08T10:33:42Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 1.68 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:41Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.035% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:36Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 1.89 to 28.20 (cap 1.89)."
+    },
+    {
+      "at": "2026-12-08T10:33:40Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 1.89 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:36Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.005% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:30Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.11 to 28.20 (cap 2.11)."
+    },
+    {
+      "at": "2026-12-08T10:33:31Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.11 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:30Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.005% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:26Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.25 to 28.20 (cap 2.25)."
+    },
+    {
+      "at": "2026-12-08T10:33:27Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.25 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:26Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.019% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:21Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.41 to 28.20 (cap 2.41)."
+    },
+    {
+      "at": "2026-12-08T10:33:25Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.41 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:21Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.023% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:15Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.59 to 28.20 (cap 2.59)."
+    },
+    {
+      "at": "2026-12-08T10:33:16Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.59 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:15Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.020% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:12Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.67 to 28.20 (cap 2.67)."
+    },
+    {
+      "at": "2026-12-08T10:33:12Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.67 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:12Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.011% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:06Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.84 to 28.20 (cap 2.84)."
+    },
+    {
+      "at": "2026-12-08T10:33:10Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.84 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:06Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.002% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:33:00Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 2.99 to 28.20 (cap 2.99)."
+    },
+    {
+      "at": "2026-12-08T10:33:01Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 2.99 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:33:00Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.036% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:32:56Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 3.09 to 28.20 (cap 3.09)."
+    },
+    {
+      "at": "2026-12-08T10:32:57Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 3.09 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:32:56Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.041% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:32:51Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 3.21 to 28.20 (cap 3.21)."
+    },
+    {
+      "at": "2026-12-08T10:32:55Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 3.21 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:32:51Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.019% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:32:45Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 3.34 to 28.20 (cap 3.34)."
+    },
+    {
+      "at": "2026-12-08T10:32:46Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 3.34 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:32:45Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.021% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:32:42Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 3.41 to 28.20 (cap 3.41)."
+    },
+    {
+      "at": "2026-12-08T10:32:42Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 3.41 failed; not resent."
+    },
+    {
+      "at": "2026-12-08T10:32:42Z",
+      "pool": "mercatrix",
+      "kind": "Skip",
+      "reason": "Spot moved 0.043% since the last re-price (needs more than 0.100%)."
+    },
+    {
+      "at": "2026-12-08T10:32:36Z",
+      "pool": "naive",
+      "kind": "Trade",
+      "reason": "Re-price: pool 31.52 vs fair 0.00 (gap -31.52 pts, u 0.00, fee 0.00); usdcToNo 3.54 to 28.20 (cap 3.54)."
+    },
+    {
+      "at": "2026-12-08T10:32:40Z",
+      "pool": "naive",
+      "kind": "Skip",
+      "reason": "Swap usdcToNo 3.54 failed; not resent."
+    }
+  ],
+  "trades": [
+    {
+      "at": "2026-12-08T10:33:56Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0.772006,
+      "priceBefore": 0.3151603740332009,
+      "priceAfter": 0.2819869429174416,
+      "intentId": "9e571ba25914ceea1f03a7b6b81d6163220d6c1931065dce7fc9ea7b3d679282",
+      "signature": "2fUDAS8qxCwfNkYmzdXLXzSnKkH5e3AdGctckh72BofHf1JXN2vj6r2B2SqtzWyF6244exx9Nw7HC68spQu9AQAU",
+      "direction": "usdcToNo",
+      "amountIn": 0.772006
+    },
+    {
+      "at": "2026-12-08T10:21:00Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.3186583048847963,
+      "priceAfter": 0.30583725881796,
+      "intentId": "aec44aeabd94208dbc427a35231cc7a4ce281fa32e9a6549f54244f54e982c62",
+      "signature": "3WZuqjwtAxxxrNohvumCueytnPoc3CTgQqwA2eZHFbt8127cKUngzNxKFyLQ4M9Mietege1KXUgTvuJ7kWsaCW69",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 5.699535,
+      "markouts": {
+        "m1": 1.290429,
+        "m5": 1.499119,
+        "m15": 1.739535,
+        "m60": 1.739535
+      }
+    },
+    {
+      "at": "2026-12-08T10:16:42Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.3301619626661956,
+      "priceAfter": 0.31866374989009827,
+      "intentId": "5d6dcd3dc70df8e39b0435b513af0eda40821668c25537c0ae0e868461d65667",
+      "signature": "5iRXQsA8JgLGQDkEWczYsJWA5jnVH8WFQXM95SXwLwGZt3bgUeu43DYUtbWZkRhNwWpfS7RPW37Uq4fWbyLDmWBn",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 5.802242,
+      "markouts": {
+        "m1": 1.032718,
+        "m5": 1.405745,
+        "m15": 1.840751,
+        "m60": 1.842242
+      }
+    },
+    {
+      "at": "2026-12-08T10:15:16Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.3415696379233308,
+      "priceAfter": 0.3301719453960331,
+      "intentId": "ec129456762be62e4fa09d726803e285d8f8ec4a57f2037f47627e854ac0f444",
+      "signature": "38WPL99Qy4kS15R5b5u2E2QjJ3X3sSwht8G4ao15cqnnEqJY3trkWhr8Hj5RogjJSpcX2cYec5DTfntZUN1HaEBA",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 5.902335,
+      "markouts": {
+        "m1": 1.190703,
+        "m5": 1.21604,
+        "m15": 1.925168,
+        "m60": 1.942335
+      }
+    },
+    {
+      "at": "2026-12-08T10:11:41Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.35232940033611676,
+      "priceAfter": 0.3415775424294703,
+      "intentId": "6400c5eae37a309ca8896d016dc9c21b140d35abbe526d841c2a44374f4622e4",
+      "signature": "vWEM56dZGfu4xrWKMMZL3mWy7et8UN7TerM6LQ9hDo2PJaA83KuPzY2Tt6mW5wXRTxp6iCqeedPoq7twgFnAByw",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.002527,
+      "markouts": {
+        "m1": 1.494194,
+        "m5": 0.961958,
+        "m15": 1.89625,
+        "m60": 2.042527
+      }
+    },
+    {
+      "at": "2026-12-08T10:09:23Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 1.193055,
+      "priceBefore": 0.31799129531222325,
+      "priceAfter": 0.31517938922036814,
+      "intentId": "0dc11801e5f45a9fba003d136640cf960fd9b234b637c27fe47543c3dfdf11af",
+      "signature": "3xrfs1jeFP6S1hZi1dhw4iE7JwQKjbCm6P2sp2U8tJYakh2ucr9XWP7WcUczoFTSt9m7tb66HBGAS76TKEJPzjP4",
+      "direction": "usdcToNo",
+      "amountIn": 1.193055
+    },
+    {
+      "at": "2026-12-08T10:09:23Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.32483321650933744,
+      "priceAfter": 0.31799129531222325,
+      "intentId": "b85fcf37abff2c7eedeec745cb1ba8f4f63f975ea4713b2c0b94c44cca7a4a5f",
+      "signature": "4fTzNkQrffmWpiAbEHLHgqRHJGJUUnXtNg9XJTEjBR8AsPCPBEWa6kvSKn5FkqDBpHdFQZ6JgfsSvDC8Eo2khYh9",
+      "direction": "yesToNo",
+      "amountIn": 2.806945
+    },
+    {
+      "at": "2026-12-08T10:09:16Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3348031505643454,
+      "priceAfter": 0.3248497868106863,
+      "intentId": "91b0342ba38140a59d369a77f98f0cd975a2c31d532fac7736f53f3b49762351",
+      "signature": "ivwB26xes26y8zRenkQeLX7ZAjxPFdj2T9n5aPH3SHYiMbyyuVjs47Q7LqCUVAcF6TzxeASJmWbQ6myXFijEvfj",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:09:08Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3450182831565507,
+      "priceAfter": 0.33482003226875257,
+      "intentId": "3174dd7669e2d3416f8f0d1889d66b0b52ff4434e620a1bd866b74c6a855b179",
+      "signature": "4eKr9KhBHHLkMumiWCdfGeuWmhmkPW8bsWb1c1kwNepg2gAB6WmAiF9u9ZXPpXNbqwR28fLAESJXLKPeztyh6Xrn",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:09:01Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3554846414763343,
+      "priceAfter": 0.3450320460012869,
+      "intentId": "84b37f5b843a7bad9c37346d7123e8baeafe1f29e29aa0c54194701440bd1232",
+      "signature": "4bsgNgW6jFfDkB6i9JJsvY8uk5DJm7x1qxKnmoKmexmCgPavZUnw5Eopyw7WNbwSoJCojvhjhgakDvmEYc5kHxwW",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:53Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.36620854584331297,
+      "priceAfter": 0.355498666155244,
+      "intentId": "9c138fe60fb9e641b29e08272f955fd710433c1c41a784e8db3cb57e1f1b1e8f",
+      "signature": "2WEoKxHKQLposFDk6Z16TRfME8Ji3Frr9BEFYgLGSARWpFwTTmBCWZhPPKkdTqwTS2fttnSaJrHTZpaQTXQuLNcD",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:46Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3772040142278594,
+      "priceAfter": 0.3662264470257407,
+      "intentId": "781ef62580ffcb46b2e78f3d8569e944d4780dc4527a2ec91b99b4e6bf7bf762",
+      "signature": "5AGTJwBNeiTrXcLvfSUbRi9R2offGAgHDhc1y8SufwC6wxFLFFy8K7nZKwMJakSAdRnX2QVPgdMe5J2Wo4RJmuTW",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:38Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.38847100203220547,
+      "priceAfter": 0.3772222629709559,
+      "intentId": "0bd7c648a7871319765cb1c2d242b5dd851a543c1174fb6e3d2fead00dfc7910",
+      "signature": "4knDkvESTMmqdYaUmqKB8NuCXRKcDSfdhqNXJEnbasdsCVChUU3k2oNXZthxU1J2cypR6KXgCn1Q1ZeUzXvX7XNW",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:30Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.40002073299437674,
+      "priceAfter": 0.38849334505254046,
+      "intentId": "51b565f7601d1898a51879918f22a8f000cbaccea2de5f861852044b30e04db2",
+      "signature": "2ek9W28DdvDehCc3SWR1WsKFGWnJLu6a7hAGHqZSjNFzmD9xjLkGRFQVVwc4mKRLERHu7Y2xTAQo7AFgmCJd4MYV",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:21Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.41185735408334667,
+      "priceAfter": 0.4000473040038357,
+      "intentId": "6c85ad5ff8a5e511c416aa15cb598aa21210be17485464b2a2950e4bc7411a9d",
+      "signature": "3MjhtKboUo7jEmtHw65kFgf9JZEhbQhxpStqHK5R1paDZqfPwUfDN4thwzGsiLbfpP1KhszBVWXubZHunoes6o3S",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:21Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.3626465628608733,
+      "priceAfter": 0.3523426168244818,
+      "intentId": "d67b2fb9a2927ba8abc8e1a08ec676c310edeb42ee54e272031463844fdeec9b",
+      "signature": "9yu1ZvPhGPWNTMUFAGSAPn5ZcUpYnFDesYM49yvexebhCbmjpaLDLTfj9mAk4T2qtjAnA5KgS78YzAPAAF5tNdu",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.100993,
+      "markouts": {
+        "m1": 1.264775,
+        "m5": 1.619008,
+        "m15": 1.707295,
+        "m60": 2.140993
+      }
+    },
+    {
+      "at": "2026-12-08T10:08:14Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3945033370522533,
+      "priceAfter": 0.41183526976381457,
+      "intentId": "e615c710cf78eed365cddc51d0d9eb194e692c43b05e6ce883ec5bf4784f0542",
+      "signature": "4jmXmdX1nZXPqQuG3HEtGezuiptR1eikSEJie92TGGrxWGqPDsxqDPJ7v5RdddQ2zLbLHu6HT8AXD8tN6twrZ66b",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:08:06Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.37661811909204806,
+      "priceAfter": 0.39447504493610575,
+      "intentId": "4cf3f81b3b41da2b7cdf9a48b79824f77d3dcde88c39a579fb5d5852a5c66407",
+      "signature": "2UxqvzopxdeF9rvk3DEXUDKCDrX9RHunr3c147fPCt72e7nBiNshyV1tmVN32c3m8z1WUPu3nKBeoLtTMFTiM4n1",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:07:59Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3581708210689096,
+      "priceAfter": 0.376589087069842,
+      "intentId": "0dd2c5d5c9c136a4afc77332c9009cc200f46be61a023ab40c5f8be897ec438d",
+      "signature": "23cyN7VZ5WCCqh2sqEUmxGkDhYFgh2YFs2typ84JKj4vJewViMjPG6Sk6HVT6V1t66cQ1Eqrn6HC7mXa3PNNaF9d",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:07:51Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.33913253753019923,
+      "priceAfter": 0.3581410221694584,
+      "intentId": "e614d938e469d0a93f17e3f23199e42c58a33c2eca404043202828cba95a84cc",
+      "signature": "yzyFtfGk9jHANmE8ap7wx9qAPEmxj3ekBAE7M4RgqXwvY7oAYGnPt7FDuCye9md1NZ7mQVjmLv4nk3bu9Fz8eQs",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:07:45Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3194699307388981,
+      "priceAfter": 0.3391202963591231,
+      "intentId": "826af0ff32d4b1611a9fbac5b2ecb4ddf467843477eb8038993a5903880d3915",
+      "signature": "4DCvLHVvP6BWjWwaPEmdyEg67LC1j6oznwHXvoNz5HmtmMGZo4evqCjyVcYpXV8kaU38NNxw6rF5zhSiv9mWaoMK",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:05:36Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3218987615193251,
+      "priceAfter": 0.31947347648580926,
+      "intentId": "c216212c5afdaa72513d6dee2020fa78b9369b3b4d6e1ffe4dd0c23378a6154d",
+      "signature": "53VXpFzfBDDK2wU42fJH36bE2BjL4gVZDGD3PDW5Y4chXCH4hkBnxWYafeKThQqvyq64fENaBQHjmcWPhx3H1y1e",
+      "direction": "yesToNo",
+      "amountIn": 1.070842
+    },
+    {
+      "at": "2026-12-08T10:05:26Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3310793059440314,
+      "priceAfter": 0.3219013945592518,
+      "intentId": "d2631a6d50aa46c255b731704d4f2d933d7faf20dd00db0226f227d3161f8210",
+      "signature": "5YgJqoZsnLL4nsUyq48tJtMnaSXDPgfzDNmrRKgY7TkBLsbxYQcrMAaC8NyFxePAMGzAe5FDhkk3RQ2cZLq6QSSo",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:05:06Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.34044623980241084,
+      "priceAfter": 0.3310899641775462,
+      "intentId": "ec50d7ec20f10f52f8542ea991250350005544a3ce55db7f42ff256d61cdc51b",
+      "signature": "49yyx2dpKS6aoV2yYFUP3XXJqA9EFKubKZeND3BWFE5Ww1TMxQRdBeZy7g9GAJJPBHac9ZpvGHx5TmiqnM5phNuR",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:05:00Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.35002808860293766,
+      "priceAfter": 0.3404516577985122,
+      "intentId": "10604daf17e48a177bdc59a0189b7d553c6aefcc1e4075b69162c412b8a4cd95",
+      "signature": "41AzPHyfgZ6bncSfVaSku3b68SLb1UjszMZXgSPGSkVvCSqiEq1yavNSQoMmq6XxnoRqxpJ3iaqXqLhFc5APeLcX",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:04:31Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3597707186531672,
+      "priceAfter": 0.35003350452313187,
+      "intentId": "12e614ecefa33d24f57ef1ee03e85475632d6a7ee495946a7beecb1a8328f15e",
+      "signature": "qvUYL3awnZLxZhKJEFTKhMzftrZnjDU3SGtFaZBEtEzakAB746hWRnL4h9bGEdFibz6FMefodASBosXDhAJQNND",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:04:15Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.36971611119241427,
+      "priceAfter": 0.3597789500714717,
+      "intentId": "8208490cf51de8526cacfd0833a47ff121bad622761fcb5eab20a51d841f9b4c",
+      "signature": "4CtttLUjj7BFbhbuhYHyW9UEG4rtWGHvAQYWdJuFRL3HW4xQXywDujmBJZuhYAavVH8RAS8uxGkunN9zkPtNB39x",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:59Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.37987142292316967,
+      "priceAfter": 0.3697300178499568,
+      "intentId": "aea9c7c5a9b6d256c22f04913cf4ac568e87f950da146c15c462b9754e51f635",
+      "signature": "MXBs9sQnGY26EmrVRxhMH8o5MLcY5HzgEuDjDVmHaFti74SC5ExBqTrCCvD5Rarv2QSQgt9j1SfacRzMS7xeMuz",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:51Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "NO",
+      "usdcIn": 0,
+      "priceBefore": 0.3902587561878092,
+      "priceAfter": 0.37988558671721984,
+      "intentId": "b982079317011d4e771779fc5a8658bc7038c9b79f6912fc28f0b75d265dfe83",
+      "signature": "SttZF56EbCjTPEuc2o1Ez5AL3nRSmP8BuAjoU55dLPDtS3y9eJ2sY1f4T1UQAwYHCi4DYeHQxjvWGzs15Wqk8Ai",
+      "direction": "yesToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:44Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.37361205435387423,
+      "priceAfter": 0.3902407288729581,
+      "intentId": "9e25c2b60dde5d4da704ba7b17317fc4e6e950d8a5dd6373f910ef9744020b85",
+      "signature": "23LtKzjuoLA9hChwGqRkKneTKic9UGZ1tjadNYYVQKhPNoYwNbUyT75h3ZJ4pgL2qkV4iUX1PNPkrzVdqnWbRSKr",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:36Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3564770548999779,
+      "priceAfter": 0.3735889606067891,
+      "intentId": "f36f84b3f41de23f5fa11cbec9f6ac8ce219fe86e2a260a1cc7bf8ffe02d9264",
+      "signature": "5WgUnyHZXkVPLyfUNKGiKwpTfKBqJy8JgBYyzqZmedZ5Xp17ne8qaW3PRsFDLrn3pKBzcCR7rfJfEKgGgQwHWUS6",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:29Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3388252811197474,
+      "priceAfter": 0.35645336108924486,
+      "intentId": "da0e0c435ba5e3b60934e88a63c08cca535d774bea22a83efbe9a4a1e6514459",
+      "signature": "Z9U7kSbyeBARzGWjUdjUNLvE4hdzidMjnpP7mpznyCWAo2azXDaNwL8mtBDpHbXZtggynJz3tn3BN2nzBp65Eyn",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:03:21Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Scripted fault",
+      "side": "YES",
+      "usdcIn": 0,
+      "priceBefore": 0.3206294061187939,
+      "priceAfter": 0.33880095958291984,
+      "intentId": "92db8258c0997db4cbdbc14691d84ff3b62a5b7df7eac7d96a8909e6d3b4374c",
+      "signature": "4Js1Do9dygyiVJi4ffXnAdDZ7JDWFLLnTrnU7hR1FfvtGNU9bqaHuQpbTtEVvbPn8uWwr33GnUJok9oZdLqTj3Hr",
+      "direction": "noToYes",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T10:02:56Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.37225104225815353,
+      "priceAfter": 0.36265162924013983,
+      "intentId": "09a555dc393ad484dc8b9c33bd57d72699949cd1777c587d0983f40989766f6f",
+      "signature": "4nj1M1VDLjsuP3R2uyhX9dvjkb8JbBfEMmipTWSWDgDsviGHxMg2fFQJzKZfepGEJRLPWVkXKxUS2SiVq9C1WVMk",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.197079,
+      "markouts": {
+        "m1": 1.070292,
+        "m5": 0.581638,
+        "m15": 1.371638,
+        "m60": 2.237079
+      }
+    },
+    {
+      "at": "2026-12-08T10:00:36Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.3817403868597071,
+      "priceAfter": 0.37226272600185334,
+      "intentId": "ad333764bdc475d82a54ee7cb246a91ed03fb9f9d04f0fa8cad229eeca16d687",
+      "signature": "67L3d5tN3NmuHnphYYjvTa65LYs2DeiS7rMwipc121xbpMjA7zDqdHkTqxgYAjA3kYFLarqn6fc7gzUVvvkq5A7i",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.292049,
+      "markouts": {
+        "m1": 1.653699,
+        "m5": 1.367677,
+        "m15": 1.532131,
+        "m60": 2.332049
+      }
+    },
+    {
+      "at": "2026-12-08T09:57:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.42473128840246155,
+      "priceAfter": 0.41725574443251395,
+      "intentId": "fc9bc2d2866cd6119ad89329f7dfd5c936459d0f81445973247cbe1d9236fa0c",
+      "signature": "t9of7hD4nE7ZmnmwUzXga91VafiqPSpQWtmiKUCeZjvPY7GLAhj8CNrTT7Mw4XXNR5iKhTvEznC4L3cRZ6dS5Yf",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:57:00Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.32651631972071166,
+      "priceAfter": 0.3206359755080943,
+      "intentId": "6b3bdee988b012ec9583ba13c08e985ef057cf571425595e526a0b93802e1d34",
+      "signature": "Qsr5eQ9SxuVSQMDpaVMKKA5VDL9a6NePE2x2oTh4U4qGE2Zfjozr96HGBjE5CkJoi4KQMMtgb2zRMuScsfCH85u",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:57:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.38863172805827434,
+      "priceAfter": 0.38174344215417966,
+      "intentId": "1ca78fa9f77c101446b812f88a7cd5c22424d93596b603abcaaf1c38bf21e39a",
+      "signature": "sPhQpPSMGZZZa9WxDUirUBNET87m1e92wm3UT76ooBXAD4HMsWfXLjjni8nNZuRt3JrPtqw6ZdvjgsU4ECXnSm3",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:56:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.43224825426360375,
+      "priceAfter": 0.42474765257096936,
+      "intentId": "d01263064a5b5859ef9821ce71815b76b0b6ab48a0b274a3a9b471710bbb2088",
+      "signature": "5TKEq6pudBwATv44Lm5n5zXk3ESC6thzperjebyB4oK7oQ1QADYbybpiY8yEM2YQswL9XdJRVsR9UrXQDxXwnE2E",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:56:00Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.33242330586431534,
+      "priceAfter": 0.3265265952486439,
+      "intentId": "795a839b63924708218969ca0de2c7c2dbb02e8313bad90c42bb4c8de863a07d",
+      "signature": "2fRjEtbti5VyLfks3xrXXoeTAmQNyagamsBiya3m3dVLm4oasiHoERhsnQSqYqhRJ7UDS5vjUNppUfZ8GGKV8H2w",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:56:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.3955455649889907,
+      "priceAfter": 0.38863621945568094,
+      "intentId": "81c63eda53996848caa3ad38b574371ad988540f4195b4687c4fa374951a613d",
+      "signature": "Hnk6djSq1WjJHSEWrfyeQjs4iEkQbCcU3j34ysrU2dpGE7agYWwpm8BRSsmzxchJmSsvLrrgGkTA289D8tLuTww",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:55:00Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.3383576253019386,
+      "priceAfter": 0.33244345140772735,
+      "intentId": "50ba843e8a999ebbb9214643d8b20ab34b82dda0800c0aeb9a418dc74911aeca",
+      "signature": "2bxAz5svA8W6RMx5ixLMrAU9PNdPULsHN3ZwpHK2bYofNYwZvXVj39yEBqRxyrXJtn9Dw3SZq341Gv1MqJi54zR4",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:55:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4397833383652353,
+      "priceAfter": 0.4322562445122075,
+      "intentId": "b2a6ad283486dc490984cc4db0c665da2580d66aea0d5f5d2da19e51568df6ca",
+      "signature": "4Ee1tpq746pMzJQusdvqRLudjU3cHJzaZW6fYHDGS9U8upWFC2kWYCEZxHzFD2NHxDuEGJ5GCVUJXhJaiGWWJXzC",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:55:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4024801697253788,
+      "priceAfter": 0.39554848661109554,
+      "intentId": "d83544d3d1c9496508015b4c1660af6a56bdbdf2413d1cb687661962daf44cad",
+      "signature": "49SWAsiuwD643Jn9vLbT2Wc6WzsLBgCXdY3VBqvCHaHVSGMdNNKfnje5md1LvZ6RYqmWperXNdvtqHqfxf4t7PgR",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:54:57Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.41189430491684104,
+      "priceAfter": 0.40248214295063545,
+      "intentId": "8cc915a989082bcb384a811f4b8d373dd252c14bb40ced7865e9ff29e057b5c5",
+      "signature": "FkJG6qZcNdNmKkBu3e8t2USW5oPV8F7pZHk5MniMDxvu3tMqapiSkaHuWFzKpMbhrUdd37wvHBzf5Q44tj5rH7C",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.612509,
+      "markouts": {
+        "m1": 1.498194,
+        "m5": 1.868865,
+        "m15": 1.578182,
+        "m60": 2.652509
+      }
+    },
+    {
+      "at": "2026-12-08T09:54:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.44735265867046764,
+      "priceAfter": 0.4397974335824131,
+      "intentId": "25ea149cdabb639d12636989ff6586c793c27a8c0c42f1b3fdf5d2c6a23178e7",
+      "signature": "3EMVtSGyXpJdDUnq4uZse8AphnaunPWxPcTDrfGtM1SRwncctakGDiH9utZzEh5NeKBmrMm1E7on6L62vb9zPTZR",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:54:00Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.3442960639544096,
+      "priceAfter": 0.33836374574445555,
+      "intentId": "d00e4012ee46163ebd8d546d525f55a8fae3506abaca65544376ab5b00de0751",
+      "signature": "4EDTFrfmNm4Mw8pfV92YYe4TVVCCmD8CkN4XrmJVA4LBuUVH25x8jdGWSiLSjermu5RRXzWNuPxDHEdPm5ZbnUK5",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:54:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4190044796015264,
+      "priceAfter": 0.41189723464617545,
+      "intentId": "b7417a59f0862e0553bceb37c11d90559c068842b13b6a3ff4d60f59775112e8",
+      "signature": "b5Eg1h7hzBwWSdUTfT6UitD7cGXjcUviij9G2medtnXsUBp46TeWw1szpEF77RXwPbRFcg6dzgBsAuykJuZBF6Y",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:53:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4549497668483134,
+      "priceAfter": 0.4473649291232373,
+      "intentId": "a8b7675532731b7125981a109dc8ac3841233f77b0682498721a318ca8c0f396",
+      "signature": "37TC2Q8sJ74s3swVt4V9BC4X6XcH8to49n9XzDXMCifUHWmPjHvQNsbouQuhWFVyu7zE9zLtpxRD9VvaHB373bu3",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:53:00Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.3502533829881438,
+      "priceAfter": 0.344302051645769,
+      "intentId": "ea2d87f1b66b2a815c58d1cbfdfe05e11c9d923debef5b73dbb3110bb5f72ff8",
+      "signature": "3Gf7Z4jVLCmxZttmgdHEGuiZfYkM1s3QigAeohCF1wCJ8tuREpsVRhdcFwoRBsWjwzV3fDs4xSQrjWqpzDuZ4RUD",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:53:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.42614052422635246,
+      "priceAfter": 0.41900735240026155,
+      "intentId": "e9fc48c18afe20fc7b7352298cf82c3353269c0c59921ffbdeec9218522e68fb",
+      "signature": "2FZetgNaeVxExvpKgFjF9wa58wJuHqiHqpAMcbQNEBqeocfwtzBr4mQQ7UwnAE4W2asnXX8eXHy7JH3zJWQijP41",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:52:31Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4357768505951827,
+      "priceAfter": 0.4261443547071221,
+      "intentId": "063e3d82dbab19d0b4414fea3c1e392bb852b8fa461d28060a419842ee65e21b",
+      "signature": "2tXoNH8EBNUznRY4gdTSemRveBMhJmGtqH8QfHfJEwDKV68oQCsWDkvVmkdxijvWRS8qc2UGq5eAKZvvK1XwvzjK",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 6.88875,
+      "markouts": {
+        "m1": 1.45378,
+        "m5": 1.741147,
+        "m15": 1.745454,
+        "m60": 2.92875
+      }
+    },
+    {
+      "at": "2026-12-08T09:52:18Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.35624847238437857,
+      "priceAfter": 0.35025573643225066,
+      "intentId": "2d7009056184eb3a0aa020522f459855c481d99ba2cc1ba0f346db1adc545420",
+      "signature": "4GouS1hwxuVqE2MV9MaYYFp194AtNnSJZGj2XXYE9er1QeN8q5b49uyrkL3vKa3CCoaUy1sj9gHKgCZsVKqczr7u",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:52:04Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4625792626631889,
+      "priceAfter": 0.45495729896006426,
+      "intentId": "b6689e601662fd90dd40f4ffd1924c498f2e2aacf3c54695a335f2610ac35d77",
+      "signature": "2PvJzE8LYiFDzN8kvZAKYBZuYoAXbDpPMLExiDVujmLeXE7U8bRgrTnZU1YeaFvweqvk1d9PYHzm2sfBieApapXk",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:52:04Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.44309971749085175,
+      "priceAfter": 0.435779741758913,
+      "intentId": "b92d6814e8b9ba9cd8f095bbac0e14879f1370cd1c9a44230aae9ad39dd750a0",
+      "signature": "2FDGnKu8Km4gns9ANHsWd6BCNBvjLkiCW4cQyMZHUBHiHo6T9Q5idsfCjczdKX5cD4xPCtoikPnhbKvkqCjpAXR4",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:51:57Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.3623107331879871,
+      "priceAfter": 0.3562508312222188,
+      "intentId": "b01d7b3bd3bbe6f4a9f0e8058e8ae41a75648a9f1f28d1dac4907c312444b2ef",
+      "signature": "4v83QcTt2zRAU9TXQA8Vh8aGLmXDb2q4n4mXyr5Z2xEf5mTJW59qTc4fd7B9fZ39p3R8uwEg5gAUCtaLPh3JCrci",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:51:00Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4702350920303725,
+      "priceAfter": 0.46258663367774827,
+      "intentId": "2bc135cd3b52982d8c360f0b441607561f94d4ea0bc5bc8cee81d664c8e15ab6",
+      "signature": "5jZntnJgYAbMaXR8TYYogVqiJsGiANcbqbQrDr5Zp6S5WLQBAChs9sTML7kjC2NeGQDCcJ7KNnGmPgMh5bmVJfrp",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:51:00Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.45044650096661243,
+      "priceAfter": 0.4431025490939505,
+      "intentId": "32948961e2da67d57b03de657045130af47b9b3540636c7f49725372c6d2b2ea",
+      "signature": "3zK25ZdyRWNzP6GTM8jb94smnF7sSFzGh24y9Lh5JsnM9YLdTo7eq7RGFXCkqZ42rCs5H3Jom8ANvFC7mwYvLbEX",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:50:41Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.37042023581727196,
+      "priceAfter": 0.36231688680218466,
+      "intentId": "dff685e895897d2a653129816228d6635f444f7c4b706f4b09abce69d4cdfd02",
+      "signature": "4SsMc9o2vtgQ5hUnYffjRQFiH359qdv47mQiNoFDJPtf7wk6JvpF1Cq5RVDu9CsiiPQGQ6fg7WAjycBAxnoDkmyq",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:50:33Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.37868544102206025,
+      "priceAfter": 0.37042963061813816,
+      "intentId": "35b16e01be1571c7aeeca7ae424d510ec61f2d6812881e832e77bc41345bcfad",
+      "signature": "4NWXbgK4BAp9yyP7efjKYfqtmm1anueFLqMToyFXJDtPZsfdcJkqTzss3NpRTStVFGCBuC8Jd5fkf8N7rMmaGPxQ",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:50:22Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.38709987922916395,
+      "priceAfter": 0.3786933745427519,
+      "intentId": "ef11d79f3cee859aa3f4384fade06ec94c320955b8fb37d3b6306d671bdfe0f0",
+      "signature": "4A3U8HPub8jvEokfGigBoHXMwM526T3GnKZ7RoTjtMZv22f76dG1xZqJ58Yo3djyK2Mxtsz52LDz5heQwhEnyi3V",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:50:05Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.39567474713139783,
+      "priceAfter": 0.38712405306871106,
+      "intentId": "0d059ca37cee8329091c0946fdf2bf937ae20a9be0613c649d99e907f2fff037",
+      "signature": "4BVkbRkJawzPnpXu76PBXJjhUA2f1g5oXjR7BcBxeAR7K2fke57RaEgSPWweoZjtdBdJAwjunY7drRJPhwNkm8pt",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:50:05Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4779380151092484,
+      "priceAfter": 0.4702481607150301,
+      "intentId": "209bf7c854ade752a8f731c4bdc7cc52b2af5b91bacff6e090e42cd66b44a8ac",
+      "signature": "4sJbjGWd492ZaE7SJACzp258rcQJtvgsvvTUmaTyvHahATxQWT7c8fYnbCCwnRFPLB76F5qkRhvK199t183z2jo3",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:50:05Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.40220841287588255,
+      "priceAfter": 0.39568088330407636,
+      "intentId": "6627e59ed45854eb387ea619ceceae092b9b00c1cf7af13361c9745f6cb285a1",
+      "signature": "4jwSXCk2rtKsbPWJL3KghcciNDdSsTbbmPGdoFQHiMiR5xeQDnJhGDy2DciAi8Mdz4kWwWHxNYSNTxXmfV2SpM47",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:50:05Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.457831338579217,
+      "priceAfter": 0.45044928978482435,
+      "intentId": "0e9564b250cb582c8d92bbd37bc57c06707bc145f4d4d473c7b28d91a87e8982",
+      "signature": "vKGBGi4NPezhpQG5ACS4zDA5Q5JatVzdeS4LxtL5sQvFNLqDXt6NZEwcMyTXdev9JFBfEcRGr4eW9axFVvgDgTy",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:49:58Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.41106264084344196,
+      "priceAfter": 0.402215035600846,
+      "intentId": "1702c19ef391488898ba63b0a69a8e456e97e3673d13be2d81b350cc1c043d68",
+      "signature": "48WR1nMr41YGW4e9C8nWp6V5kAg1UHeiU53yHcY2eUtwH3LVqz4i4Wut6rDYZb3rQo23zdZ2vTPjF4dRFNPfRM1H",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:48Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.42008860524057917,
+      "priceAfter": 0.4110761172461921,
+      "intentId": "6bab8b7ff33c9a24d41fff06b05f9774a6396141723aacf9488846d2d494a50d",
+      "signature": "29ke6JgnM2by7LpKt9L9sqDGuWJEFDj4iUvWRJEGPpUNecPXBNtcQ7Xe5HUNHmpFecdujgMzF2zYnLkLmnMcgF17",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:48Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4678314312012376,
+      "priceAfter": 0.4578388123703998,
+      "intentId": "07b767d7d2fef64686d3b75738420078b2b3f401a788ace1e626067461e932cc",
+      "signature": "5Jts7VmiFG6yt4peQzHSNFMCM1ebDxjTz6vN79Y4rm1mxMbQWibhTf3ZDLwBkoLJKqJqyHpAsCxeQDt9rSy9mowt",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 7.297493,
+      "markouts": {
+        "m1": 0.789312,
+        "m5": 2.029986,
+        "m15": 1.910158,
+        "m60": 3.337493
+      }
+    },
+    {
+      "at": "2026-12-08T09:49:41Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.42928330417197474,
+      "priceAfter": 0.42009716184009965,
+      "intentId": "a242d5ff98c43b8aa79718b9f2b2a8c42eff3bf771db08c523c6627a982e7df2",
+      "signature": "A9Dz9BjggFnnfgbpbN7uPso95wskmVdcwqSibjivMpupV3xWqzBLgimfQiipwU4kSMZn1nYXxq7Sa7wpv2fMxQv",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:34Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4386558935275553,
+      "priceAfter": 0.42929200807481627,
+      "intentId": "4dae2d56e27c26bd4d0342da820fd0210e52996db3f91b7115da078db8c03de2",
+      "signature": "2FqRGmZ6w7Lvmavu4WTT1DxSG7EQhvb6XdBb4t7co98xWcztHBrTbf1XxVh2BPcqyVBffwr5JCHFA9oYuwG6YxnK",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:25Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4482052402893177,
+      "priceAfter": 0.43866296731731735,
+      "intentId": "f37951d41f57502a3fa3382ae65481eb489e5daefbc377edff07abef6e37bc24",
+      "signature": "2EU8UUZQN3MGQAZK5Vbn4jYQAzi3HeHBWJ4g7qa4PCrY1gRcbA4CK6uTmigzaeM3khEsCpvK3e1SFEh6XeV35LuS",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:18Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.45794106699703796,
+      "priceAfter": 0.44821243561377133,
+      "intentId": "7d4253999a36db40d5052b71933559904746f1d64996fe83eff681dba656da4d",
+      "signature": "2BFgYUCb7CjFDSqcayqeF2Qj5bPPRMASP8DNuWrNm3pe5AAeDxWK79mPFq6E5AJvTf1U2tFAHGG9uNw1P7kq7CPw",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:01Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.46786997286163295,
+      "priceAfter": 0.45796841857090853,
+      "intentId": "eb5857c8296bfb22f1d99a9fbf21ab0ba0e958be43d6f32f629324d10e445096",
+      "signature": "3UjBGttNsQ5wZgfxPzz9rrnTRxLy539fMqSFBHm48VXiE2GTYBRE6qarzRtTgEGn5WjPKzHUnqay7xis2PsBQBd7",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    },
+    {
+      "at": "2026-12-08T09:49:01Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4856689487994625,
+      "priceAfter": 0.47794939545402604,
+      "intentId": "56a73f32792f785477fb67d43d62d114c91e2bcc3cb34993d885566342d3db03",
+      "signature": "3SJNac3gzLNhFD6LXHoZ9TibdTjneGm7NhJwaDDUtDrQUx9sHfN2UMzXrWedWZ1nH2TVfu59cZNt9degQ2rShFXN",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:49:01Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.47543967842009077,
+      "priceAfter": 0.4678769401615812,
+      "intentId": "70ee2768100dea73b08ce66d230a18356b27022043792835620ca17907243477",
+      "signature": "4rBWZTzgCfYbHvQNSiBzHrc5DEgtdAPRQWVfsTeqtz63gzuXxyvGF6mcLUmYVgpdXMM3P6b36g2rSAigSWNL3vrN",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:49:01Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4754004640252658,
+      "priceAfter": 0.4678342214307356,
+      "intentId": "c65002192c042b30e765de29f30f5e769554fdca73b2b798136fbafe415025bc",
+      "signature": "3tLDvdwTWqi4gft6e76XjUkBFVi9bJJyEdYMaYwUrvoqAfMxXV5rnxN9JyXBHiR8GmCnxvPtzXb5BYpd3iQUxBjt",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:48:44Z",
+      "pool": "mercatrix",
+      "actor": "Mercatrix",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4856718800787493,
+      "priceAfter": 0.4754285753285857,
+      "intentId": "52bc2103fc9e940abeb4017ec9a9a52529d73fff1082e5982d586fcac162e77b",
+      "signature": "37adoBjoQkyN34113iGLjzrZn65kjMCsXHKuTPr7iamABnmbknABPpt1h9rYaiJich2dDyA2t25QtuURgUie8bJY",
+      "direction": "usdcToNo",
+      "amountIn": 4,
+      "tokensOut": 7.546239,
+      "markouts": {
+        "m1": 1.096381,
+        "m5": 1.976185,
+        "m15": 1.828346,
+        "m60": 3.586239
+      }
+    },
+    {
+      "at": "2026-12-08T09:48:44Z",
+      "pool": "seeded",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4935000000000067,
+      "priceAfter": 0.4856818336559748,
+      "intentId": "982a9f1a8b6b06114d7c5e62e8052f027c2c70f6ae1afae0a4a0b650bc0913c3",
+      "signature": "1KZt7bT16hfdrtsPV9mamkVdbPe64WbNYQLyoD2ww6MEid5fYxu7yDs6AM33bsEuNJLJ8EjhSRaL8HjhMndQrAZ",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:48:44Z",
+      "pool": "naive",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.483105028102975,
+      "priceAfter": 0.4754466874622146,
+      "intentId": "ae265e3a7f55bae65b4a9ce715d8712b1d8e91638c75d2d96409aca34ae9c6d7",
+      "signature": "3U8bi2PgiAeESBn2eoZz4aHVrQsqPcesCM8toEA9VEwoxzg6vxcLHjoYKS32WKmfBBKhjCuW92yyF4qj8v1tny6F",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:48:44Z",
+      "pool": "mercatrix",
+      "actor": "Scripted trader",
+      "label": "Scripted trader",
+      "side": "NO",
+      "usdcIn": 3,
+      "priceBefore": 0.4935000000000067,
+      "priceAfter": 0.4856747417163108,
+      "intentId": "9959433345ed2fd271f51542eaf3c6da29817846c5e309653e7dc1e60368a683",
+      "signature": "43x5TZRUVwVX118BJ7BLZouK5KskQkNb9xSDrE3CohYHrkCw4taFYU7Le6P7vrzyujsuvJYZ28uuUZAosTXDH5EC",
+      "direction": "usdcToNo",
+      "amountIn": 3
+    },
+    {
+      "at": "2026-12-08T09:48:36Z",
+      "pool": "naive",
+      "actor": "Naive script",
+      "label": "Devnet",
+      "side": "NO",
+      "usdcIn": 4,
+      "priceBefore": 0.4935000000000067,
+      "priceAfter": 0.48311447470377494,
+      "intentId": "281c41aeedbc262774de547778fde50ce66b0b311546364ba2e5b433048bd82e",
+      "signature": "PG8ZbdBokEAePETgJa694ZZD74VpNYzsXsgm1BjQSE1Wcj8qAsychXM8h7xpDcKumCq6nEPnmaFdRu2ptmND8U6",
+      "direction": "usdcToNo",
+      "amountIn": 4
+    }
+  ],
+  "fault": {
+    "source": "coinbase",
+    "size": 0.005,
+    "from": "2026-12-08T10:03:20Z",
+    "to": "2026-12-08T10:08:20Z",
+    "label": "Scripted fault"
+  },
+  "burner": {
+    "pool": "mercatrix",
+    "visitorTrades": {
+      "value": 0,
+      "label": "Devnet"
+    },
+    "lastVisitorSignature": null,
+    "enabled": false,
+    "disabledReason": "Market resolved: swaps are closed."
+  },
+  "commit": {
+    "hash": "sha256:28aeb1f11e35599be88596d57d159ee7c48a14683bb531ca4e445f6be473f3ef",
+    "writtenAt": "2026-12-08T09:48:21Z",
+    "beforeCreate": true,
+    "record": {
+      "asset": "BTC",
+      "strike": 47780,
+      "endTs": 1796726040,
+      "fair": 0.4935417376896543,
+      "uncertainty": 0.01115693183651487,
+      "sigmaAnnual": 0.6099550598794573,
+      "spot": {
+        "coinbase": 47776.15,
+        "kraken": 47776.6
+      },
+      "at": "2026-12-08T09:48:20Z"
+    },
+    "score": {
+      "outcome": "NO"
+    }
+  },
+  "settlement": {
+    "status": "resolved",
+    "outcome": "NO",
+    "resolvedBy": "the market creator (Mercatrix wallet), from saved spot samples",
+    "at": "2026-12-08T10:34:15Z",
+    "window": {
+      "start": "2026-12-08T10:33:00Z",
+      "end": "2026-12-08T10:34:00Z"
+    },
+    "averages": [
+      {
+        "source": "coinbase",
+        "average": {
+          "value": 47519.56,
+          "label": "Live"
+        },
+        "samples": 13,
+        "candle": {
+          "low": 47508.56,
+          "high": 47534.66,
+          "url": "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-08T10:32:00Z&end=2026-12-08T10:35:00Z"
+        }
+      },
+      {
+        "source": "kraken",
+        "average": {
+          "value": 47523.158333,
+          "label": "Live"
+        },
+        "samples": 12,
+        "candle": {
+          "low": 47512.5,
+          "high": 47543.9,
+          "url": "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=1796725920"
+        }
+      }
+    ],
+    "method": "spot-60s-average",
+    "sources": [
+      {
+        "source": "coinbase",
+        "value": {
+          "value": 47519.56,
+          "label": "Live"
+        },
+        "kind": "60 s average",
+        "samples": 13,
+        "candle": {
+          "low": 47508.56,
+          "high": 47534.66,
+          "url": "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-08T10:32:00Z&end=2026-12-08T10:35:00Z"
+        }
+      },
+      {
+        "source": "kraken",
+        "value": {
+          "value": 47523.158333,
+          "label": "Live"
+        },
+        "kind": "60 s average",
+        "samples": 12,
+        "candle": {
+          "low": 47512.5,
+          "high": 47543.9,
+          "url": "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=1796725920"
+        }
+      }
+    ],
+    "mean": {
+      "value": 47521.359167,
+      "label": "Live"
+    },
+    "sourcesAgree": true,
+    "attempts": 1,
+    "rule": "YES if the mean of the Coinbase and Kraken 60-second spot averages before endTs is at or above the strike. Each average must lie inside that exchange's 1-minute candle for the same minute. If the two averages differ by more than 0.2%, retry once after 1 minute, then do not resolve.",
+    "heldReason": null,
+    "samplesFile": "settlement-samples.json",
+    "resolveSignatures": {
+      "mercatrix": "56YBJN9wyCyXZ9nyp7d6hsk9ER1EybcqQ88XCoUYwx5pTZbJuPXqXaQmnytr4hTTTW2urC5BJUkt7WvQYDxcNJUg",
+      "naive": "3erfFCMspChti1WRmiCrfrLM9T7d64tgvM9LKzisvXpM7c77zcuS4nGYubswm1VfsPuG4WsRXvnqAa7onTG7HXej",
+      "seeded": "3eAsRFkLE2fJg3JazgFVzrxvBL625Yx9AKqBFKz72v2kSq1UqxyfJGxhPnsChys1Wg4KmCSNp1VAQ41EQBPwsN5v"
+    },
+    "claimSignatures": {
+      "mercatrix": [
+        "2GMwDZJW3AoishoSNj81zU6KgoYmn1mZ9u6kjtwampnMdMBwqSPjWDdB4T1nVzDiqF2LsYevspiKLprhRpNP5bQc",
+        "2QcVFw1Y9xM2UVHHDAdh13i3M9VSGqR5Sm7VGwfAZfTdYwuTkJWEuNoFASubMPaQVoW2J5RRnyf1BxEarxchpZGh"
+      ],
+      "naive": [
+        "2bCc9TgkMkzd8u1RW4q37jdKhJpLM73NHPnfZYeb1qGThxTgWm1DUeDFeXbuJHR9MVCi4pU4bH1aLaRkQTp5w57A",
+        "4zLF2CbMKE4WHtSkAf39zox6g4qkbAFgs8sWU8B5vL4vdmfQYSPANPxzfRfGQa4NH9EguSeEQzLzztUZ8PCtLQfd"
+      ],
+      "seeded": [
+        "27KvgnVo6f88eePwhXWdWCobZ1qfGgeU8vH3GLKdCn5bTD3pfEE1neuD8HoLJcr6EnyXVjh3rQACGAz2u7Rxd5Dm",
+        "3gGYNRti2zg823Beo2g71UcPRK6VbvBRCWSTSyjWei59aWL4KVpfFe5wFm7pVmZutR36zeLCMjRYgnkLPoYTeky5"
+      ]
+    },
+    "walletCheck": {
+      "walletChange": {
+        "value": -65.138792,
+        "label": "Devnet"
+      },
+      "ownChange": {
+        "value": -65.138792,
+        "label": "Devnet"
+      },
+      "ownSignatures": 93,
+      "creatorTotal": {
+        "value": -65.138792,
+        "label": "Devnet"
+      },
+      "diff": 0,
+      "ok": true
+    }
+  }
+}

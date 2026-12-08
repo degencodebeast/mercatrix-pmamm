@@ -4,6 +4,7 @@ const { AnchorProvider, utils } = require("@anchor-lang/core");
 const { PmAmmClient, decodeName } = require("@pm-amm/sdk");
 const { i80f48ToNumber } = require("@pm-amm/sdk/math");
 const { quoteSwap } = require("./curve.cjs");
+const { lpTokensRaw } = require("./accounting.cjs");
 const { FINAL } = require("./intents.cjs");
 const { FALLBACK_URL, isDevnetHttps } = require("./server/_lib/devnet-host.cjs");
 
@@ -90,8 +91,10 @@ function createChain({
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   publicConnection = () => new Connection(FALLBACK_URL, "confirmed"),
   signaturePage = 1000,
+  historyPauseMs = 0,
 }) {
   assertDevnetUrl(connection.rpcEndpoint);
+  assertDevnetUrl(historyConnection.rpcEndpoint);
   const sdk = client ?? PmAmmClient.fromProvider(new AnchorProvider(connection, signer, { commitment: "confirmed" }), PROGRAM_ID, USDC_MINT);
 
   let genesis = null;
@@ -115,11 +118,24 @@ function createChain({
   };
 
   let fallback = null;
+  const isRateLimit = (e) => /429|too many requests/i.test(String(e?.message ?? e));
   const withHistory = async (fn) => {
-    try { return await fn(historyConnection); } catch (e) {
-      if (!isNoHistory(e)) throw e;
-      fallback ??= publicConnection();
-      return fn(fallback);
+    let useFallback = false;
+    for (let i = 1; ; i++) {
+      try {
+        if (!useFallback) {
+          try { return await fn(historyConnection); } catch (e) {
+            if (!isNoHistory(e)) throw e;
+            useFallback = true;
+          }
+        }
+        fallback ??= publicConnection();
+        return await fn(fallback);
+      } catch (e) {
+        if (!isRateLimit(e) || i >= 10) throw e;
+        if (i >= 2) useFallback = true;
+        await sleep(Math.min(3000 * i, 20_000));
+      }
     }
   };
 
@@ -217,11 +233,16 @@ function createChain({
       const market = new PublicKey(pda);
       const m = await sdk.fetchMarket(market);
       if (!m) throw new ChainError("chain: market not found");
-      const supply = (mint) => connection.getTokenSupply(mint, "confirmed").then((r) => Number(r.value.amount));
+      const pos = await sdk.fetchLpPosition(market, owner);
+      const lp = (cum, checkpoint, excess, reserve) => (pos ? lpTokensRaw({
+        cumPerShare: cum.toString(), checkpoint: checkpoint.toString(), shares: pos.shares.toString(), totalShares: m.totalLpShares.toString(),
+        excess: excess.toString(), reserve: i80f48ToNumber(reserve),
+      }) : 0);
       return {
         ...out,
         yes: await amount(ata(m.yesMint)), no: await amount(ata(m.noMint)),
-        vault: await amount(m.vault), yesSupply: await supply(m.yesMint), noSupply: await supply(m.noMint),
+        lpYes: lp(m.cumYesPerShare, pos?.yesPerShareCheckpoint, pos?.excessYes, m.reserveYes),
+        lpNo: lp(m.cumNoPerShare, pos?.noPerShareCheckpoint, pos?.excessNo, m.reserveNo),
         resolved: m.resolved, winningSide: m.winningSide, endTs: Number(m.endTs.toString()),
       };
     },
@@ -296,9 +317,16 @@ function createChain({
         const fresh = list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).reverse();
         if (!fresh.length) return [];
         const txs = [];
-        for (let i = 0; i < fresh.length; i += TX_BATCH) {
-          const batch = fresh.slice(i, i + TX_BATCH).map((s) => s.signature);
-          txs.push(...(await c.getTransactions(batch, { commitment: "confirmed", maxSupportedTransactionVersion: 0 })));
+        const opts = { commitment: "confirmed", maxSupportedTransactionVersion: 0 };
+        if (historyPauseMs) {
+          for (const [i, s] of fresh.entries()) {
+            if (i > 0) await sleep(historyPauseMs);
+            txs.push(await c.getTransaction(s.signature, opts));
+          }
+        } else {
+          for (let i = 0; i < fresh.length; i += TX_BATCH) {
+            txs.push(...(await c.getTransactions(fresh.slice(i, i + TX_BATCH).map((x) => x.signature), opts)));
+          }
         }
         return fresh.map((s, i) => {
           const msg = txs[i]?.transaction.message;

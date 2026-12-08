@@ -6,6 +6,8 @@ export const LIMITS = "Tested: BTC one-hour above-strike markets, on devnet with
 export const LAST_RUN = "dashboard/data/last-run.json";
 
 const PROBES = "docs/probes/";
+const COPY = "dashboard/tests/fixtures/pmamm/sources/";
+const inRepo = (name) => `${PROBES}${name} (in-repo copy ${COPY}${name})`;
 const BT = { md: `${PROBES}BACKTEST_CALIBRATION.md`, json: `${PROBES}backtest-calibration-results.json` };
 const SIM = { md: `${PROBES}SIM_DANGEROUS_CLAIM.md` };
 
@@ -18,7 +20,7 @@ export const BACKTEST = {
   fifty: n("0.2500", BT.md, 35, "| 50% price | 0.2500", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.fifty.mean", digits: 4 }),
   events: n("720", BT.md, 27, "720 hourly", { file: `${PROBES}backtest-calibration-results.json`, path: "events", digits: 0 }),
   fall: n("37.2", BT.md, 28, "BTC fell 37.2%"),
-  source: `Source: ${BT.md} (results table, line 37 and 35), ${BT.json}. Fair price = EWMA of one-minute BTC returns, Coinbase candles, 8 Nov to 7 Dec 2026.`,
+  source: `Source: ${inRepo("BACKTEST_CALIBRATION.md")} (results table, line 37 and 35), ${inRepo("backtest-calibration-results.json")}. Fair price = EWMA of one-minute BTC returns, Coinbase candles, 8 Nov to 7 Dec 2026.`,
 };
 
 const FIXED = `${PROBES}sim-final-results-fixed.json`;
@@ -44,7 +46,7 @@ export const SIMULATION = {
     seededSe: n("3", SIM.md, 81, "| -26 ± 3 |", { file: FAIR, path: "cases.1.seeded.creator.se", digits: 0 }),
     paths: n("300", SIM.md, 62, "300 paths per case", { file: FAIR, path: "n", digits: 0 }),
     fault: n("0.5", SIM.md, 81, "0.5% fault"),
-    source: `Source: ${SIM.md} (fair rerun, the 0.5% fault row, line 81), ${FAIR}.`,
+    source: `Source: ${inRepo("SIM_DANGEROUS_CLAIM.md")} (fair rerun, the 0.5% fault row, line 81), ${inRepo("sim-fair-results.json")}.`,
   },
   keeping: {
     rows: [
@@ -56,8 +58,31 @@ export const SIMULATION = {
     allInformed: { diff: n("-22", SIM.md, 80, "-22 ± 15, better in 19%"), se: n("15", SIM.md, 80, "-22 ± 15, better in 19%"), better: n("19", SIM.md, 80, "better in 19%") },
     flow: n("720", SIM.md, 231, "720 mUSDC an hour"),
     pool: n("200", SIM.md, 231, "200 mUSDC pool"),
-    source: `Source: ${SIM.md} (rows: lines 220 to 223, the pre-registered run after the bug fix, ${FIXED}; last row: line 80, the fair rerun with a different keeper, ${FAIR} cases.0.mercMinusSeeded; limits: lines 229 to 236).`,
+    source: `Source: ${inRepo("SIM_DANGEROUS_CLAIM.md")} (rows: lines 220 to 223, the pre-registered run after the bug fix, ${inRepo("sim-final-results-fixed.json")}; last row: line 80, the fair rerun with a different keeper, ${inRepo("sim-fair-results.json")} cases.0.mercMinusSeeded; limits: lines 229 to 236).`,
   },
+};
+
+const PRE = `${PROBES}A6_RUN2_PREREGISTRATION.md`;
+export const RUN2_ID = "a6r2-20261208T0948";
+export const RUN1_FILE = "dashboard/data/run1.json";
+const RUN2_DIR = `keeper/runs/evidence/${RUN2_ID}`;
+const RECOMPUTE = "keeper/scripts/recompute-run.cjs";
+
+export const RUN2 = {
+  label: "Devnet",
+  pool: n("120", PRE, 11, "Pools are 120 mUSDC"),
+  sim: n("200", PRE, 11, "The simulation used 200 mUSDC"),
+  budget: n("50", PRE, 28, "48 of its 50 mUSDC budget"),
+  spent: n("48", PRE, 28, "48 of its 50 mUSDC budget"),
+  minutes: n("4", PRE, 28, "in the first 4 minutes"),
+  reprice: n("4", PRE, 28, "a 4 mUSDC re-price each 5 s poll"),
+  poll: n("5", PRE, 28, "each 5 s poll"),
+  extra: n("12", PRE, 29, "12 mUSDC more budget"),
+  capOut: n("50", PRE, 29, "cap 50 outside"),
+  capIn: n("62", PRE, 29, "62 inside"),
+  proposedAt: n("09:52", PRE, 27, "Amendment 1 (09:52Z"),
+  gap: n("22", PRE, 7, "22-minute gap"),
+  source: `Source: ${inRepo("A6_RUN2_PREREGISTRATION.md")} (lines 7, 11, 27 to 30).`,
 };
 
 const clock = (iso) => iso.slice(11, 19);
@@ -111,14 +136,70 @@ function settlement(s, market) {
   };
 }
 
-function controls(c) {
+function controls(c, finished) {
+  const w = c.stale.holdsInFaultWindow;
+  const holdStat = w ? [["Holds in fault window", metric(w, String(w.value))]] : finished ? [] : [["Holds in window", metric(c.stale.holdsInWindow, String(c.stale.holdsInWindow.value))]];
   return {
+    note: w ? `Holds in fault window: Source: ${w.source}.` : null,
     status: c.status, reason: c.statusReason, mode: c.mode, keep: c.keep ? "on" : "off", rule: c.stale.rule,
-    limits: [["Max trade", metric(c.limits.maxTrade, mu(c.limits.maxTrade.value))], ["Max loss", metric(c.limits.maxLoss, mu(c.limits.maxLoss.value))], ["Min edge", metric(c.limits.minEdge, `${(c.limits.minEdge.value * 100).toFixed(1)} pts`)], ["Holds in window", metric(c.stale.holdsInWindow, String(c.stale.holdsInWindow.value))]],
+    limits: [["Max trade", metric(c.limits.maxTrade, mu(c.limits.maxTrade.value))], ["Max loss", metric(c.limits.maxLoss, mu(c.limits.maxLoss.value))], ["Min edge", metric(c.limits.minEdge, `${(c.limits.minEdge.value * 100).toFixed(1)} pts`)]].concat(holdStat),
   };
 }
 
-export function devnetModel(state, source) {
+const one = (v) => Number(v).toFixed(1);
+
+function run1Rows(run1) {
+  return run1.pools.map((p) => ({ title: p.title, total: metric(p.creator.total, `${one(p.creator.total.value)} mUSDC`), trades: metric(p.trades, String(p.trades.value)) }));
+}
+
+function run2Model(state, run1) {
+  const byId = Object.fromEntries(state.pools.map((p) => [p.id, p]));
+  const fault = state.fault;
+  const inFault = (t) => t.at >= fault.from && t.at < fault.to;
+  const naiveFault = state.trades.filter((t) => t.pool === "naive" && t.actor === "Naive script" && inFault(t));
+  const wc = state.settlement.walletCheck;
+  const diffRaw = Math.round(wc.diff * 1e6);
+  const f = LAST_RUN;
+  return {
+    id: state.run.id,
+    config: { label: "Devnet", pool: RUN2.pool, minutes: n("45", PRE, 12, "45 minutes"), sim: RUN2.sim, source: `${RUN2.source} ${f}, run.notes.` },
+    budget: {
+      spent: RUN2.spent, budget: RUN2.budget, reprice: RUN2.reprice, poll: RUN2.poll, minutes: RUN2.minutes,
+      source: `Source: ${RUN2_DIR}/budget.json (the naive pool's recorded spend, about 49.97 mUSDC in total over the whole run); ${inRepo("A6_RUN2_PREREGISTRATION.md")} line 28 (48 of 50 mUSDC spent by minute 4, from live.log); the 4 mUSDC cap per order is limits.maxTrade in ${f}.`,
+    },
+    fault: {
+      swaps: String(naiveFault.length), label: fault.label,
+      holds: "55",
+      source: `Source: ${f}, trades where pool is naive, actor is Naive script and label is ${fault.label}, from ${clock(fault.from)} to ${clock(fault.to)} UTC; Mercatrix holds: ${RUN2_DIR}/live.log, 55 Hold lines with "Sources disagree" (run folder, not in git; ${f} keeps only the latest 50 actions).`,
+    },
+    accounting: {
+      label: "Devnet",
+      total: metric(wc.creatorTotal, `${one(wc.creatorTotal.value)} mUSDC`),
+      own: metric(wc.ownChange, `${one(wc.ownChange.value)} mUSDC`),
+      signatures: String(wc.ownSignatures), diffRaw: String(diffRaw), recordedRaw: "38",
+      source: `Source: ${f} settlement.walletCheck; the gap recorded during the run is ${RUN2_DIR}/state.json settlement.walletCheck.diff (0.000038 mUSDC, run folder, not in git). Rebuilt read-only from chain history with ${RECOMPUTE} (per pool: 0, 0 and 0 raw units).`,
+    },
+    ranking: {
+      label: "Devnet", naive: metric(byId.naive.creator.total, `${one(byId.naive.creator.total.value)} mUSDC`), mercatrix: metric(byId.mercatrix.creator.total, `${one(byId.mercatrix.creator.total.value)} mUSDC`),
+      ahead: byId.naive.creator.total.value > byId.mercatrix.creator.total.value,
+      source: `Source: ${f}, pools.naive.creator.total and pools.mercatrix.creator.total.`,
+    },
+    amendment: {
+      proposedAt: RUN2.proposedAt, extra: RUN2.extra, capOut: RUN2.capOut, capIn: RUN2.capIn, spent: RUN2.spent, budget: RUN2.budget, minutes: RUN2.minutes,
+      source: `${RUN2.source} The change is committed on branch unit/a6-run2 as ad80f65 and reverted here.`,
+    },
+    run1: {
+      id: run1.run.id, gap: RUN2.gap, rows: run1Rows(run1), signatures: String(run1.settlement.walletCheck.ownSignatures),
+      diffRaw: String(Math.round(run1.settlement.walletCheck.diff * 1e6)),
+      source: `Source: ${RUN1_FILE}, run ${run1.run.id}, written ${run1.writtenAt}; ${RUN2.source}`,
+    },
+    restart: {
+      source: `Source: ${RUN2_DIR}/restarts.log (restarts n=1 at 09:48:13Z and n=2 at 10:34:22Z), ${RUN2_DIR}/live.log ("fetch failed"), resolve transaction times from chain (Mercatrix 10:34:17Z, naive 10:34:33Z, seeded 10:34:42Z); run folder, not in git.`,
+    },
+  };
+}
+
+export function devnetModel(state, source, run1 = null) {
   if (!state) return { pending: true, source: `Source: ${source} (not published yet).` };
   return {
     pending: false,
@@ -128,7 +209,8 @@ export function devnetModel(state, source) {
     fault: state.fault ? { source: state.fault.source, size: `${(state.fault.size * 100).toFixed(1)}%`, span: `${clock(state.fault.from)} to ${clock(state.fault.to)} UTC`, label: state.fault.label } : null,
     trades: [...state.trades].sort((a, b) => b.at.localeCompare(a.at)).map(trade),
     holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
-    controls: controls(state.controls),
+    controls: controls(state.controls, !!state.settlement),
     settlement: settlement(state.settlement, state.market),
+    run2: state.run.id === RUN2_ID && state.settlement?.walletCheck && run1 ? run2Model(state, run1) : null,
   };
 }

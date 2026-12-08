@@ -110,7 +110,7 @@ async function main() {
   const feeRaw = Math.floor((BUY_RAW * 200) / 10_000);
   const creatorFeeRaw = feeRaw / 2;
   const cv = creatorValue({
-    deposit: DEPOSIT, vaultUsdc: pre.vault / USDC, yesSupply: pre.yesSupply / USDC, noSupply: pre.noSupply / USDC,
+    deposit: DEPOSIT, lp: { yes: pre.lpYes / USDC, no: pre.lpNo / USDC },
     wallet: { yes: pre.yes / USDC, no: pre.no / USDC }, keeperUsdcNet: -BUY_RAW / USDC, feeShare: creatorFeeRaw / USDC, yesPrice: 0,
   });
 

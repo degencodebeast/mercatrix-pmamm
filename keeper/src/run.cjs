@@ -63,8 +63,12 @@ function createRun(options, deps) {
   let run = null;
   let ewma = null;
   let samples = null;
+  let samplesDirty = false;
 
-  const save = () => store.saveRun(run);
+  const save = () => {
+    if (samplesDirty) { store.saveSamples(samples); samplesDirty = false; }
+    store.saveRun(run);
+  };
   const act = (pool, kind, reason, nowMs, signature = null) => {
     const a = { at: iso(nowMs), pool, kind, reason };
     run.actions.unshift(a);
@@ -94,7 +98,10 @@ function createRun(options, deps) {
       const prev = run.lastSpots[r.source];
       if (prev && r.atMs <= prev.atMs) continue;
       run.lastSpots[r.source] = { source: r.source, price: r.price, atMs: r.atMs };
+      const last = samples[r.source].at(-1);
+      if (last && r.atMs <= last.atMs) continue;
       samples[r.source].push({ price: r.price, atMs: r.atMs });
+      samplesDirty = true;
     }
     return { nowMs, spots: SOURCES.map((s) => run.lastSpots[s]).filter(Boolean) };
   }
@@ -153,7 +160,7 @@ function createRun(options, deps) {
 
   function saveAll() {
     run.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
-    store.saveSamples(samples);
+    samplesDirty = true;
     save();
   }
 
@@ -315,6 +322,7 @@ function createRun(options, deps) {
       pool.poolPrice = curve.marketState(view, nowS).price;
       if (pool.pending.length) { for (const o of [...pool.pending]) await finishSend(pool, o); continue; }
       if (p.rules !== "keeper" && p.rules !== "naive") continue;
+      if (pool.decidedStep === k) continue;
       const fair = p.rules === "keeper" ? keeperFair : naiveFair;
       if (!fair) { act(p.id, "Hold", check.reason, nowMs); continue; }
       const decision = policy.decide({
@@ -325,14 +333,29 @@ function createRun(options, deps) {
       if (decision.kind !== "Trade") { act(p.id, decision.kind, decision.reason, nowMs); continue; }
       if (run.controls.mode === "dry-run") { act(p.id, `Dry run: ${decision.kind}`, decision.reason, nowMs); continue; }
       let before = view;
-      let sig = null;
+      const planned = [];
       for (const [legIndex, leg] of decision.legs.entries()) {
         const q = curve.quoteSwap(before, leg.direction, leg.amountIn, nowS);
-        const row = await send(p.id, { step: k, atMs: nowMs, direction: leg.direction, amountIn: leg.amountIn, actor: ACTOR[p.rules], label: p.rules === "naive" ? label : "Devnet",
-          signer: null, leg: legIndex, keeperActor: ACTOR[p.rules], priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out });
-        if (!row) break;
-        sig = row.signature;
+        planned.push({
+          id: await intentId(run.runId, p.id, k, leg.direction, leg.amountIn, "keeper", legIndex), pool: p.id, step: k, atMs: nowMs,
+          direction: leg.direction, amountIn: leg.amountIn, actor: ACTOR[p.rules], label: p.rules === "naive" ? label : "Devnet",
+          signer: null, leg: legIndex, keeperActor: ACTOR[p.rules], priceBefore: curve.price(before), priceAfter: q.priceAfter, quotedOut: q.out,
+        });
         before = q.after;
+      }
+      pool.pending.push(...planned);
+      pool.decidedStep = k;
+      save();
+      let sig = null;
+      for (const [i, order] of planned.entries()) {
+        const row = await finishSend(pool, order);
+        if (!row) {
+          const rest = new Set(planned.slice(i + 1).map((o) => o.id));
+          pool.pending = pool.pending.filter((o) => !rest.has(o.id));
+          save();
+          break;
+        }
+        sig = row.signature;
       }
       pool.lastReprice = { spot: decision.spot, atMs: nowMs };
       act(p.id, "Trade", decision.reason, nowMs, sig);
@@ -363,7 +386,7 @@ function createRun(options, deps) {
   }
 
   const valueOf = (pool, b, yesPrice) => creatorValue({
-    deposit: cfg.depositUsdc, vaultUsdc: b.vault / USDC, yesSupply: b.yesSupply / USDC, noSupply: b.noSupply / USDC,
+    deposit: cfg.depositUsdc, lp: { yes: b.lpYes / USDC, no: b.lpNo / USDC },
     wallet: { yes: b.yes / USDC, no: b.no / USDC }, keeperUsdcNet: pool.keeperUsdcNetRaw / USDC, feeShare: pool.feeShareRaw / USDC, yesPrice,
   });
 
