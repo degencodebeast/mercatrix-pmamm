@@ -12,6 +12,7 @@ const { build } = require("../scripts/build-dashboard.cjs");
 const KEY = "k3y-0123456789-abcdef-SECRET";
 const UP = "https://devnet.example-provider.test/path";
 const ENV = { RPC_URL: UP, RPC_KEY: KEY };
+process.env.VERCEL = "1";
 const seen = [];
 const rpc = (method, params = [], id = 1) => ({ jsonrpc: "2.0", id, method, params });
 
@@ -259,7 +260,10 @@ test("rate limit counts each call in a batch", async () => {
   assert.equal((await run(h, mkReq(rpc("getSlot")))).status, 429);
 });
 
-test("client ip order: x-vercel-forwarded-for, x-real-ip, socket, then last x-forwarded-for entry", async () => {
+test("client ip order on Vercel: x-vercel-forwarded-for, x-real-ip, socket, then last x-forwarded-for entry", async () => {
+  await clientIpOrder();
+});
+async function clientIpOrder() {
   const h = mk(stub([ok()]), { max: 1, now: () => 7_000_000 });
   const go = (headers, sock) => { const r = mkReq(rpc("getSlot"), { ip: null, headers }); if (sock) r.socket = { remoteAddress: sock }; return run(h, r); };
   assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-forwarded-for": "6.6.6.1" })).status, 200);
@@ -270,7 +274,47 @@ test("client ip order: x-vercel-forwarded-for, x-real-ip, socket, then last x-fo
   assert.equal((await go({ "x-forwarded-for": "6.6.6.6" }, "3.3.3.3")).status, 429);
   assert.equal((await go({ "x-forwarded-for": "7.0.0.1, 4.4.4.4" })).status, 200);
   assert.equal((await go({ "x-forwarded-for": "7.0.0.2, 4.4.4.4" })).status, 429);
+}
+
+test("off Vercel, x-vercel-forwarded-for and x-real-ip are ignored and the socket address is used", async () => {
+  delete process.env.VERCEL;
+  try {
+    const h = mk(stub([ok()]), { max: 1, now: () => 8_000_000 });
+    const go = (headers) => { const r = mkReq(rpc("getSlot"), { ip: null, headers }); r.socket = { remoteAddress: "3.3.3.3" }; return run(h, r); };
+    assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.1", "x-real-ip": "2.2.2.2" })).status, 200);
+    assert.equal((await go({ "x-vercel-forwarded-for": "1.1.1.9", "x-real-ip": "2.2.2.9" })).status, 429);
+  } finally { process.env.VERCEL = "1"; }
 });
+
+test("a JSON-RPC error in a 200 reply to a single call falls back to the public devnet node; a batch does not", async () => {
+  const err = { status: 200, text: JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32011, message: `Transaction history is not available from this node ${KEY}` } }) };
+  const f = stub([err, ok(11)]);
+  const r = await run(mk(f), mkReq(rpc("getSignaturesForAddress", ["x"])));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["x-rpc-fallback"], "1");
+  assert.equal(JSON.parse(r.body).result, 11);
+  assert.equal(f.calls[1].url, "https://api.devnet.solana.com");
+  const g = stub([{ status: 200, text: JSON.stringify([{ jsonrpc: "2.0", id: 1, error: { code: -32000, message: "x" } }]) }, ok(11)]);
+  const b = await run(mk(g), mkReq([rpc("getSlot")]));
+  assert.equal(b.headers["x-rpc-fallback"], undefined);
+  assert.equal(g.calls.length, 1);
+});
+
+test("a 200 body that echoes the URL-encoded key is replaced", async () => {
+  const k = "key with/odd+chars&more";
+  const h = createRpcHandler({ env: { RPC_URL: UP, RPC_KEY: k }, fetch: stub([{ status: 200, text: JSON.stringify({ r: `u?a=${encodeURIComponent(k)}` }) }]) });
+  const r = await run(h, mkReq(rpc("getSlot")));
+  assert.equal(r.status, 502);
+  assert.equal(r.body.includes(encodeURIComponent(k)), false);
+});
+
+test("devnet allow rule: a mainnet label is refused even beside a devnet label; plain devnet hosts pass", () => {
+  for (const u of ["https://mainnet.devnet.evil.test", "https://mainnet-devnet.evil.test", "https://devnet.mainnet.evil.test", "https://devnet.mainnet-beta.evil.test", "https://notdevnet.example.test", "https://devnetx.example.test"])
+    assert.throws(() => createRpcHandler({ env: { RPC_URL: u } }), /RPC_URL refused/, u);
+  for (const u of ["https://devnet.example.test", "https://api.devnet.solana.com", "https://solana-devnet.g.alchemy.com", "https://foo.devnet-rpc.example.test"])
+    assert.doesNotThrow(() => createRpcHandler({ env: { RPC_URL: u } }), u);
+});
+
 
 test("limiter at capacity evicts the oldest entry instead of clearing everyone", () => {
   const { createLimiter } = require("../src/server/_lib/limit.cjs");

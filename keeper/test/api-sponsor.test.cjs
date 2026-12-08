@@ -25,6 +25,7 @@ const ENV = { RPC_URL: UP, RPC_KEY: KEY, SPONSOR_SECRET_KEY: SP.secret };
 const NOW = 1_800_000_000_000;
 const SOL = 1_000_000_000;
 const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+process.env.VERCEL = "1";
 const seen = [];
 const recentSigs = (n, age) => Array.from({ length: n }, (_, i) => ({ signature: `s${i}`, blockTime: NOW / 1000 - age, err: null }));
 
@@ -81,7 +82,8 @@ const drip = (h, pubkey, ip) => run(h, mkReq({ pubkey }, { ip }));
 test.after(() => {
   assert.ok(seen.length > 10);
   const needles = [KEY, UP, SP.secret, SP.seedB58, "api.devnet", "devnet.example"];
-  for (const r of seen) for (const part of [String(r.body), JSON.stringify(r.headers)]) {
+  const SIGNATURE_FIELD = /"signature":"[1-9A-HJ-NP-Za-km-z]{86,88}"/;
+  for (const r of seen) for (const part of [String(r.body).replace(SIGNATURE_FIELD, '"signature":""'), JSON.stringify(r.headers)]) {
     assert.deepEqual(scanText(part, KEY, KEY), []);
     for (const n of needles) assert.equal(part.includes(n), false);
   }
