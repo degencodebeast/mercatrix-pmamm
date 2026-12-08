@@ -66,10 +66,11 @@ class EwmaVol {
 
 // spots: [{source, price, atMs}] (the two sources; policy.checkPrices decides holds). markIv: annualized decimal
 // (Deribit's mark_iv / 100). Returns {F, u, sigma, uParts: {band, age, iv}, ivUsed}.
-// Throws RangeError("fairPrice: spot must be finite and positive") when the mean spot is NaN, infinite or <= 0, and
+// Throws RangeError when endMs, nowMs or a spot atMs is not finite, when the mean spot is NaN, infinite or <= 0, and
 // digitalProb's RangeError when the strike is not positive.
 function fairPrice({ spots, strike, endMs, nowMs, ewma, markIv, markIvAtMs }) {
   if (!Array.isArray(spots) || spots.length === 0) throw new TypeError("fairPrice: need spot readings");
+  if (![endMs, nowMs, ...spots.map((s) => s.atMs)].every(Number.isFinite)) throw new RangeError("fairPrice: endMs, nowMs and every spot atMs must be finite");
   const spot = spots.reduce((a, s) => a + s.price, 0) / spots.length;
   if (!(Number.isFinite(spot) && spot > 0)) throw new RangeError("fairPrice: spot must be finite and positive");
   const leftS = Math.max(endMs - nowMs, 0) / 1000;
