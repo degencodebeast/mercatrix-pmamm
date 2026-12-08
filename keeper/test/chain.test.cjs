@@ -224,3 +224,17 @@ test("an unknown send error with no status keeps the intent open until its block
   await assert.rejects(chain.swap(SWAP), (e) => e.status === "expired");
   assert.equal(journal.get(SWAP.intentId).status, "expired");
 });
+
+test("swap without minOut floors 99% of the quote (fraction .7 rounds down)", async () => {
+  const pda = Keypair.generate().publicKey.toBase58();
+  const pool = seedPool({ price: 0.3, depositRaw: 50 * USDC, nowS: NOW, endTs: NOW + 420 });
+  const { chain, sdk } = make({ markets: new Map([[pda, marketAccount(pool)]]) });
+  const [read] = await chain.readPools([pda]);
+  let amountIn = 5 * USDC;
+  const frac = (a) => { const x = quoteSwap(read, "usdcToYes", a, NOW).out * 0.99; return x - Math.trunc(x); };
+  while (!(frac(amountIn) > 0.65 && frac(amountIn) < 0.75)) amountIn++;
+  const scaled = quoteSwap(read, "usdcToYes", amountIn, NOW).out * 0.99;
+  await chain.swap({ pda, direction: "usdcToYes", amountIn, intentId: "floor" });
+  assert.equal(sdk.swaps[0].minOut, Math.trunc(scaled));
+  assert.ok(scaled - sdk.swaps[0].minOut > 0.6, "rounding would have gone up");
+});
