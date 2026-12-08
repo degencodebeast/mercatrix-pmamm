@@ -9,8 +9,6 @@ const PROBES = "docs/probes/";
 const BT = { md: `${PROBES}BACKTEST_CALIBRATION.md`, json: `${PROBES}backtest-calibration-results.json` };
 const SIM = { md: `${PROBES}SIM_DANGEROUS_CLAIM.md` };
 
-// Each number is shown as `text` and traces to `line` of `file`, where `snippet` appears verbatim.
-// `json` names a path in a result file whose value must equal the shown number.
 const n = (text, file, line, snippet, json) => ({ text, file, line, snippet, json });
 
 export const BACKTEST = {
