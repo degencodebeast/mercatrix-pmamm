@@ -1,5 +1,7 @@
 # README draft: Mercatrix on pm-AMM
 
+**Mercatrix: launch tools for pm-AMM markets.** Open at a fair price, pause on bad data, settle by a public rule anyone can recheck. It also flags live devnet pools priced far from fair.
+
 Draft for the builder. Every number carries its source in brackets. The lead line and the live URL are placeholders. The A6 devnet run is not finished, so its numbers are placeholders too.
 
 <LEAD LINE: builder picks>
