@@ -26,6 +26,7 @@ function harness() {
   const calls = { burnerKeys: [], swaps: [], pools: [] };
   const gate = {};
   gate.wait = new Promise((r) => { gate.release = r; });
+  const swapStarted = new Promise((r) => { gate.started = r; });
   const M = {
     curve, intents, createIntentStore, withSendLock: (o, fn) => fn(),
     loadOrCreateBurner: (st, key) => { calls.burnerKeys.push(key); return loadOrCreateBurner(st, key); },
@@ -33,11 +34,11 @@ function harness() {
     createChain: () => ({
       balances: async () => ({ lamports: 50_000_000, usdc: 5_000_000 }),
       readPools: async (p) => { calls.pools.push(p[0]); return [POOL]; },
-      swap: async (a) => { calls.swaps.push(a); await gate.wait; return { signature: SIG, status: "confirmed", sent: true }; },
+      swap: async (a) => { calls.swaps.push(a); gate.started(); await gate.wait; return { signature: SIG, status: "confirmed", sent: true }; },
     }),
   };
   const deps = { loadBundle: async () => M, storage, fetchFn: async () => ({ status: 200, json: async () => ({}) }), origin: "http://x.test", sleep: async () => {} };
-  return { storage, calls, gate, deps };
+  return { storage, calls, gate, deps, swapStarted };
 }
 
 test("the trader key differs from the creator burner key, and each gives its own stable keypair", async () => {
@@ -55,10 +56,13 @@ test("one click makes one startTrade run from the second burner against the laun
   const { createLaunchTrader } = await mod();
   const h = harness();
   const seen = [];
-  const t = createLaunchTrader({ deps: h.deps, now: () => NOW, onChange: () => seen.push(t.view().trade?.status) });
+  let markDone;
+  const done = new Promise((r) => { markDone = r; });
+  const t = createLaunchTrader({ deps: h.deps, now: () => NOW, onChange: () => { const st = t.view().trade?.status; seen.push(st); if (st === "done") markDone(); } });
   assert.equal(t.click(run()), true);
   assert.equal(t.click(run()), false);
-  await new Promise((r) => setTimeout(r, 20));
+  await h.swapStarted;
+  assert.equal(t.click(run()), false);
   assert.equal(h.calls.swaps.length, 1);
   assert.deepEqual(h.calls.burnerKeys, [TRADER_KEY]);
   assert.ok(h.calls.pools.every((p) => p === PDA));
@@ -68,7 +72,7 @@ test("one click makes one startTrade run from the second burner against the laun
   assert.match(h.calls.swaps[0].intentId, /^[0-9a-f]{64}$/);
   assert.equal(t.view().trade.status, "running");
   h.gate.release();
-  await new Promise((r) => setTimeout(r, 20));
+  await done;
   assert.equal(t.view().trade.status, "done");
   assert.equal(t.view().trade.done.signature, SIG);
   assert.equal(h.calls.swaps.length, 1);
