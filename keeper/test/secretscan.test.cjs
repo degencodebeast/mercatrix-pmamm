@@ -53,10 +53,11 @@ test("a keypair-shaped array is caught without the match in the result", () => {
   assert.deepEqual(scanText(big, "", ""), []);
 });
 
-test("a base58 string of 86-88 characters is flagged as a secret key, shorter or longer or non-base58 is not", () => {
-  const b58 = (n) => "5KQwrpbBtAyWmCnXyDfPzvZkE3uY9HhLaR2sNjTgVbMcXq".repeat(3).slice(0, n);
-  for (const n of [86, 87, 88]) assert.deepEqual(scanText(`SECRET=${b58(n)}`, ""), ["base58 secret-key-shaped string"], String(n));
-  assert.deepEqual(scanText(`"${b58(88)}"`, ""), ["base58 secret-key-shaped string"]);
-  for (const n of [32, 44, 85, 89]) assert.deepEqual(scanText(`x ${b58(n)} y`, ""), [], String(n));
-  assert.deepEqual(scanText("0".repeat(87), ""), []);
+test("a known secret is caught exactly; a transaction signature of the same base58 shape is not", () => {
+  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  const b58 = (n, o = 0) => Array.from({ length: n }, (_, i) => A[(i * 7 + o) % 58]).join("");
+  const secret = b58(88), signature = b58(88, 3);
+  assert.deepEqual(scanText(`{"k":"${secret}"}`, "", "", [secret]), ["known secret key"]);
+  assert.deepEqual(scanText(`{"signature":"${signature}"}`, "", "", [secret]), []);
+  assert.ok(!scanText(`{"k":"${secret}"}`, "", "", [secret]).join(" ").includes(secret));
 });

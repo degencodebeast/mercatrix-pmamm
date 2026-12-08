@@ -82,9 +82,8 @@ const drip = (h, pubkey, ip) => run(h, mkReq({ pubkey }, { ip }));
 test.after(() => {
   assert.ok(seen.length > 10);
   const needles = [KEY, UP, SP.secret, SP.seedB58, "api.devnet", "devnet.example"];
-  const SIGNATURE_FIELD = /"signature":"[1-9A-HJ-NP-Za-km-z]{86,88}"/;
-  for (const r of seen) for (const part of [String(r.body).replace(SIGNATURE_FIELD, '"signature":""'), JSON.stringify(r.headers)]) {
-    assert.deepEqual(scanText(part, KEY, KEY), []);
+  for (const r of seen) for (const part of [String(r.body), JSON.stringify(r.headers)]) {
+    assert.deepEqual(scanText(part, KEY, KEY, [SP.secret, SP.seedB58]), []);
     for (const n of needles) assert.equal(part.includes(n), false);
   }
 });
