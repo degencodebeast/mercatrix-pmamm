@@ -28,8 +28,8 @@ export function renderMarket(view, pda) {
   const band = row.u.value;
   const sent = sentUsdc(row);
   const tag = row.tested
-    ? "TESTED: a one-hour BTC market, the kind our fair price was tested on (720 events)."
-    : "Model price, not backtested: our fair price was not tested on this kind of market.";
+    ? "TESTED: a one-hour BTC market, the length the scanner checks against our backtest (720 events)."
+    : "Model price: the scanner does not mark this market as checked against our backtest.";
   return h("section", { class: "px-scan", "aria-label": "Market" },
     back,
     h("div", { class: "pm-head" },

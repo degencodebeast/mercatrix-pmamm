@@ -19,6 +19,7 @@ function backtest() {
       " for a flat 50% launch, on ", num(b.events.text), " one-hour BTC events."),
     more: h("div", { class: "px-block" },
       claim(b.label, "Lower is better. It is one 30-day window, in which BTC fell ", num(`${b.fall.text}%`), "."),
+      claim(b.label, "Shorter markets, same method: ", ...[7, 30, 60].flatMap((m) => [num(b.horizons[m].events.text), ` ${m}-minute events scored a Brier of `, num(b.horizons[m].ewma.text), " against ", num(b.horizons[m].fifty.text), m === 60 ? ". " : "; "]), "Nearby events overlap, so the error bars are too narrow."),
       source(b.source)),
   };
 }

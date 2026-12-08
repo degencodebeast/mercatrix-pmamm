@@ -46,12 +46,13 @@ test("the toggle is disabled at 7 minutes with the reason, enabled at 30 and 60 
   }
 });
 
-test("the duration choice labels 60 minutes as tested and the others as not tested", async () => {
+test("the duration choice labels each length with its backtest", async () => {
   const v = await view();
   const t = (m) => v.textOf(v.find(setupView(v, { minutes: 7 }), `dur-${m}`));
-  assert.match(t(7), /7 min.*Not tested/);
-  assert.match(t(30), /30 min.*Not tested/);
-  assert.match(t(60), /one-hour BTC, the kind the backtest covers/);
+  assert.match(t(7), /7 min.*Backtested on 6,179 seven-minute BTC events \(Brier 0\.12 vs 0\.25 for a 50% guess\).*BACKTEST/);
+  assert.match(t(30), /30 min.*Backtested on 1,441 thirty-minute BTC events \(Brier 0\.12 vs 0\.25\)/);
+  assert.match(t(60), /Backtested on 720 one-hour BTC events \(Brier 0\.13 vs 0\.25\)/);
+  assert.doesNotMatch(t(7) + t(30), /Not tested/);
 });
 
 test("the deposit is capped at 3 when keeping is on, 4 when off", async () => {

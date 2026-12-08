@@ -1,7 +1,7 @@
 import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx, usdc } from "./format.mjs";
-import { BACKTEST } from "./evidence-model.mjs";
+import { BACKTEST, HORIZON_LIMIT, HORIZON_SOURCE_URL } from "./evidence-model.mjs";
 import { DURATIONS, KEEP_MAX_DEPOSIT, KEEP_MIN_MINUTES, SETTLE_RULE, clampForm, keeperPlan } from "./launchrun.mjs";
 import { chartCard } from "./launchchart.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, slippageMessage } from "./trade.mjs";
@@ -87,10 +87,17 @@ function field(id, label, value, unit, attrs, onchange, locked) {
 }
 
 let asked = 0;
-const DURATION_TAG = { 7: "Not tested", 30: "Not tested", 60: "Tested: one-hour BTC, the kind the backtest covers" };
+const grouped = (t) => Number(t).toLocaleString("en-US");
+const MINUTE_WORD = { 7: "seven-minute", 30: "thirty-minute", 60: "one-hour" };
+function durationTag(m) {
+  const z = BACKTEST.horizons[m];
+  return `Backtested on ${grouped(z.events.text)} ${MINUTE_WORD[m]} BTC events (Brier ${z.ewma.text} vs ${z.fifty.text}${m === 7 ? " for a 50% guess" : ""})`;
+}
 function durationPick(f, a, locked) {
   return h("div", { class: "px-field", id: "f-duration", role: "radiogroup", "aria-label": "Market length" }, h("span", { class: "label" }, "Length"),
-    DURATIONS.map((m) => h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => { asked = Number(f.deposit); a.setForm({ minutes: m }); } }, `${m} min`, h("span", { class: "small" }, ` ${DURATION_TAG[m]}`))));
+    DURATIONS.map((m) => h("span", { class: "px-durwrap" },
+      h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => { asked = Number(f.deposit); a.setForm({ minutes: m }); } }, `${m} min`, h("span", { class: "small" }, ` ${durationTag(m)} `), chip("Backtest")))),
+    h("p", { class: "small", id: "dur-limit" }, HORIZON_LIMIT, " ", h("a", { class: "small px-durlink", id: "dur-src", href: HORIZON_SOURCE_URL, target: "_blank", rel: "noopener" }, "Source: backtest ↗")));
 }
 
 function fairCard(s) {
@@ -122,7 +129,7 @@ function fairCard(s) {
       mid !== null ? trow("BTC, two exchanges", num(usd(mid)), ` mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
       trow("Realized volatility", num(pct(p.sigma)), " a year, EWMA of 1-minute closes ", chip("Live")),
       h("div", { class: "px-frow" }, h("span", { class: "small" }, "Strike, time"), h("div", {}, `${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`)),
-      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Tested"), h("div", { class: "px-c", "data-label": "Backtest" }, "Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. ", p.minutes === 60 ? "This market is one hour, the tested length. " : `Not tested on ${p.minutes}-minute markets. `, chip("Backtest")))),
+      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Tested"), h("div", { class: "px-c", "data-label": "Backtest" }, "Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. ", (p.minutes === 60 ? "This market is one hour, the tested length. " : `Also backtested on ${grouped(BACKTEST.horizons[p.minutes].events.text)} ${p.minutes}-minute BTC events (Brier ${BACKTEST.horizons[p.minutes].ewma.text}). `), chip("Backtest")))),
     p.reason ? h("p", { class: "px-error", role: "status" }, `${p.reason} Launch waits.`) : h("p", {}, h("b", {}, "The pool opens at this price.")));
 }
 

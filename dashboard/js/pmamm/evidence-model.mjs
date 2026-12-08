@@ -3,25 +3,41 @@ import { endLabel, pct, shortKey, solscanTx } from "./format.mjs";
 export const HEADLINE = "Same market, three ways. On bad data the guard held while a naive script traded.";
 export const TITLE = "Why keeping is off by default, and what the hold stops when it is on.";
 export const PENDING_NOTE = "Devnet run pending. The three-pool run has not been published yet, so there are no devnet numbers to show.";
-export const LIMITS = "Tested: BTC one-hour above-strike markets, on devnet with test money. Not tested: SOL, ETH or 7-minute markets. Demand is not measured.";
+export const LIMITS = "Backtested: BTC one-hour, 30-minute and 7-minute markets. Not tested: SOL, ETH. Demand is not measured.";
 export const LAST_RUN = "dashboard/data/last-run.json";
 
 const PROBES = "docs/probes/";
 const COPY = "dashboard/tests/fixtures/pmamm/sources/";
 const inRepo = (name) => `${PROBES}${name} (in-repo copy ${COPY}${name})`;
 const BT = { md: `${PROBES}BACKTEST_CALIBRATION.md`, json: `${PROBES}backtest-calibration-results.json` };
+const HZ = { md: `${PROBES}BACKTEST_HORIZONS.md`, json: `${PROBES}backtest-horizons-results.json` };
 const SIM = { md: `${PROBES}SIM_DANGEROUS_CLAIM.md` };
 
 const n = (text, file, line, snippet, json) => ({ text, file, line, snippet, json });
 
+const horizon = (m, mdLine, jsonLine, ewma, ewmaSnip, events) => ({
+  minutes: m,
+  ewma: n(ewma, HZ.md, mdLine, ewmaSnip, { file: HZ.json, path: `horizons.${m}.summary.brier.ewma.mean`, digits: 2, rounded: true }),
+  fifty: n("0.25", HZ.md, mdLine, "| 0.2500 |", { file: HZ.json, path: `horizons.${m}.summary.brier.fifty.mean`, digits: 2 }),
+  events: n(String(events), HZ.json, jsonLine, `"events": ${events}`, { file: HZ.json, path: `horizons.${m}.events`, digits: 0 }),
+});
+const HORIZONS = {
+  7: horizon(7, 22, 9, "0.12", "0.1245 +- 0.0012", 6179),
+  30: horizon(30, 23, 142, "0.12", "0.1227 +- 0.0026", 1441),
+  60: horizon(60, 24, 275, "0.13", "0.1272 +- 0.0038", 720),
+};
+export const HORIZON_SOURCE_URL = "https://github.com/degencodebeast/mercatrix-pmamm/blob/main/docs/probes/BACKTEST_HORIZONS.md";
+export const HORIZON_LIMIT = "One 30-day window of BTC; nearby events overlap, so the error bars are too narrow.";
+
 export const BACKTEST = {
+  horizons: HORIZONS,
   label: "Backtest",
   ewma: n("0.1272", BT.md, 37, "0.1272 ± 0.0038", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.ewma.mean", digits: 4 }),
   ewmaSe: n("0.0038", BT.md, 37, "0.1272 ± 0.0038", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.ewma.se", digits: 4 }),
   fifty: n("0.2500", BT.md, 35, "| 50% price | 0.2500", { file: `${PROBES}backtest-calibration-results.json`, path: "summary.brier.fifty.mean", digits: 4 }),
   events: n("720", BT.md, 27, "720 hourly", { file: `${PROBES}backtest-calibration-results.json`, path: "events", digits: 0 }),
   fall: n("37.2", BT.md, 28, "BTC fell 37.2%"),
-  source: `Source: ${inRepo("BACKTEST_CALIBRATION.md")} (results table, line 37 and 35), ${inRepo("backtest-calibration-results.json")}. Fair price = EWMA of one-minute BTC returns, Coinbase candles, 8 Nov to 7 Dec 2026.`,
+  source: `Source: ${inRepo("BACKTEST_CALIBRATION.md")} (results table, line 37 and 35), ${inRepo("backtest-calibration-results.json")}. Fair price = EWMA of one-minute BTC returns, Coinbase candles, 8 Nov to 7 Dec 2026. 7-minute and 30-minute results: ${inRepo("BACKTEST_HORIZONS.md")}, ${inRepo("backtest-horizons-results.json")}.`,
 };
 
 const FIXED = `${PROBES}sim-final-results-fixed.json`;

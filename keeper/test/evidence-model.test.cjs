@@ -36,7 +36,8 @@ test("every Backtest and Simulation number equals the number in its source file"
     const lines = readSource(c.file).split("\n");
     assert.ok(lines[c.line - 1].includes(c.snippet), `${where}: line ${c.line} of ${c.file} lacks "${c.snippet}"`);
     const bare = (x) => x.replace(/^[+-]/, "");
-    assert.ok(c.snippet.includes(bare(c.text)), `${where}: shown ${c.text} not in snippet ${c.snippet}`);
+    assert.ok(c.json?.rounded || c.snippet.includes(bare(c.text)), `${where}: shown ${c.text} not in snippet ${c.snippet}`);
+    if (c.json?.rounded) assert.equal(Number(c.snippet.match(/\d\.\d+/)[0]).toFixed(c.json.digits), c.text, `${where}: shown ${c.text} not the source rounded`);
     if (c.json) {
       const v = at(JSON.parse(readSource(c.json.file)), c.json.path) * (c.json.scale || 1);
       assert.equal(Math.abs(Number(v.toFixed(c.json.digits))), Math.abs(Number(c.text)), `${where}: json ${v} vs shown ${c.text}`);
@@ -47,7 +48,15 @@ test("every Backtest and Simulation number equals the number in its source file"
 test("the shown sources match the originals in docs/probes when present", () => {
   const dir = path.join(ROOT, "..", "..", "docs", "probes");
   if (!fs.existsSync(dir)) return;
-  for (const f of fs.readdirSync(SRC)) assert.equal(fs.readFileSync(path.join(SRC, f), "utf8"), fs.readFileSync(path.join(dir, f), "utf8"), f);
+  for (const f of fs.readdirSync(SRC).filter((x) => fs.existsSync(path.join(dir, x)))) assert.equal(fs.readFileSync(path.join(SRC, f), "utf8"), fs.readFileSync(path.join(dir, f), "utf8"), f);
+});
+
+test("the horizon backtest files exist in docs/probes and equal the shown copies", () => {
+  for (const f of ["BACKTEST_HORIZONS.md", "backtest-horizons-results.json"]) {
+    const orig = path.join(ROOT, "docs", "probes", f);
+    assert.ok(fs.existsSync(orig), `${f} missing from docs/probes`);
+    assert.equal(fs.readFileSync(path.join(SRC, f), "utf8"), fs.readFileSync(orig, "utf8"), f);
+  }
 });
 
 test("devnet model of the settled fixture", async () => {

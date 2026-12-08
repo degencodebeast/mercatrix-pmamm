@@ -385,7 +385,7 @@ async function main() {
           check("launch setup: length 7 min by default, deposit at most 4", await page.evaluate(() => document.querySelector("#dur-7").getAttribute("aria-checked") === "true" && document.querySelector("#f-deposit").value === "4"));
           check("launch setup: keeping is disabled at 7 minutes", await page.evaluate(() => document.querySelector("#keep-switch").disabled));
           await page.click("#dur-30");
-          check("launch setup: 30 min enables keeping, 60 min is labelled tested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /one-hour BTC, the kind the backtest covers/.test(document.querySelector("#dur-60").textContent) && /Not tested/.test(document.querySelector("#dur-30").textContent)));
+          check("launch setup: 30 min enables keeping, 7, 30 and 60 min are labelled backtested", await page.evaluate(() => !document.querySelector("#keep-switch").disabled && /Backtested on 720 one-hour BTC events/.test(document.querySelector("#dur-60").textContent) && /Backtested on 1,441 thirty-minute/.test(document.querySelector("#dur-30").textContent) && /Backtested on 6,179/.test(document.querySelector("#dur-7").textContent)));
           await page.click("#keep-switch");
           check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
