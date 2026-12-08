@@ -49,7 +49,7 @@ function fakeChain(clock) {
   const nowS = () => Math.floor(clock.nowMs() / 1000);
   return {
     sends, publicKey: { toBase58: () => "FakeWallet" },
-    balances: async (pda) => (pda == null ? { lamports: 1e9, usdc: wallet.usdc } : { lamports: 1e9, usdc: wallet.usdc, yes: m.yes, no: m.no, vault: m.vault, yesSupply: m.yesSupply, noSupply: m.noSupply }),
+    balances: async (pda) => (pda == null ? { lamports: 1e9, usdc: wallet.usdc } : { lamports: 1e9, usdc: wallet.usdc, yes: m.yes, no: m.no, lpYes: m.vault - m.yesSupply, lpNo: m.vault - m.noSupply }),
     readPools: async (pdas) => pdas.map((pda) => ({ ...m.pool, pda })),
     createMarket: async ({ durationSecs, seedBps, depositUsdc }) => {
       sends.create++;
