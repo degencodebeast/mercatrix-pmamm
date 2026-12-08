@@ -73,7 +73,7 @@ test("Escape closes the tour and removes the card", async () => {
 });
 
 test("a step whose part is missing is skipped, forward and back", async () => {
-  const r = await rig({ missing: ["#step-wallet", "#fair-card", "#step-launch"] });
+  const r = await rig({ missing: ["#step-wallet", "#step-market", "#step-launch"] });
   const t = r.T.openTour(r.deps);
   await t.first;
   assert.equal(t.index, 0);
@@ -98,13 +98,13 @@ test("the card moves below a band it must not cover", async () => {
   assert.ok(p.top >= 256, JSON.stringify(p));
 });
 
-test("copy: card 1 says what to do, the bad-data wait is said once, the Mispriced card targets its tab", async () => {
+test("copy: card 1 says what to do, the bad-data wait is said once, the Mispriced card targets its list", async () => {
   const { T } = await rig();
-  assert.equal(T.STEPS[0].text, "Start with step 1 for free test funds, set a strike, then launch. Everything is Solana devnet test money.");
+  assert.equal(T.STEPS[0].text, "Launch a BTC prediction market at a fair price and settle YES or NO from prices anyone can check. Start at step 1, pick a target price, then click Launch or Dry run. Solana devnet test money only.");
   assert.equal(T.STEPS.filter((s) => /waits while/i.test(s.text)).length, 1);
   const m = T.STEPS.find((s) => s.id === "scan");
-  assert.deepEqual([m.tab, m.target], ["scan", "#tab-scan"]);
-  assert.equal(m.text, "Live devnet pools priced far from our fair price. Trade buys the cheap side with test money.");
+  assert.deepEqual([m.tab, m.target], ["scan", ".px-rows"]);
+  assert.equal(m.text, "Open Solana devnet markets priced far from our fair price, past the uncertainty band and the 2% fee. Trade YES or Trade NO buys the cheap side with test money. Not tested on SOL or ETH.");
 });
 
 test("step text follows the copy rules", async () => {
@@ -112,15 +112,16 @@ test("step text follows the copy rules", async () => {
   const all = T.STEPS.map((s) => `${s.title} ${s.text}`).join(" ");
   assert.ok(!/—|–|:/.test(all), "no dashes or colons");
   assert.ok(!/\b(first|profit|guarantee)\b/i.test(all));
-  assert.ok(!/\boracle\b/i.test(all.replace("it is not an oracle", "")), "oracle only in the negation");
+  assert.ok(!/\boracle\b/i.test(all.replace(/it is not an oracle/i, "")), "oracle only in the negation");
   assert.ok(!/pauses on/i.test(all));
   for (const s of T.STEPS) assert.ok(s.text.length < 300);
 });
 
-test("the fair price step waits for live data and is skipped when it never comes", async () => {
+test("a step with a ready check waits for live data and is skipped when it never comes", async () => {
   const r = await rig();
   const waiting = { getBoundingClientRect: () => ({ top: 100, left: 40, width: 300, height: 120 }), scrollIntoView() {}, querySelector: () => ({}) };
-  const t = r.T.openTour({ ...r.deps, query: (s) => (s === "#fair-card" ? waiting : r.deps.query(s)) });
+  const steps = r.T.STEPS.map((x) => (x.id === "fair" ? { ...x, target: "#fair-card", ready: (e) => !e.querySelector(".px-empty") } : x));
+  const t = r.T.openTour({ ...r.deps, steps, query: (s) => (s === "#fair-card" ? waiting : r.deps.query(s)) });
   await t.first;
   await t.go(1, 1);
   assert.equal(t.index, 1);

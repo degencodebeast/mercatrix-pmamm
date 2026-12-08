@@ -8,7 +8,7 @@ export const sentUsdc = (row) => Math.min(row.suggestedUsdc.value, FIRST_TRADE_C
 export function stepList(row, sent = null) {
   return [
     { n: 1, title: "Creating wallet", note: "burner wallet made in this tab" },
-    { n: 2, title: "Funding", note: "0.05 SOL and 5 mUSDC from the sponsor" },
+    { n: 2, title: "Funding", note: "0.05 SOL and 5 mUSDC from the airdrop" },
     { n: 3, title: "Trading", note: `buy ${row.side} for ${usdc(sent ?? sentUsdc(row))}, max 1% worse than quoted` },
     { n: 4, title: "Done", note: "confirmed on devnet" },
   ];
@@ -43,9 +43,9 @@ export function doneMessage(d) {
 
 export const ERROR_COPY = {
   unknown: "Not confirmed yet. Check Solscan before you try again.",
-  faucet: "pm-AMM's test faucet is down and the Mercatrix sponsor is empty. Nothing traded.",
+  faucet: "pm-AMM's test faucet is down and our test-token airdrop is empty. Nothing traded.",
   topup: "pm-AMM's test faucet is down and this test wallet already got its 5 test mUSDC from Mercatrix. Nothing traded. Open the page in a private window for a fresh wallet.",
-  busy: "pm-AMM's test faucet is down and the Mercatrix sponsor is busy. Nothing traded. Try again in a few minutes.",
+  busy: "pm-AMM's test faucet is down and our test-token airdrop is busy. Nothing traded. Try again in a few minutes.",
   rpc: "The network did not answer. Nothing traded. Try again soon.",
   failed: "The trade did not confirm on devnet. Check the pool price before you try again.",
 };

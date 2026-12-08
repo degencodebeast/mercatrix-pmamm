@@ -495,7 +495,7 @@ test("wallet step: faucet 402 then the sponsor top-up fills the wallet and says 
   assert.deepEqual(calls[1][1], { pubkey: "BurnerKey", musdcOnly: true });
   const w = c.snapshot().wallet;
   assert.equal(w.status, "ready");
-  assert.equal(w.notice, "pm-AMM's test faucet is down, so Mercatrix sent 5 test mUSDC.");
+  assert.equal(w.notice, "pm-AMM's test faucet is down, so Mercatrix airdropped 5 test mUSDC.");
 });
 
 test("wallet step: faucet ok never calls the sponsor top-up", async () => {

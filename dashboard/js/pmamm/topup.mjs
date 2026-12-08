@@ -1,5 +1,5 @@
 export const FAUCET_TIMEOUT_MS = 8000;
-export const TOPUP_NOTE = "pm-AMM's test faucet is down, so Mercatrix sent 5 test mUSDC.";
+export const TOPUP_NOTE = "pm-AMM's test faucet is down, so Mercatrix airdropped 5 test mUSDC.";
 
 async function post(fetchFn, url, body, timeoutMs) {
   const ctl = new AbortController();

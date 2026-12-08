@@ -32,7 +32,7 @@ export function tradePanel(row, trade, view) {
         ? h("p", {}, slippageMessage(e))
         : ERROR_COPY[e.kind]
         ? h("p", {}, ERROR_COPY[e.kind], e.kind === "unknown" && e.signature ? [" ", h("a", { href: solscanTx(e.signature), target: "_blank", rel: "noopener" }, `tx ${shortKey(e.signature)}, Solscan ↗`)] : null)
-        : h("p", {}, "Sponsor is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " for address ", h("span", { class: "mono" }, e.address || ""), "."),
+        : h("p", {}, "The test-token airdrop is empty or busy. Get devnet SOL at ", h("a", { href: "https://faucet.solana.com", target: "_blank", rel: "noopener" }, "faucet.solana.com"), " for address ", h("span", { class: "mono" }, e.address || ""), "."),
       h("button", { class: "btn ghost", type: "button", id: `retry-${row.pda}`, onclick: () => view.onRetry(row.pda) }, "Try again")));
   }
   return h("div", { class: "px-trade", "data-pda": row.pda }, ...out);
@@ -97,7 +97,7 @@ export function renderScan(view) {
     header.rpcFallback ? h("span", { class: "small" }, "Our Solana connection is down. Using the public node, so updates may be slower.") : null));
 
   if (header.stale) root.append(banner("stale", "STALE FEED", header.staleNote));
-  if (header.sponsorEmpty) root.append(banner("sponsor", "SPONSOR EMPTY", "One-tap trades are paused. The sponsor wallet is empty or busy. Get devnet SOL at faucet.solana.com, or try again later."));
+  if (header.sponsorEmpty) root.append(banner("sponsor", "AIRDROP EMPTY", "One-tap trades are paused. The test-token airdrop is empty or busy. Get devnet SOL at faucet.solana.com, or try again later."));
 
   root.append(h("p", { class: "px-intro" }, "Live BTC, SOL, and ETH markets on devnet. Sorted by gap to fair price, with tested markets at the top. Flagged when the pool price differs from our fair price by more than our uncertainty range plus the 2% fee. Not tested on SOL or ETH."));
 
@@ -114,6 +114,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using a sponsored devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks BTC markets with 7 to 60 minutes left, the horizons our backtest covers. Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side in one tap using an airdropped devnet wallet and test money. The trade cancels if the pool moves more than 1% past the quote. \"Tested\" marks BTC markets with 7 to 60 minutes left, the horizons our backtest covers. Sizes aim halfway to fair price, up to 10 mUSDC, capped at 5 mUSDC for a new wallet's 5 mUSDC balance. Markets under 0.1% fair price sort at the bottom."));
   return root;
 }
