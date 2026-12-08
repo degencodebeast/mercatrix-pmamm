@@ -44,7 +44,8 @@ export function doneMessage(d) {
 export const ERROR_COPY = {
   unknown: "Not confirmed yet. Check Solscan before you try again.",
   faucet: "pm-AMM's test faucet is down and the Mercatrix sponsor is empty. Nothing traded.",
-  topup: "pm-AMM's test faucet is down and this wallet already got its 5 test mUSDC from Mercatrix. Nothing traded.",
+  topup: "pm-AMM's test faucet is down and this test wallet already got its 5 test mUSDC from Mercatrix. Nothing traded. Open the page in a private window for a fresh wallet.",
+  busy: "pm-AMM's test faucet is down and the Mercatrix sponsor is busy. Nothing traded. Try again in a few minutes.",
   rpc: "The network did not answer. Nothing traded. Try again soon.",
   failed: "The trade did not confirm on devnet. Check the pool price before you try again.",
 };

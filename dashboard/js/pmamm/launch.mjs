@@ -69,6 +69,7 @@ function walletCard(s, a, retry = false) {
     const msg = w.error === "sponsor" ? ["Sponsor is empty or busy. Get devnet SOL at ", link("https://faucet.solana.com", "faucet.solana.com"), " and paste your address."]
       : w.error === "faucet" ? [ERROR_COPY.faucet]
       : w.error === "topup" ? [ERROR_COPY.topup]
+      : w.error === "busy" ? [ERROR_COPY.busy]
       : ["The network did not answer. Try again."];
     kids.push(h("p", { class: "px-error", role: "alert" }, h("span", {}, ...msg)));
     if (w.address) kids.push(h("p", { class: "mono small", id: "wallet-address" }, w.address), h("button", { class: "btn ghost", type: "button", id: "wallet-copy", onclick: () => a.copy(w.address) }, "Copy address"));

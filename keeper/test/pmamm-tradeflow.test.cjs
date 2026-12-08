@@ -431,4 +431,14 @@ test("a sponsor that refuses a second top-up gets its own message", async () => 
   await s.run();
   assert.deepEqual(s.last().error, { kind: "topup" });
   assert.equal(s.calls.swap.length, 0);
+  const { ERROR_COPY } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
+  assert.match(ERROR_COPY.topup, /already got its 5 test mUSDC from Mercatrix\. Nothing traded\. Open the page in a private window for a fresh wallet\.$/);
+  assert.doesNotMatch(ERROR_COPY.topup, /try again/i);
+});
+
+test("a sponsor at its limit says busy, not that the wallet was funded", async () => {
+  const s = setup({ faucetStatus: 402, faucet: {}, topup: 429, balances: [NOUSDC] });
+  await s.run();
+  assert.deepEqual(s.last().error, { kind: "busy" });
+  assert.equal(s.calls.swap.length, 0);
 });

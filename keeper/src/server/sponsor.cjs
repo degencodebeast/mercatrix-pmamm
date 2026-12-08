@@ -110,11 +110,12 @@ function createSponsorHandler(opts = {}) {
   async function locked(addr, to, musdcOnly) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     const lamports = musdcOnly ? 0 : DRIP;
-    const recentOwn = sigs(signer.address, LOOKBACK);
+    let recentOwn = null;
     if (musdcOnly) {
       // Once per wallet: a sponsor signature on the wallet's token account is a prior send. Holding 5 mUSDC means no need.
       const ata = b58encode(ataAddress(to, b58decode(MUSDC_MINT)));
-      const [onAta, mine] = await Promise.all([sigs(ata, LOOKBACK), recentOwn]);
+      const [onAta, mine] = await Promise.all([sigs(ata, LOOKBACK), sigs(signer.address, LOOKBACK)]);
+      recentOwn = mine;
       const ours = new Set(mine.map((s) => s.signature));
       if (onAta.some((s) => ours.has(s.signature))) throw new Refuse("funded");
       if (onAta.length > 0 && BigInt((await call("getTokenAccountBalance", [ata, C])).value.amount) >= BigInt(MUSDC_DROP)) throw new Refuse("funded");
@@ -122,7 +123,7 @@ function createSponsorHandler(opts = {}) {
       const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
       if (bal > 0 || own.length > 0) throw new Refuse("funded");
     }
-    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), recentOwn]);
+    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), recentOwn || sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     for (const [k, atS] of sent) if (atS < since) sent.delete(k);
     const onChain = new Set(recent.map((s) => s.signature));

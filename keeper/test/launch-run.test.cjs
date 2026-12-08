@@ -510,7 +510,7 @@ test("wallet step: faucet ok never calls the sponsor top-up", async () => {
 });
 
 test("wallet step: both failing is an error with the faucet kind, and a refusal is the topup kind", async () => {
-  for (const [status, kind] of [[503, "faucet"], [409, "topup"]]) {
+  for (const [status, kind] of [[503, "faucet"], [409, "topup"], [429, "busy"]]) {
     const fetchFn = async (url) => ({ status: url.includes("faucet") ? 402 : status, json: async () => ({}) });
     const c = await setup({ fetchFn, usdc: 0 }).ctl;
     await c.getWallet();

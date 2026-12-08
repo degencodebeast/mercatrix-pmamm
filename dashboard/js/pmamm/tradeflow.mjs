@@ -97,7 +97,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
       if (bal.usdc < amountIn && !sponsorRaw) {
         const f = await fundMusdc({ fetchFn, origin, address, faucetUrl: FAUCET_URL });
         if (f.via) bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= amountIn, sleep);
-        else shortKind = f.reason === "rpc" ? "rpc" : f.reason === "refused" ? "topup" : "faucet";
+        else shortKind = f.reason === "rpc" ? "rpc" : f.reason === "refused" ? "topup" : f.reason === "busy" ? "busy" : "faucet";
         topup = f.via === "sponsor" && bal.usdc >= MIN_TRADE_RAW;
       }
       if (bal.usdc < MIN_TRADE_RAW) throw new TradeFail(shortKind);

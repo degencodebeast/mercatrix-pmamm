@@ -672,3 +672,17 @@ test("without the flag the drip still sends SOL and mUSDC", async () => {
   assert.equal(f.st.sent[0].tx.ixs.length, 3);
   assert.equal(f.st.bal[to], DRIP);
 });
+
+test("the SOL drip refusing a funded wallet reads nothing about the sponsor's own signatures", async () => {
+  const f = chain();
+  const to = fresh();
+  f.st.bal[to] = 1;
+  let own = 0;
+  const spy = async (url, init) => {
+    const b = JSON.parse(init.body);
+    if (b.method === "getSignaturesForAddress" && b.params[0] === SP.address) own++;
+    return f(url, init);
+  };
+  assert.equal((await drip(mk(spy), to)).status, 409);
+  assert.equal(own, 0);
+});

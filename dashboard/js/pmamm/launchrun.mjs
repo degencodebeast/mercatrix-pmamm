@@ -240,7 +240,7 @@ export function createLaunch(deps) {
         const f = await fundMusdc({ fetchFn, origin, address: wallet.address, faucetUrl: FAUCET_URL });
         if (f.via) bal = await until(readWallet, (b) => b.usdc >= MIN_DEPOSIT * USDC);
         if (bal.usdc < MIN_DEPOSIT * USDC) {
-          const kind = f.via === null && f.reason === "rpc" ? "rpc" : f.via === null && f.reason === "refused" ? "topup" : "faucet";
+          const kind = f.via === null && f.reason === "rpc" ? "rpc" : f.via === null && f.reason === "refused" ? "topup" : f.via === null && f.reason === "busy" ? "busy" : "faucet";
           throw Object.assign(new Error(kind), { kind });
         }
         if (f.via === "sponsor") topupNote = TOPUP_NOTE;
