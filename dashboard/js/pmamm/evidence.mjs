@@ -45,9 +45,15 @@ function keeping() {
     source(k.source)) };
 }
 
-function poolCard(p) {
+function badWindow(p, w) {
+  if (!w || !w.lines[p.id]) return null;
+  return h("div", { class: "px-c px-bad", "data-label": w.label }, h("b", {}, w.lines[p.id]), " ", chip(w.label),
+    h("p", { class: "small px-source" }, `Source: ${LAST_RUN}, ${w.span}; holds from the run log.`));
+}
+
+function poolCard(p, w) {
   return h("article", { class: "px-card", "data-pool": p.id },
-    h("h3", {}, p.title), h("p", { class: "small" }, p.role),
+    h("h3", {}, p.title), h("p", { class: "small" }, p.role), badWindow(p, w),
     metric(`Creator result, ${p.basis}`, p.total, true),
     h("div", { class: "px-parts" }, p.parts.map(([t, m]) => metric(t, m))),
     h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades)));
@@ -134,7 +140,7 @@ function run2Block(r) {
 
 function devnetTop(m) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
-  return h("div", { class: "px-cards" }, m.pools.map(poolCard));
+  return h("div", { class: "px-cards" }, m.pools.map((p) => poolCard(p, m.run2 && m.run2.badWindow)));
 }
 
 function devnetRest(m) {

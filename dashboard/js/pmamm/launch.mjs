@@ -144,8 +144,9 @@ function launchCard(s, a) {
 }
 
 function terminalCard(a) {
-  const cmd = "npx mercatrix-keeper create --asset BTC --strike <K> --minutes 60 --deposit 200 --keypair <path>";
-  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")), h("pre", { class: "mono" }, cmd));
+  const cmd = "git clone <repo URL> && cd mercatrix-pmamm/keeper && npm ci && node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your devnet keypair> --dry-run";
+  return h("section", { class: "px-step-card px-terminal", id: "terminal" }, h("div", { class: "px-trow" }, h("h2", {}, "Run it from your terminal"), h("button", { class: "btn ghost", type: "button", onclick: () => a.copy(cmd) }, "Copy")),
+    h("p", { class: "small" }, "Devnet only. Run from the repo. This dry run sends nothing; drop --dry-run to launch."), h("pre", { class: "mono" }, cmd));
 }
 
 function stripOf(r) {
