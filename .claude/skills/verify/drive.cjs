@@ -23,7 +23,7 @@ const TRADE = args.includes("--trade") || LAUNCH;
 const SPONSOR_FILE = path.join(os.homedir(), ".config", "solana", "pmamm-sponsor-devnet.json");
 if (!["fixture", "devnet"].includes(mode)) { console.error("usage: drive.cjs fixture|devnet [--env FILE] [--trade] [--launch] [--out DIR] [--port N]"); process.exit(2); }
 
-const LABELS = new Set(["DEVNET", "LIVE", "SIMULATION", "BACKTEST", "SCRIPTED TRADER", "SCRIPTED FAULT", "NOT SENT"]);
+const LABELS = new Set(["DEVNET", "LIVE", "SIMULATION", "BACKTEST", "SCRIPTED TRADER", "SCRIPTED FAULT", "NOT SENT", "LIVE ON DEVNET", "STALE"]);
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok }); console.log(`${ok ? "ok  " : "FAIL"} ${name}${extra ? ` (${extra})` : ""}`); };
 
@@ -49,6 +49,19 @@ const VARIANTS = {
 };
 const files = { "/__v/state.json": fs.readFileSync(path.join(FIX, "state.example.json")), "/__v/state.settled.json": fs.readFileSync(path.join(FIX, "state.settled.example.json")) };
 for (const [k, f] of Object.entries(VARIANTS)) files[`/__v/scan-${k}.json`] = Buffer.from(JSON.stringify(f(clone(base))));
+
+const SIG = (c) => `${c}${"k".repeat(87)}`;
+const AO = (ageMin, markets) => {
+  const iso = (min) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
+  const ms = markets.map((m, i) => ({ id: `ao-${i}`, pda: `Pda${i}`, question: `BTC above $${(97000 + i * 10).toLocaleString("en-US")} at ${iso(m.endAgo).slice(11, 16)} UTC?`, strike: 97000 + i * 10, endTs: Math.floor((Date.parse(NOW) - m.endAgo * 60_000) / 1000),
+    createdAt: iso(m.endAgo + 63), createSig: SIG("3"), outcome: m.outcome ?? null, settledAt: m.outcome ? iso(m.endAgo - 2) : null, settledOnTime: Boolean(m.outcome), held: Boolean(m.held), heldReason: m.held ?? null, resolveSig: m.outcome ? SIG("4") : null, claimSigs: [] }));
+  return { schema: "mercatrix.always-on.record.v1", updatedAt: iso(ageMin), markets: ms, totals: { created: ms.length, settledOnTime: ms.filter((m) => m.settledOnTime).length, held: ms.filter((m) => m.held).length } };
+};
+const aoMarkets = [{ endAgo: 400, outcome: "YES" }, { endAgo: 340, outcome: "NO" }, { endAgo: 280, held: "Sources disagree: coinbase 97,100.00 vs kraken 97,400.00" }, { endAgo: 220, outcome: "NO" }, { endAgo: 160, outcome: "YES" }, { endAgo: 100, outcome: "YES" }, { endAgo: -20 }];
+files["/__v/ao-fresh.json"] = Buffer.from(JSON.stringify(AO(12, aoMarkets)));
+files["/__v/ao-stale.json"] = Buffer.from(JSON.stringify(AO(5 * 60 + 7, aoMarkets.slice(0, 4))));
+files["/__v/ao-empty.json"] = Buffer.from(JSON.stringify(AO(3, [])));
+files["/__v/ao-bad.json"] = Buffer.from(JSON.stringify({ ...AO(3, []), markets: "not a list" }));
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".css": "text/css" };
 function makeServer() {
@@ -537,6 +550,28 @@ async function main() {
         await shot(page, name);
         await page.close();
       }
+      for (const [v, chipWant, want, absent] of [["fresh", "LIVE ON DEVNET", ["7 hourly markets created, 5 settled on time, 1 held", "last updated"], [" ago"]], ["stale", "STALE", ["4 hourly markets created, 3 settled on time, 1 held", "5 h ago"], []], ["empty", "LIVE ON DEVNET", ["0 hourly markets created, 0 settled on time, 0 held", "No markets yet"], []]]) {
+        page = await open(D, `${fx("list", "state.json")}&ao=/__v/ao-${v}.json`, "#evidence");
+        const t = await text();
+        const blk = page.locator(".px-ao");
+        const blkText = (await blk.innerText()).replace(/\s+/g, " ");
+        check(`always-on ${v}: block title and ${chipWant} chip`, t.includes("Always-on keeper on devnet") && (await blk.locator(".px-chip").first().textContent()) === chipWant);
+        check(`always-on ${v}: copy ${want.join(" / ")}`, want.every((x) => blkText.includes(x)) && absent.every((x) => !blkText.includes(x)));
+        if (v === "fresh") {
+          check("always-on fresh: last 5 markets, newest first, with Solscan devnet links", (await page.locator(".px-ao-row").count()) === 5 && (await page.locator('.px-ao-row a[href^="https://solscan.io/tx/"][href$="?cluster=devnet"]').count()) >= 5);
+          check("always-on fresh: outcomes and a held reason are shown", t.includes("Resolved YES, on time") && t.includes("Held: Sources disagree") && t.includes("Open"));
+          check("always-on fresh: updated time is HH:MM UTC", /last updated \d\d:\d\d UTC/.test(t));
+        }
+        await labelCheck(page, `always-on ${v}`);
+        await shot(page, `3-evidence-always-on-${v}`);
+        await page.close();
+      }
+      page = await open(D, `${fx("list", "state.json")}&ao=/__v/ao-bad.json`, "#evidence");
+      check("always-on malformed record: says it could not be read", (await page.locator(".px-ao").innerText()).replace(/\s+/g, " ").trim() === "Always-on keeper on devnet The record could not be read.");
+      await page.close();
+      page = await open(D, fx("list", "state.json"), "#evidence");
+      check("always-on without a URL: Starts after deploy and nothing else", (await page.locator(".px-ao").innerText()).replace(/\s+/g, " ").trim() === "Always-on keeper on devnet Starts after deploy");
+      await page.close();
       // Published devnet data: no state= parameter, so the page reads dashboard/data/last-run.json (run 2) and run1.json.
       page = await open(D, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
       {

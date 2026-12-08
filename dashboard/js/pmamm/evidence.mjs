@@ -6,6 +6,7 @@ import { lastAction, poolCards } from "./evidence-cards.mjs";
 import { chartBlock } from "./evidence-chart.mjs";
 import { tradeLog, tradePanel } from "./evidence-log.mjs";
 import { commitCard, settlementCard } from "./evidence-receipts.mjs";
+import { alwaysOnBlock } from "./always-on.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
@@ -139,7 +140,7 @@ function devnetRest(m) {
   return h("div", { class: "px-block" }, holds(m), controlsBlock(m.controls), source({ label: "devnet run data", path: LAST_RUN, details: m.source }));
 }
 
-export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
+export function renderEvidence(state, stateSource = LAST_RUN, run1 = null, alwaysOn = {}) {
   const m = devnetModel(state, stateSource, run1);
   const parts = [backtest(), guard(), keeping()];
   return h("section", { class: "px-ev" },
@@ -147,6 +148,7 @@ export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
     m.pending ? null : limitsStrip(state),
     h("ul", { class: "px-lines" }, parts.map((x) => x.line)),
     h("p", { class: "small px-limits" }, LIMITS),
+    alwaysOnBlock(alwaysOn.record, alwaysOn),
     h("h2", {}, "Three-pool run on devnet"),
     devnetTop(m, state),
     m.pending ? null : partsBlock(m),
