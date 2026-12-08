@@ -15,7 +15,7 @@ const { createIntentStore, withSendLock } = require("../src/browser/journal.cjs"
 const dash = (f) => import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", f)).href);
 
 const SEQUENCES = Number(process.env.SEQS || 300);
-const MASTER_SEED = process.env.SEED !== undefined ? Number(process.env.SEED) >>> 0 : (Date.now() >>> 0);
+const MASTER_SEED = process.env.SEED !== undefined ? Number(process.env.SEED) >>> 0 : 20261208; // fixed so npm test is repeatable; set SEED to explore new sequences
 const POOL = { reserveYes: 30_000_000, reserveNo: 20_000_000, lZero: 90_000, endTs: 2_000_000_000, lastAccrualTs: 1_999_999_000, winningSide: 0 };
 const END_TS = 2_000_000_000;
 const T0 = (END_TS - 3600) * 1000;
