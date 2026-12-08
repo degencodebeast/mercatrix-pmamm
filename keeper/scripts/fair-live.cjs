@@ -67,7 +67,7 @@ async function run() {
   const endMs = nowMs + 3_600_000;
   for (const k of [0.995, 1.0, 1.005]) {
     const strike = Math.round(mid * k);
-    const base = { spots, strike, endMs, nowMs, ewma };
+    const base = { spots, strike, endMs, nowMs, sigma: ewma.sigma };
     const a = fairPrice(base);
     const b = fairPrice({ ...base, ...(iv && { markIv: iv.markIv, markIvAtMs: iv.markIvAtMs }) });
     const ok = a.F > 0 && a.F < 1 && a.u > 0 && b.u >= a.u && b.F === a.F;
