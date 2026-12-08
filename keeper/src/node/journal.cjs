@@ -16,10 +16,10 @@ const readLock = (lockFile) => {
 
 const describeHolder = (lockFile) => {
   const text = readLock(lockFile);
-  if (text === null) return "was released while we checked it";
+  if (text === null) return "was released while we checked it; start again";
   const pid = Number(text);
-  if (!Number.isInteger(pid) || pid <= 0) return "holds no pid";
-  return `is held by pid ${pid}, which is ${alive(pid) ? "alive" : "not running"}`;
+  if (!Number.isInteger(pid) || pid <= 0) return "holds no pid; if no keeper is running, delete this file and start again";
+  return `is held by pid ${pid}, which is ${alive(pid) ? "alive" : "not running"}; if no keeper is running, delete this file and start again`;
 };
 
 // link() is atomic and fails if the lock exists, and the pid is written before it: a lock is never seen empty.
@@ -32,8 +32,8 @@ function lock(lockFile) {
     return;
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-  } finally { fs.rmSync(tmp, { force: true }); }
-  throw new Error(`journal: ${lockFile} ${describeHolder(lockFile)}; if no keeper is running, delete this file and start again`);
+  } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* a leftover temp file holds only our pid */ } }
+  throw new Error(`journal: ${lockFile} ${describeHolder(lockFile)}`);
 }
 
 function fileStore(file) {
