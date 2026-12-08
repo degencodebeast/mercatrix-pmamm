@@ -10,9 +10,12 @@
 // printed cycle line covered, so a cycle that crashed before its line is counted in the next line.
 // settledAt is the time the keeper recorded the resolve transaction (run.settlement.resolveAtMs).
 //
-// Timing. The supervisor arms the next tick INTERVAL_S after a cycle finishes. A cycle creates its market just before
-// it finishes, so the market ends END_MARGIN_S (plus up to END_ROUNDING_S) after the create, and the next tick lands
-// between SAMPLE_LEAD_S and SETTLE_WINDOW_S before that end however long earlier cycles took. That cycle settles it.
+// Timing. The supervisor arms the next tick INTERVAL_S after a cycle exits 0, RETRY_S after one that fails, and kills a
+// cycle after TIMEOUT_S (INTERVAL_S - 60). A cycle creates its market just before it finishes, so the market ends
+// END_MARGIN_S + RETRY_S (plus up to END_ROUNDING_S) after the create. The next tick lands that long before the end,
+// less RETRY_S when a crash after the create cost one retry, however long earlier cycles took. A cycle that finds the
+// end within SETTLE_WINDOW_S settles at once; one that finds it further off waits for the sampling lead and settles in
+// the same cycle when that still fits its timeout, and otherwise leaves it to the next tick.
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
@@ -33,6 +36,8 @@ const CREATE_BUDGET_S = 180;   // longest time from the create-time reading to t
 const END_MARGIN_S = CREATE_BUDGET_S + SAMPLE_LEAD_S;
 const END_ROUNDING_S = 120;    // the run rounds minutes up, then endTs up to a whole minute
 const SETTLE_WINDOW_S = END_MARGIN_S + END_ROUNDING_S + 60;
+const SETTLE_TAIL_S = SAMPLE_LEAD_S + 240 + CREATE_BUDGET_S; // a settle from its sampling lead: the window, resolve and claim, the next create
+const TIMEOUT_MARGIN_S = 120;
 const ON_TIME_S = 600;
 const KEEP_MARKETS = 200;
 const POOL = "mercatrix";
@@ -208,6 +213,9 @@ async function runCycle(opts, deps) {
   const { clock, runInFolder, balances, print, env } = deps;
   const { out, intervalS, depositUsdc, keyFile } = opts;
   const runsDir = path.join(out, "runs");
+  const startMs = clock.nowMs();
+  const timeoutS = Number(env.TIMEOUT_S) > 0 ? Number(env.TIMEOUT_S) : intervalS - 60;
+  const retryS = Number(env.RETRY_S) > 0 ? Number(env.RETRY_S) : 300;
   const say = (e) => { if (e.step === "create" || e.step === "resolved") print(`${e.step}: ${e.pda ?? e.outcome}`); else if (e.step === "settle") print(`settle: ${e.status}${e.outcome ? ` ${e.outcome}` : ""}`); };
   const go = async (config, runDir, { stopAfterCreate = false } = {}) => {
     const log = (e) => { say(e); if (stopAfterCreate && e.step === "create") throw new CreatedStop(); };
@@ -229,8 +237,14 @@ async function runCycle(opts, deps) {
     open = openRun(runsDir);
   }
   if (open && open.endMs - clock.nowMs() > SETTLE_WINDOW_S * 1000) {
-    print(`open market ${open.id} ends in ${Math.round((open.endMs - clock.nowMs()) / 60000)} min; nothing to do this cycle.`);
-    return finish();
+    const min = Math.round((open.endMs - clock.nowMs()) / 60000);
+    const wakeMs = open.endMs - SAMPLE_LEAD_S * 1000;
+    if (wakeMs + (SETTLE_TAIL_S + TIMEOUT_MARGIN_S) * 1000 - startMs > timeoutS * 1000) {
+      print(`open market ${open.id} ends in ${min} min; nothing to do this cycle.`);
+      return finish();
+    }
+    print(`open market ${open.id} ends in ${min} min; waiting to settle it in this cycle.`);
+    await clock.sleep(wakeMs - clock.nowMs());
   }
   if (open) {
     const lateByS = Math.floor((clock.nowMs() - (open.endMs - SAMPLE_WINDOW_S * 1000)) / 1000);
@@ -254,8 +268,8 @@ async function runCycle(opts, deps) {
     return finish();
   }
 
-  // The run plans endTs from its own clock reading, just before the create: at least intervalS + END_MARGIN_S later.
-  const minutes = Math.max(MIN_MINUTES, Math.ceil((intervalS + END_MARGIN_S) / 60));
+  // The run plans endTs from its own clock reading, just before the create: at least intervalS + END_MARGIN_S + retryS later.
+  const minutes = Math.max(MIN_MINUTES, Math.ceil((intervalS + END_MARGIN_S + retryS) / 60));
   const runId = `ao-${iso(clock.nowMs()).replace(/[-:]/g, "").slice(0, 15)}`;
   await go({ ...resumeConfig(runId), minutes }, path.join(runsDir, runId), { stopAfterCreate: true });
   return finish();

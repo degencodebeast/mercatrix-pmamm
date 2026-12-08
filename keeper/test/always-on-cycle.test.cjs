@@ -67,7 +67,7 @@ test("a cycle with no market creates one and prints the cycle line last", async 
   const m = c.record.markets[0];
   assert.ok(m.pda && m.createSig && m.question.startsWith("BTC above"));
   assert.equal(m.outcome, null);
-  const wantEnd = (T0 + 3600_000 + 270_000) / 1000;
+  const wantEnd = (T0 + 3600_000 + 270_000 + 300_000) / 1000;
   assert.ok(m.endTs >= wantEnd && m.endTs - wantEnd <= 120, `endTs ${m.endTs} vs ${wantEnd}`);
   assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 1, settledOnTime: 0, held: 0 }));
   assert.deepEqual(c.record.totals, { created: 1, settledOnTime: 0, held: 0 });
@@ -76,7 +76,7 @@ test("a cycle with no market creates one and prints the cycle line last", async 
 test("a cycle far from the end does nothing and creates no second market", async () => {
   const r = rig();
   await r.cycle();
-  r.clock.t += 20 * 60_000;
+  r.clock.t += 5 * 60_000;
   const c = await r.cycle();
   assert.equal(r.sends().create, 1);
   assert.equal(c.lines.at(-1), JSON.stringify({ event: "cycle", marketsCreated: 0, settledOnTime: 0, held: 0 }));
@@ -167,7 +167,7 @@ for (const [name, latency] of [["typical", TYPICAL], ["slow", SLOW]]) {
     const settled = markets.filter((m) => m.outcome);
     assert.equal(settled.length, markets.length - 1, "every market but the newest settles");
     assert.ok(settled.every((m) => m.settledOnTime));
-    assert.ok(startedAt.length >= 22, `${startedAt.length} cycles`);
+    assert.ok(startedAt.length >= 20, `${startedAt.length} cycles`);
     const leads = settled.map((m) => m.endTs * 1000 - Math.max(...startedAt.filter((s) => s < m.endTs * 1000)));
     assert.ok(Math.min(...leads) >= 60_000, `the settle cycle starts at least 60 s before endTs: ${leads}`);
     t.diagnostic(`${startedAt.length} cycles, ${markets.length} markets, ${settled.length} settled on time, 0 held; settle cycle starts ${Math.min(...leads) / 1000}-${Math.max(...leads) / 1000} s before endTs`);
@@ -281,7 +281,7 @@ test("settledAt is the keeper's recorded resolve time, even when the record is r
   r.clock.t = T0 + HOUR;
   const settledCycle = await r.cycle();
   const want = settledCycle.record.markets[0].settledAt;
-  assert.ok(Date.parse(want) <= T0 + HOUR + 10 * 60_000);
+  assert.ok(Date.parse(want) <= T0 + HOUR + 15 * 60_000);
   fs.rmSync(path.join(r.out, "record.json"));
   r.clock.t += 3 * HOUR;
   const c = await r.cycle();
@@ -477,6 +477,6 @@ for (const p of [0.05, 0.2]) {
     const held = markets.filter((m) => m.held).length;
     t.diagnostic(`p=${p}: ${crashes} crashes, ${markets.length} markets, ${totals.settledOnTime} settled on time, ${held} held; longest cycle ${Math.round(longest / 1000)} s`);
     assert.ok(longest < 3540_000, `a cycle ran ${longest / 1000} s, past the supervisor timeout`);
-    assert.ok(held <= Math.ceil(crashes / 10), `${held} held of ${markets.length} after ${crashes} crashes`);
+    assert.equal(held, 0, `${held} held of ${markets.length} after ${crashes} crashes`);
   });
 }
