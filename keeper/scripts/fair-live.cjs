@@ -47,20 +47,22 @@ async function deribitIv(spot, nowMs) {
   return { markIv: best.iv / 100, markIvAtMs: best.atMs, name: best.name };
 }
 
-(async () => {
+async function run() {
   const spots = await Promise.all([coinbase(), kraken()]);
   const nowMs = Date.now();
   const { ewma, candles } = await warmEwma(nowMs);
   const mid = (spots[0].price + spots[1].price) / 2;
+  const lines = [];
   let iv = null;
-  try { iv = await deribitIv(mid, nowMs); } catch (e) { console.log(`deribit unavailable (${e.message}); u stays at its EWMA value`); }
+  try { iv = await deribitIv(mid, nowMs); } catch (e) { lines.push(`deribit unavailable (${e.message}); u stays at its EWMA value`); }
 
-  console.log(`now ${new Date(nowMs).toISOString()}`);
-  for (const s of spots) console.log(`${s.source.padEnd(8)} ${s.price.toFixed(2)}  age ${((nowMs - s.atMs) / 1000).toFixed(1)} s`);
-  console.log(`ewma sigma ${ewma.sigma.toFixed(4)} from ${candles} closed 1-min candles`);
-  if (iv) console.log(`deribit ${iv.name} mark_iv ${(iv.markIv * 100).toFixed(2)}%  age ${((nowMs - iv.markIvAtMs) / 1000).toFixed(1)} s`);
+  lines.push(`now ${new Date(nowMs).toISOString()}`);
+  for (const s of spots) lines.push(`${s.source.padEnd(8)} ${s.price.toFixed(2)}  age ${((nowMs - s.atMs) / 1000).toFixed(1)} s`);
+  lines.push(`ewma sigma ${ewma.sigma.toFixed(4)} from ${candles} closed 1-min candles`);
+  if (iv) lines.push(`deribit ${iv.name} mark_iv ${(iv.markIv * 100).toFixed(2)}%  age ${((nowMs - iv.markIvAtMs) / 1000).toFixed(1)} s`);
 
   let pass = true;
+  const rows = [];
   const endMs = nowMs + 3_600_000;
   for (const k of [0.995, 1.0, 1.005]) {
     const strike = Math.round(mid * k);
@@ -69,8 +71,17 @@ async function deribitIv(spot, nowMs) {
     const b = fairPrice({ ...base, ...(iv && { markIv: iv.markIv, markIvAtMs: iv.markIvAtMs }) });
     const ok = a.F > 0 && a.F < 1 && a.u > 0 && b.u >= a.u && b.F === a.F;
     pass = pass && ok;
-    console.log(`K ${strike} (x${k})  F ${a.F.toFixed(4)}  u ${a.u.toFixed(4)} [band ${a.uParts.band.toFixed(4)} age ${a.uParts.age.toFixed(4)}]  u_with_iv ${b.u.toFixed(4)} [iv +${b.uParts.iv.toFixed(4)}, ivUsed ${b.ivUsed}]  ${ok ? "PASS" : "FAIL"}`);
+    rows.push({ strike, without: a, withIv: b, ok });
+    lines.push(`K ${strike} (x${k})  F ${a.F.toFixed(4)}  u ${a.u.toFixed(4)} [band ${a.uParts.band.toFixed(4)} age ${a.uParts.age.toFixed(4)}]  u_with_iv ${b.u.toFixed(4)} [iv +${b.uParts.iv.toFixed(4)}, ivUsed ${b.ivUsed}]  ${ok ? "PASS" : "FAIL"}`);
   }
-  console.log(pass ? "live check PASS" : "live check FAIL");
-  process.exit(pass ? 0 : 1);
-})().catch((e) => { console.log(`live check FAIL: ${e.message}`); process.exit(1); });
+  lines.push(pass ? "live check PASS" : "live check FAIL");
+  return { pass, iv, rows, lines };
+}
+
+if (require.main === module) {
+  run()
+    .then(({ pass, lines }) => { for (const l of lines) console.log(l); process.exit(pass ? 0 : 1); })
+    .catch((e) => { console.log(`live check FAIL: ${e.message}`); process.exit(1); });
+}
+
+module.exports = { run };
