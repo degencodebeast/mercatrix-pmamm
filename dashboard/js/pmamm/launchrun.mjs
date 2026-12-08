@@ -394,7 +394,7 @@ export function createLaunch(deps) {
   async function noteTrade(d) {
     await locked(async () => {
       adopt();
-      if (!R || R.mode !== "live" || R.phase !== "running" || (d.pda && d.pda !== R.pda)) return;
+      if (!R || R.mode !== "live" || !["running", "settling"].includes(R.phase) || (d.pda && d.pda !== R.pda)) return;
       if (R.trades.some((t) => t.signature === d.signature)) return;
       const nowMs = now();
       const before = d.before ?? R.poolPrice;

@@ -389,3 +389,14 @@ test("A card trade for another market changes nothing", async () => {
   await s.c.noteTrade({ ...done, pda: "Other111111111111111111111111111111111111111" });
   assert.equal(s.c.snapshot().run.trades.length, 0);
 });
+
+test("A card trade that completes after the phase moved to settling is still recorded once", async () => {
+  const s = await launched();
+  const r = JSON.parse(s.storage.getItem("mercatrix.launch.v1"));
+  r.phase = "settling";
+  s.storage.setItem("mercatrix.launch.v1", JSON.stringify(r));
+  const done = cardTrade(s);
+  await s.c.noteTrade(done);
+  await s.c.noteTrade(done);
+  assert.equal(s.c.snapshot().run.trades.length, 1);
+});
