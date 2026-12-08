@@ -381,3 +381,17 @@ test("sendTransaction on devnet passes; the check is cached; other methods skip 
   assert.equal((await run(mk(g), mkReq(rpc("getSlot")))).status, 200);
   assert.equal(g.calls.includes("getGenesisHash"), false);
 });
+
+test("upstream cannot answer genesis but the public node is devnet: sendTransaction goes to the public node only", async () => {
+  const urls = [];
+  const f = async (url, init) => {
+    const { method } = JSON.parse(init.body);
+    if (method === "sendTransaction") urls.push(String(url));
+    if (String(url).startsWith(UP) && method === "getGenesisHash") return { status: 403, text: async () => "" };
+    const text = method === "getGenesisHash" ? JSON.stringify({ jsonrpc: "2.0", id: 1, result: DEVNET_GENESIS }) : ok(7).text;
+    return { status: 200, text: async () => text };
+  };
+  const r = await run(mk(f), mkReq(rpc("sendTransaction", ["AAAA"])));
+  assert.equal(r.status, 200);
+  assert.deepEqual(urls, ["https://api.devnet.solana.com"]);
+});

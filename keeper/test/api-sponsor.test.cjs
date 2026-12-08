@@ -368,3 +368,39 @@ test("100 concurrent drips send exactly the allowed number: balance floor and ho
     assert.equal(f.st.sent.length, 20);
   }
 });
+
+const PUB = "https://api.devnet.solana.com";
+const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+function upGenesis(f, answer) {
+  const sends = [];
+  const g = async (url, init) => {
+    const { method, id } = JSON.parse(init.body);
+    if (method === "sendTransaction") sends.push(String(url));
+    if (method === "getGenesisHash" && String(url).startsWith(UP)) {
+      if (answer === 403) return { status: 403, text: async () => "" };
+      const body = answer === "error" ? { jsonrpc: "2.0", id, error: { code: -32601, message: "no" } } : { jsonrpc: "2.0", id, result: answer };
+      return { status: 200, text: async () => JSON.stringify(body) };
+    }
+    return f(url, init);
+  };
+  g.st = f.st;
+  g.sends = sends;
+  return g;
+}
+
+for (const [label, answer] of [["403", 403], ["a JSON-RPC error", "error"]]) {
+  test(`upstream genesis ${label} with public devnet OK: the send goes to the public node, never the upstream`, async () => {
+    const g = upGenesis(chain(), answer);
+    const r = await drip(mk(g), fresh());
+    assert.equal(r.status, 200);
+    assert.deepEqual(g.sends, [PUB]);
+  });
+}
+
+test("upstream returns a non-devnet genesis hash: fixed 503 and no send anywhere", async () => {
+  const g = upGenesis(chain(), MAINNET_GENESIS);
+  const r = await drip(mk(g), fresh());
+  assert.equal(r.status, 503);
+  assert.deepEqual(JSON.parse(r.body), { error: "wrong network" });
+  assert.deepEqual(g.sends, []);
+});
