@@ -400,7 +400,7 @@ async function main() {
       }
       await page.close();
 
-      const OUTCOMES = { done: "Solscan", slippage: "1% worse than the", sponsor: "faucet.solana.com", faucet: "did not send test mUSDC", unknown: "Check Solscan before you try again", rpc: "network did not answer", failed: "did not confirm on devnet" };
+      const OUTCOMES = { done: "Solscan", slippage: "1% worse than the", sponsor: "faucet.solana.com", doneTopup: "Mercatrix sent 5 test mUSDC", faucet: "faucet is down and the Mercatrix sponsor is empty. Nothing traded.", topup: "already got its 5 test mUSDC from Mercatrix", unknown: "Check Solscan before you try again", rpc: "network did not answer", failed: "did not confirm on devnet" };
       for (const [name, want] of Object.entries(OUTCOMES)) {
         page = await open(D, fx("list"));
         const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
@@ -409,13 +409,13 @@ async function main() {
         const panel = page.locator(`.px-trade[data-pda="${pda}"]`);
         await panel.waitFor();
         const body = await panel.innerText();
-        check(`click-through ${name}: steps and copy`, body.includes(want) && (name === "done" || name === "unknown" ? !body.includes("failed") : body.includes("failed")), name);
+        check(`click-through ${name}: steps and copy`, body.includes(want) && (name === "done" || name === "doneTopup" || name === "unknown" ? !body.includes("failed") : body.includes("failed")), name);
         check(`click-through ${name}: no raw error text`, !/Error|exception|ChainError|0x[0-9a-f]{4}|stack/i.test(body));
         if (name === "unknown") check("click-through unknown: pending Solscan link is a devnet tx", await page.evaluate((p) => { const a = document.querySelector(`.px-trade[data-pda="${p}"] a[href*="solscan.io/tx/"]`); return !!a && a.href.endsWith("?cluster=devnet"); }, pda));
         if (name === "done") check("click-through done: funding step says 5 mUSDC from the sponsor", body.includes("5 mUSDC from the sponsor") && !body.includes("20 mUSDC"));
         if (name === "done") check("click-through done: Solscan link is a devnet tx", await page.evaluate((p) => { const a = document.querySelector(`.px-trade[data-pda="${p}"] a[href*="solscan.io/tx/"]`); return !!a && a.href.endsWith("?cluster=devnet"); }, pda));
-        if (name !== "done") check(`click-through ${name}: Try again clears the panel`, await (async () => { await page.click(`#retry-${pda}`); return (await panel.count()) === 0; })());
-        if (name !== "done") await page.evaluate((o) => window.mxFixture.setOutcome(o), "done");
+        if (name !== "done" && name !== "doneTopup") check(`click-through ${name}: Try again clears the panel`, await (async () => { await page.click(`#retry-${pda}`); return (await panel.count()) === 0; })());
+        if (name !== "done" && name !== "doneTopup") await page.evaluate((o) => window.mxFixture.setOutcome(o), "done");
         await labelCheck(page, `click-through ${name}`);
         await shot(page, `1-scan-click-${name}`);
         await page.close();
@@ -642,7 +642,7 @@ async function main() {
       check("390px evidence (run 2 data) has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.screenshot({ path: path.join(OUT, "3-evidence-run2-390-full.png"), fullPage: true });
       await page.close();
-      for (const name of ["done", "unknown", "faucet"]) {
+      for (const name of ["done", "doneTopup", "unknown", "faucet"]) {
         page = await open({ width: 390, height: 844 }, fx("list"));
         const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
         await page.evaluate((o) => window.mxFixture.setOutcome(o), name);

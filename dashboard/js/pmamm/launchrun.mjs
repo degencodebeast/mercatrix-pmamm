@@ -1,5 +1,6 @@
 
 import { endMinute } from "./format.mjs";
+import { TOPUP_NOTE, fundMusdc } from "./topup.mjs";
 
 export const RECORD_KEY = "mercatrix.launch.v1";
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
@@ -221,8 +222,9 @@ export function createLaunch(deps) {
 
   async function getWallet() {
     if (wallet.status === "asking") return wallet;
-    wallet = { ...wallet, status: "asking", error: null };
+    wallet = { ...wallet, status: "asking", error: null, notice: null };
     changed();
+    let topupNote = null;
     try {
       wallet.address = address();
       let bal = await readWallet();
@@ -235,11 +237,15 @@ export function createLaunch(deps) {
         if (s.json.musdc > 0) bal = await until(readWallet, (b) => b.usdc >= MIN_DEPOSIT * USDC);
       }
       if (bal.usdc < MIN_DEPOSIT * USDC) {
-        const f = await post(FAUCET_URL, { wallet: wallet.address });
-        if (typeof f.json.signature === "string") bal = await until(readWallet, (b) => b.usdc >= MIN_DEPOSIT * USDC);
-        if (bal.usdc < MIN_DEPOSIT * USDC) throw Object.assign(new Error("faucet"), { kind: "faucet" });
+        const f = await fundMusdc({ fetchFn, origin, address: wallet.address, faucetUrl: FAUCET_URL });
+        if (f.via) bal = await until(readWallet, (b) => b.usdc >= MIN_DEPOSIT * USDC);
+        if (bal.usdc < MIN_DEPOSIT * USDC) {
+          const kind = f.via === null && f.reason === "rpc" ? "rpc" : f.via === null && f.reason === "refused" ? "topup" : f.via === null && f.reason === "busy" ? "busy" : "faucet";
+          throw Object.assign(new Error(kind), { kind });
+        }
+        if (f.via === "sponsor") topupNote = TOPUP_NOTE;
       }
-      wallet = { ...wallet, status: "ready", error: null };
+      wallet = { ...wallet, status: "ready", error: null, notice: topupNote };
     } catch (e) {
       wallet = { ...wallet, status: "error", error: e.kind || "rpc" };
     }

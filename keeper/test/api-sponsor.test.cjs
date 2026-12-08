@@ -87,15 +87,17 @@ function chain({ sponsorBal = 1.5 * SOL, sponsorSigs = [], sponsorTok = 200 * US
       const d = decodeTx(Buffer.from(params[0], "base64"));
       const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), SP.pub]);
       assert.ok(crypto.verify(null, d.msg, crypto.createPublicKey({ key: spki, format: "der", type: "spki" }), d.sig));
-      assert.equal(d.ixs.length, 3);
-      const to = d.ixs[0].keys[1].pubkey.toBase58();
+      assert.ok(d.ixs.length === 3 || d.ixs.length === 2);
+      const topup = d.ixs.length === 2;
+      const to = (topup ? d.ixs[0].keys[2] : d.ixs[0].keys[1]).pubkey.toBase58();
       const name = b58encode(d.sig);
       st.sent.push({ to, name, tx: d });
-      st.bal[to] = 50_000_000;
+      if (!topup) st.bal[to] = 50_000_000;
       st.tok[ataOf(to)] = (st.tok[ataOf(to)] || 0) + MUSDC_DROP;
       st.tok[ataOf(SP.address)] -= MUSDC_DROP;
-      st.bal[SP.address] -= 50_005_000 + 2_039_280;
+      st.bal[SP.address] -= (topup ? 5_000 : 50_005_000) + 2_039_280;
       st.sigs[to] = [{ signature: name, blockTime: NOW / 1000, err: null }];
+      st.sigs[ataOf(to)] = [{ signature: name, blockTime: NOW / 1000, err: null }, ...(st.sigs[ataOf(to)] || [])];
       st.sigs[SP.address].unshift({ signature: name, blockTime: NOW / 1000, err: null });
       result = name;
     } else return { status: 500, text: async () => "" };
@@ -575,4 +577,112 @@ test("two concurrent drips for one pubkey on a chain that never shows the burner
     assert.equal(f.st.sent.length, 1);
     assert.equal(f.st.bal[to], undefined);
   }
+});
+
+const topup = (h, pubkey, ip) => run(h, mkReq({ pubkey, musdcOnly: true }, { ip }));
+const err = (r) => JSON.parse(r.body).error;
+
+test("mUSDC top-up sends 5 mUSDC and no SOL to a wallet that already has SOL", async () => {
+  const f = chain();
+  const to = fresh();
+  f.st.bal[to] = 30_000_000;
+  const r = await topup(mk(f), to);
+  assert.equal(r.status, 200);
+  assert.deepEqual(JSON.parse(r.body), { signature: f.st.sent[0].name, musdc: 5 });
+  const sent = f.st.sent[0].tx;
+  assert.equal(sent.ixs.length, 2);
+  assert.equal(sent.ixs.some((x) => x.programId.equals(SystemProgram.programId)), false);
+  assert.equal(f.st.bal[to], 30_000_000);
+  assert.equal(f.st.tok[ataOf(to)], MUSDC_DROP);
+  assert.equal(f.st.bal[SP.address], 1.5 * SOL - 5_000 - ATA_RENT);
+  const want = spl.createAssociatedTokenAccountIdempotentInstruction(new PublicKey(SP.address), new PublicKey(ataOf(to)), new PublicKey(to), MINT);
+  sameIx(sent.ixs[0], want);
+  const chk = spl.createTransferCheckedInstruction(new PublicKey(ataOf(SP.address)), MINT, new PublicKey(ataOf(to)), new PublicKey(SP.address), MUSDC_DROP, 6);
+  sameIx(sent.ixs[1], chk);
+});
+
+test("a second top-up for the same wallet is refused", async () => {
+  const f = chain();
+  const h = mk(f);
+  const to = fresh();
+  assert.equal((await topup(h, to)).status, 200);
+  const r = await topup(h, to);
+  assert.equal(r.status, 409);
+  assert.equal(f.st.sent.length, 1);
+  assert.equal((await topup(mk(f), to)).status, 409);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("a wallet that got the SOL drip is refused a top-up", async () => {
+  const f = chain();
+  const to = fresh();
+  assert.equal((await drip(mk(f), to)).status, 200);
+  f.st.tok[ataOf(to)] = 0;
+  assert.equal((await topup(mk(f), to)).status, 409);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("a wallet that holds 5 mUSDC or more is refused; 4.99 is topped up", async () => {
+  const f = chain();
+  const rich = fresh();
+  f.st.tok[ataOf(rich)] = 5 * USDC;
+  f.st.sigs[ataOf(rich)] = [{ signature: "other", blockTime: 1, err: null }];
+  const r = await topup(mk(f), rich);
+  assert.equal(r.status, 409);
+  assert.equal(f.st.sent.length, 0);
+  const poor = fresh();
+  f.st.tok[ataOf(poor)] = 5 * USDC - 1;
+  f.st.sigs[ataOf(poor)] = [{ signature: "other", blockTime: 1, err: null }];
+  assert.equal((await topup(mk(f), poor)).status, 200);
+  assert.equal(f.st.sent.length, 1);
+});
+
+test("a top-up with the sponsor below 5 mUSDC says sponsor empty", async () => {
+  const f = chain({ sponsorTok: MUSDC_DROP - 1 });
+  const r = await topup(mk(f), fresh());
+  assert.equal(r.status, 503);
+  assert.equal(err(r), "sponsor empty");
+  assert.equal(f.st.sent.length, 0);
+  const edge = chain({ sponsorTok: MUSDC_DROP });
+  assert.equal((await topup(mk(edge), fresh())).status, 200);
+});
+
+test("top-ups share the per-IP limit and the hourly cap", async () => {
+  const f = chain({ sponsorBal: 5 * SOL });
+  const h = mk(f, { max: 3 });
+  for (let i = 0; i < 3; i++) assert.equal((await topup(h, fresh(), "7.7.7.7")).status, 200);
+  assert.equal((await topup(h, fresh(), "7.7.7.7")).status, 429);
+  assert.equal((await topup(h, fresh(), "6.6.6.6")).status, 200);
+  const capped = chain({ sponsorSigs: recentSigs(20, 60) });
+  assert.equal((await topup(mk(capped), fresh())).status, 429);
+});
+
+test("a top-up needs a real pubkey and a boolean flag", async () => {
+  const f = chain();
+  assert.equal((await topup(mk(f), "nope")).status, 400);
+  const r = await run(mk(f), mkReq({ pubkey: fresh(), musdcOnly: "yes" }));
+  assert.equal(r.status, 400);
+  assert.equal(f.st.sent.length, 0);
+});
+
+test("without the flag the drip still sends SOL and mUSDC", async () => {
+  const f = chain();
+  const to = fresh();
+  assert.equal((await drip(mk(f), to)).status, 200);
+  assert.equal(f.st.sent[0].tx.ixs.length, 3);
+  assert.equal(f.st.bal[to], DRIP);
+});
+
+test("the SOL drip refusing a funded wallet reads nothing about the sponsor's own signatures", async () => {
+  const f = chain();
+  const to = fresh();
+  f.st.bal[to] = 1;
+  let own = 0;
+  const spy = async (url, init) => {
+    const b = JSON.parse(init.body);
+    if (b.method === "getSignaturesForAddress" && b.params[0] === SP.address) own++;
+    return f(url, init);
+  };
+  assert.equal((await drip(mk(spy), to)).status, 409);
+  assert.equal(own, 0);
 });

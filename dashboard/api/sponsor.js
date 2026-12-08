@@ -104,30 +104,42 @@ function createSponsorHandler(opts = {}) {
     return run;
   }
 
-  async function drip(addr, to) {
+  async function drip(addr, to, musdcOnly) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
     let devnet;
     try { devnet = await isDevnet(); } catch { throw new Refuse("upstream"); }
     if (!devnet) throw new Refuse("network");
-    return exclusive(() => locked(addr, to));
+    return exclusive(() => locked(addr, to, musdcOnly));
   }
 
-  async function locked(addr, to) {
+  async function locked(addr, to, musdcOnly) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
-    const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
-    if (bal > 0 || own.length > 0) throw new Refuse("funded");
-    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), sigs(signer.address, LOOKBACK)]);
+    const lamports = musdcOnly ? 0 : DRIP;
+    let recentOwn = null;
+    if (musdcOnly) {
+      // Once per wallet: a sponsor signature on the wallet's token account is a prior send. Holding 5 mUSDC means no need.
+      const ata = b58encode(ataAddress(to, b58decode(MUSDC_MINT)));
+      const [onAta, mine] = await Promise.all([sigs(ata, LOOKBACK), sigs(signer.address, LOOKBACK)]);
+      recentOwn = mine;
+      const ours = new Set(mine.map((s) => s.signature));
+      if (onAta.some((s) => ours.has(s.signature))) throw new Refuse("funded");
+      if (onAta.length > 0 && BigInt((await call("getTokenAccountBalance", [ata, C])).value.amount) >= BigInt(MUSDC_DROP)) throw new Refuse("funded");
+    } else {
+      const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
+      if (bal > 0 || own.length > 0) throw new Refuse("funded");
+    }
+    const [sponsorBal, sponsorMusdc, recent] = await Promise.all([balance(signer.address), musdc(), recentOwn || sigs(signer.address, LOOKBACK)]);
     const since = Math.floor(now() / 1000) - HOUR_S;
     for (const [k, atS] of sent) if (atS < since) sent.delete(k);
     const onChain = new Set(recent.map((s) => s.signature));
     const unseen = [...sent.keys()].filter((k) => !onChain.has(k)).length;
     const used = recent.filter((s) => s.blockTime == null || s.blockTime >= since).length + unseen;
     if (used >= MAX_PER_HOUR) throw new Refuse("cap");
-    if (sponsorBal - (unseen + 1) * (DRIP + FEE + ATA_RENT) < FLOOR) throw new Refuse("empty");
+    if (sponsorBal - (unseen + 1) * (lamports + FEE + ATA_RENT) < FLOOR) throw new Refuse("empty");
     if (sponsorMusdc < BigInt(unseen + 1) * BigInt(MUSDC_DROP)) throw new Refuse("empty");
     const hash = b58decode((await call("getLatestBlockhash", [C])).value.blockhash);
     if (!hash || hash.length !== 32) throw new Refuse("upstream");
-    const tx = dripTx(signer, to, { lamports: DRIP, units: MUSDC_DROP, decimals: MUSDC_DECIMALS, mint: MUSDC_MINT }, hash).toString("base64");
+    const tx = dripTx(signer, to, { lamports, units: MUSDC_DROP, decimals: MUSDC_DECIMALS, mint: MUSDC_MINT }, hash).toString("base64");
     const signature = await call("sendTransaction", [tx, { encoding: "base64", preflightCommitment: "confirmed" }]);
     if (typeof signature !== "string") throw new Refuse("upstream");
     funded.set(addr, now() + FUNDED_TTL_MS);
@@ -147,11 +159,12 @@ function createSponsorHandler(opts = {}) {
       const to = j && typeof j === "object" && !Array.isArray(j) ? parsePubkey(j.pubkey) : null;
       if (!to) return fail(res, "bad");
       if (!signer) return fail(res, "unavailable");
+      if (j.musdcOnly !== undefined && typeof j.musdcOnly !== "boolean") return fail(res, "bad");
       const addr = b58encode(to);
       if (inflight.has(addr)) return fail(res, "funded");
       inflight.add(addr);
       try {
-        const sig = await drip(addr, to);
+        const sig = await drip(addr, to, j.musdcOnly === true);
         send(res, 200, JSON.stringify({ signature: sig, musdc: MUSDC_DROP / 10 ** MUSDC_DECIMALS }));
       } finally { inflight.delete(addr); }
     } catch (e) { fail(res, e instanceof Refuse ? e.kind : "upstream"); }
@@ -385,6 +398,7 @@ function findPda(seeds, programId) {
 }
 const ataAddress = (owner, mint) => findPda([owner, TOKEN_PROGRAM, mint], ATA_PROGRAM);
 
+// With lamports 0 the System transfer is left out, so the transaction moves only mUSDC.
 // Legacy transaction with one signer and three instructions: a System transfer of lamports, a create-idempotent
 // of the burner's token account, and a transferChecked of units from the sponsor's token account to it.
 // Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (1-3 writable), 4 mint, 5 system, 6 token, 7 ata program.
@@ -402,8 +416,8 @@ function dripTx(signer, to, { lamports, units, decimals, mint }, blockhash) {
   const ix = (prog, accs, data) => Buffer.concat([Buffer.from([prog, accs.length, ...accs, data.length]), data]);
   const message = Buffer.concat([
     Buffer.from([1, 0, 4, 8]), signer.pub, to, toAta, fromAta, mintKey, SYSTEM_PROGRAM, TOKEN_PROGRAM, ATA_PROGRAM, blockhash,
-    Buffer.from([3]),
-    ix(5, [0, 1], transfer),
+    Buffer.from([lamports > 0 ? 3 : 2]),
+    ...(lamports > 0 ? [ix(5, [0, 1], transfer)] : []),
     ix(7, [0, 2, 1, 4, 5, 6], Buffer.from([1])),
     ix(6, [3, 4, 2, 0], checked),
   ]);
