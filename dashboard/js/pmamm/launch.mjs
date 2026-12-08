@@ -96,7 +96,7 @@ function fairCard(s) {
   return h("div", { class: "px-fairbox", id: "fair-card" },
     h("p", { class: "label" }, head),
     h("div", { class: "px-fairrow" }, h("div", { class: "px-c", "data-label": "Live" }, h("b", { class: "px-fair px-huge" }, num(pct(p.F))), " YES ", chip("Live")),
-      h("div", { class: "px-c", "data-label": "Live" }, p.u < 0.001 ? [h("b", {}, num("under 0.1 pts")), " uncertainty band "] : [h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band "], chip("Live"))),
+      h("div", { class: "px-c", "data-label": "Live" }, p.u < 0.001 ? [h("b", {}, num("under 0.1 pts")), " uncertainty band at launch; the keeper widens it for old prices "] : [h("b", {}, num(`${(lo * 100).toFixed(1)}–${(hi * 100).toFixed(1)}%`)), ` (±`, num(`${(p.u * 100).toFixed(1)}`), " pts) uncertainty band at launch; the keeper widens it for old prices "], chip("Live"))),
     mid !== null ? h("p", { class: "px-c", "data-label": "Live" }, "BTC, two exchanges ", num(usd(mid)), `: mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
     h("p", { class: "px-c", "data-label": "Live" }, "Realized volatility ", num(pct(p.sigma)), " a year: EWMA of 1-minute closes ", chip("Live")),
     h("p", {}, `Strike, time ${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`),

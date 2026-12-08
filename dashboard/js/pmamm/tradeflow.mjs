@@ -1,4 +1,4 @@
-import { SLIPPAGE } from "./trade.mjs";
+import { SLIPPAGE, sentUsdc } from "./trade.mjs";
 import { MIN_TRADE_LEFT_S } from "./scan.mjs";
 
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
@@ -47,7 +47,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
     try { M = await loadBundle(); } catch { throw new TradeFail("rpc"); }
     const burner = M.loadOrCreateBurner(storage);
     const address = burner.publicKey.toBase58();
-    let amountIn = rawUsdc(row.suggestedUsdc.value);
+    let amountIn = rawUsdc(sentUsdc(row));
     const direction = DIRECTION[row.side];
     if (!direction || !(amountIn > 0)) throw new TradeFail("failed");
 
