@@ -9,7 +9,7 @@ const { sha256 } = require("../src/commit.cjs");
 const { createChain } = require("../src/chain.cjs");
 const { createJournal, memoryStore } = require("../src/intents.cjs");
 const { loadKeypairSigner } = require("../src/node/keypair.cjs");
-const { connectionFromEnv } = require("../src/node/connection.cjs");
+const { connectionFromEnv, historyFromEnv } = require("../src/node/connection.cjs");
 const { walletAudit } = require("../src/node/walletdelta.cjs");
 
 const KEY = path.join(os.homedir(), ".config", "solana", "pmamm-devnet.json");
@@ -62,7 +62,7 @@ async function main() {
     creatorValue: s.settledValues?.mercatrix ?? null, walletCheck: s.walletCheck ?? null, invalidWrites: run.invalidWrites, checks,
   });
   if (s.status === "resolved") {
-    const audit = walletAudit(probe.publicKey);
+    const audit = walletAudit(probe.publicKey, historyFromEnv(process.env).ordered);
     const nowUsdc = (await probe.balances()).usdc;
     const all = await audit.signaturesSince(Math.floor(run.startMs / 1000) - 5);
     const ownSet = new Set([pool.createSignature, ...Object.values(s.resolveSignatures), ...Object.values(s.claimSignatures).flat(), ...run.trades.map((t) => t.signature)]);

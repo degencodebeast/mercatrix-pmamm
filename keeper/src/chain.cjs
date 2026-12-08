@@ -94,6 +94,7 @@ function createChain({
   historyPauseMs = 0,
 }) {
   assertDevnetUrl(connection.rpcEndpoint);
+  assertDevnetUrl(historyConnection.rpcEndpoint);
   const sdk = client ?? PmAmmClient.fromProvider(new AnchorProvider(connection, signer, { commitment: "confirmed" }), PROGRAM_ID, USDC_MINT);
 
   let genesis = null;

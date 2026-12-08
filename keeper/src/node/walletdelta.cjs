@@ -1,5 +1,5 @@
 "use strict";
-// Read-only history calls go to public devnet, which keeps full history.
+// Read-only history calls try each connection in order (host: Helius, then public devnet last).
 const { Connection, PublicKey } = require("@solana/web3.js");
 const { utils } = require("@anchor-lang/core");
 const { USDC_MINT } = require("../chain.cjs");
@@ -16,13 +16,24 @@ async function retryRateLimit(fn, { tries = 8, waitMs = 1500, sleep = (ms) => ne
   }
 }
 
-function walletAudit(owner, connection = new Connection(FALLBACK_URL, "confirmed"), retry = {}) {
+async function firstAnswer(connections, fn, retry) {
+  let last;
+  for (const c of connections) {
+    try { return await retryRateLimit(() => fn(c), retry); } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+function walletAudit(owner, connections = [new Connection(FALLBACK_URL, "confirmed")], retry = {}) {
   const ownerKey = new PublicKey(owner);
   const ata = utils.token.associatedAddress({ mint: USDC_MINT, owner: ownerKey });
   const raw = (list) => (list ?? []).filter((b) => b.owner === ownerKey.toBase58() && b.mint === USDC_MINT.toBase58()).reduce((a, b) => a + Number(b.uiTokenAmount.amount), 0);
   async function change(signature) {
-    const tx = await retryRateLimit(() => connection.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }), retry);
-    if (!tx?.meta) throw new Error(`walletAudit: transaction ${signature} not found`);
+    const tx = await firstAnswer(connections, async (c) => {
+      const t = await c.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (!t?.meta) throw new Error(`walletAudit: transaction ${signature} not found`);
+      return t;
+    }, retry);
     return (raw(tx.meta.postTokenBalances) - raw(tx.meta.preTokenBalances)) / 1e6;
   }
   return {
@@ -32,7 +43,7 @@ function walletAudit(owner, connection = new Connection(FALLBACK_URL, "confirmed
       return out;
     },
     async signaturesSince(sinceS) {
-      const list = await retryRateLimit(() => connection.getSignaturesForAddress(ata, { limit: 100 }, "confirmed"), retry);
+      const list = await firstAnswer(connections, (c) => c.getSignaturesForAddress(ata, { limit: 100 }, "confirmed"), retry);
       return list.filter((s) => !s.err && s.blockTime != null && s.blockTime >= sinceS).map((s) => s.signature).reverse();
     },
   };

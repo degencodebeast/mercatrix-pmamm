@@ -6,7 +6,7 @@ const { createJournal } = require("../intents.cjs");
 const { createRun } = require("../run.cjs");
 const { fileStore } = require("./journal.cjs");
 const { loadKeypairSigner } = require("./keypair.cjs");
-const { connectionFromEnv } = require("./connection.cjs");
+const { connectionFromEnv, historyFromEnv } = require("./connection.cjs");
 const { liveFeed } = require("./feed.cjs");
 const { writeAtomic, writeOnce, readText } = require("./files.cjs");
 const { walletAudit } = require("./walletdelta.cjs");
@@ -30,12 +30,15 @@ function runFolderStore(runDir) {
 
 const realClock = { nowMs: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 
-function openChains({ connection, runDir, keyFile, traderKeyFile }) {
+function openChains({ connection, history, runDir, keyFile, traderKeyFile }) {
   const stores = [];
   const build = (file, name) => {
     const store = fileStore(path.join(runDir, name));
     stores.push(store);
-    return createChain({ connection, signer: loadKeypairSigner(file), journal: createJournal(store), historyPauseMs: 300 });
+    return createChain({
+      connection, signer: loadKeypairSigner(file), journal: createJournal(store), historyPauseMs: 300,
+      ...(history && { historyConnection: history.helius ?? connection, publicConnection: () => history.publicDevnet }),
+    });
   };
   try {
     const chain = build(keyFile, "journal.jsonl");
@@ -50,9 +53,10 @@ function openChains({ connection, runDir, keyFile, traderKeyFile }) {
 async function runInFolder(config, { runDir, keyFile, traderKeyFile, env = process.env, hooks, log }) {
   fs.mkdirSync(runDir, { recursive: true });
   const { connection } = connectionFromEnv(env);
-  const { chain, chains, close } = openChains({ connection, runDir, keyFile, traderKeyFile });
+  const history = historyFromEnv(env);
+  const { chain, chains, close } = openChains({ connection, history, runDir, keyFile, traderKeyFile });
   try {
-    const audit = walletAudit(chain.publicKey);
+    const audit = walletAudit(chain.publicKey, history.ordered);
     const stopFile = path.join(runDir, "stop");
     const run = createRun(config, {
       clock: realClock, feed: liveFeed({ asset: config.asset ?? "BTC" }), chain, chains, hooks, log,
