@@ -6,6 +6,10 @@ export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 export const MIN_MINUTES = 7;
 export const MAX_DEPOSIT = 4;
 export const MIN_DEPOSIT = 1;
+export const DURATIONS = [7, 30, 60];
+export const KEEP_MIN_MINUTES = 30;
+export const BURNER_USDC = 5;
+export const KEEP_MAX_DEPOSIT = 3;
 export const POLL_MS = 15_000;
 export const AGREE_LIMIT = 0.002;
 export const SETTLE_RETRY_MS = 60_000;
@@ -13,6 +17,7 @@ export const SETTLE_AFTER_MS = 5_000;
 export const MIN_LAMPORTS = 30_000_000;
 const EWMA = { prior: 0.7, halfLifeS: 3600, floor: 0.05 };
 const USDC = 1e6;
+const MIN_KEEP_BUDGET = 1;
 const DEFAULT_LIMITS = { maxTrade: 1, maxLoss: 2, minEdge: 0.01 };
 const FINAL_PHASES = new Set(["done", "held", "failed", "dry-ended"]);
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -91,13 +96,26 @@ export const defaultStrike = (mid) => Math.round(mid / 25) * 25;
 
 export function clampForm(f) {
   const num = (v, d) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : d);
+  const asked = num(f.minutes, MIN_MINUTES);
+  const minutes = DURATIONS.reduce((best, d) => (Math.abs(d - asked) < Math.abs(best - asked) ? d : best), DURATIONS[0]);
+  const keep = Boolean(f.keep) && minutes >= KEEP_MIN_MINUTES;
   return {
     strike: Math.max(1, num(f.strike, 0)),
-    minutes: Math.max(MIN_MINUTES, Math.min(60, Math.round(num(f.minutes, MIN_MINUTES)))),
-    deposit: Math.max(MIN_DEPOSIT, Math.min(MAX_DEPOSIT, num(f.deposit, MAX_DEPOSIT))),
-    keep: Boolean(f.keep),
+    minutes,
+    deposit: Math.max(MIN_DEPOSIT, Math.min(keep ? KEEP_MAX_DEPOSIT : MAX_DEPOSIT, num(f.deposit, keep ? KEEP_MAX_DEPOSIT : MAX_DEPOSIT))),
+    keep,
     limits: { ...DEFAULT_LIMITS, ...(f.limits || {}) },
   };
+}
+
+// What the burner keeps after the deposit is the keeper's whole budget. The run enforces it through the keeper's loss and trade limits.
+export function keeperPlan(f, usdcRaw) {
+  const balance = Number.isFinite(usdcRaw) && usdcRaw !== null ? usdcRaw / USDC : BURNER_USDC;
+  const budget = Math.max(0, Math.round((balance - f.deposit) * 1e6) / 1e6);
+  if (!f.keep) return { balance, budget, maxLoss: f.limits.maxLoss, maxTrade: f.limits.maxTrade };
+  const maxLoss = Math.min(f.limits.maxLoss, budget);
+  const maxTrade = Math.min(f.limits.maxTrade, maxLoss);
+  return { balance, budget, maxLoss, maxTrade };
 }
 
 export function liveCreatorResult(M, R, b) {
@@ -270,6 +288,8 @@ export function createLaunch(deps) {
         if (!dry && wallet.status !== "ready") return;
         const nowMs = now();
         const f = clampForm(form);
+        const plan = keeperPlan(f, wallet.usdc);
+        if (!dry && f.keep && plan.budget < MIN_KEEP_BUDGET) { notice = "Keeping needs at least 1 mUSDC left after the deposit. Lower the deposit or turn keeping off."; return; }
         const [spots, w] = await Promise.all([feed.spots(nowMs), buildEwma(nowMs)]);
         const endMs = Math.ceil((nowMs / 1000 + f.minutes * 60) / 60) * 60_000;
         const p = priceNow(spots, nowMs, endMs, f.strike, w);
@@ -284,9 +304,9 @@ export function createLaunch(deps) {
           question: `BTC above $${fmt(f.strike)} at ${hhmm(endMs)} UTC?`,
           fair: { F: p.F, u: p.u, sigma: p.sigma, spots: p.spots, atMs: nowMs, ok: true, reason: null },
           sigmaAtOpen: p.sigma, ewma: null,
-          controls: M.controls.initial({ mode: dry ? "dry-run" : "live", limits: { maxTrade: f.limits.maxTrade * USDC, maxLoss: f.limits.maxLoss * USDC, minEdge: f.limits.minEdge }, nowMs }),
+          controls: M.controls.initial({ mode: dry ? "dry-run" : "live", limits: { maxTrade: Math.round(plan.maxTrade * USDC), maxLoss: Math.round(plan.maxLoss * USDC), minEdge: f.limits.minEdge }, nowMs }),
           stale: M.policy.newStaleTracker(), actions: [], trades: [], lastAction: null, lastReprice: null, lastPollMs: nowMs, step: 0,
-          pda: null, createSignature: null, createIntentId: null, poolPrice: seedBps / 10_000, walletStart: null, holdings: { usdc: 0, yes: 0, no: 0 }, spentRaw: 0, feeRaw: 0,
+          pda: null, createSignature: null, createIntentId: null, poolPrice: seedBps / 10_000, walletStart: null, holdings: { usdc: 0, yes: 0, no: 0 }, spentRaw: 0, feeRaw: 0, budgetRaw: f.keep && !dry ? Math.round(plan.budget * USDC) : null,
           stopRequested: false, settlement: null, resolveSignature: null, claimSignatures: null, creatorResult: null, liveResult: null, error: null, fails: 0,
         };
         R.ewma = { variancePerS: ewma.variancePerS, last: ewma.last };
@@ -394,7 +414,7 @@ export function createLaunch(deps) {
   async function noteTrade(d) {
     await locked(async () => {
       adopt();
-      if (!R || R.mode !== "live" || R.phase !== "running" || (d.pda && d.pda !== R.pda)) return;
+      if (!R || R.mode !== "live" || !["running", "settling"].includes(R.phase) || (d.pda && d.pda !== R.pda)) return;
       if (R.trades.some((t) => t.signature === d.signature)) return;
       const nowMs = now();
       const before = d.before ?? R.poolPrice;
@@ -413,6 +433,10 @@ export function createLaunch(deps) {
     const loss = Math.max(0, R.spentRaw - R.feeRaw - (R.holdings.yes * R.fair.F + R.holdings.no * (1 - R.fair.F)));
     R.controls = M.controls.step(R.controls, { nowMs, stop: R.stopRequested, realizedLoss: loss, breaker: R.stale.tripped ? R.stale.tripReason : null, hold: check.ok ? null : check.reason });
     if (!pool || !fair || spots.length < 2) return;
+    if (R.budgetRaw != null && R.spentRaw >= R.budgetRaw) {
+      if (!R.lastAction || R.lastAction.reason !== "Keeper budget used") act("Skip", "Keeper budget used", nowMs);
+      return;
+    }
     const d = M.policy.decide({ nowMs, pool, spots, fair: { F: fair.F, u: fair.u }, sigma: fair.sigma, sigmaAtOpen: R.sigmaAtOpen, lastReprice: R.lastReprice, holdings: R.holdings, controls: R.controls, keep: true, rules: M.policy.KEEPER });
     if (d.kind !== "Trade") {
       const last = R.lastAction;

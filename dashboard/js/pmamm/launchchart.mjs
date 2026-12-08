@@ -8,7 +8,7 @@ const hms = (ms) => new Date(ms).toISOString().slice(11, 19);
 
 export function poolSeries(r, nowMs) {
   const reads = (r.samples || []).filter((x) => Number.isFinite(x.p) && x.t <= nowMs).map((x) => [x.t, x.p]);
-  const trades = [...r.trades].reverse().flatMap((t) => { const at = Date.parse(t.at); return [[at, t.priceBefore], [at, t.priceAfter]]; });
+  const trades = [...r.trades].reverse().flatMap((t) => { const at = Date.parse(t.at); return at <= nowMs && at >= r.startMs ? [[at, t.priceBefore], [at, t.priceAfter]] : []; });
   return [[r.startMs, r.seedBps / 10_000], ...[...reads, ...trades].sort((a, b) => a[0] - b[0]), [nowMs, r.poolPrice]];
 }
 

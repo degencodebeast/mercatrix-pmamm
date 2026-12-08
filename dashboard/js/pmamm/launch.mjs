@@ -2,7 +2,7 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx, usdc } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
-import { SETTLE_RULE } from "./launchrun.mjs";
+import { DURATIONS, KEEP_MAX_DEPOSIT, KEEP_MIN_MINUTES, SETTLE_RULE, keeperPlan } from "./launchrun.mjs";
 import { chartCard } from "./launchchart.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, slippageMessage } from "./trade.mjs";
 import { tradeWindow } from "./launchtrade.mjs";
@@ -86,6 +86,12 @@ function field(id, label, value, unit, attrs, onchange, locked) {
     h("span", { class: "px-input" }, h("input", { id, value, inputmode: "decimal", ...attrs, disabled: locked || null, onchange: (e) => onchange(e.target.value) }), h("span", { class: "unit" }, unit)));
 }
 
+const DURATION_TAG = { 7: "Not tested", 30: "Not tested", 60: "Tested: one-hour BTC, the kind the backtest covers" };
+function durationPick(f, a, locked) {
+  return h("div", { class: "px-field", id: "f-duration", role: "radiogroup", "aria-label": "Market length" }, h("span", { class: "label" }, "Length"),
+    DURATIONS.map((m) => h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => a.setForm({ minutes: m }) }, `${m} min`, h("span", { class: "small" }, ` ${DURATION_TAG[m]}`))));
+}
+
 function fairCard(s) {
   const p = s.preview && { ...s.preview, strike: s.form.strike, minutes: s.form.minutes };
   const head = "FAIR PRICE FROM BTC 1-MINUTE VOLATILITY (EWMA) AND SPOT";
@@ -115,7 +121,7 @@ function fairCard(s) {
       mid !== null ? trow("BTC, two exchanges", num(usd(mid)), ` mean of Coinbase `, num(usd(cb.price)), " and Kraken ", num(usd(kr.price)), " ", chip("Live")) : null,
       trow("Realized volatility", num(pct(p.sigma)), " a year, EWMA of 1-minute closes ", chip("Live")),
       h("div", { class: "px-frow" }, h("span", { class: "small" }, "Strike, time"), h("div", {}, `${usd(p.strike)}, ${p.minutes} min · ends ${utcT(p.endMs).slice(0, 5)} UTC`)),
-      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Tested"), h("div", { class: "px-c", "data-label": "Backtest" }, "Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. Not tested on 7-minute markets. ", chip("Backtest")))),
+      h("div", { class: "px-frow" }, h("span", { class: "small" }, "Tested"), h("div", { class: "px-c", "data-label": "Backtest" }, "Brier of ", num(b.ewma.text), " against ", num(b.fifty.text), " for a flat 50% guess, on ", num(b.events.text), " one-hour BTC events. ", p.minutes === 60 ? "This market is one hour, the tested length. " : `Not tested on ${p.minutes}-minute markets. `, chip("Backtest")))),
     p.reason ? h("p", { class: "px-error", role: "status" }, `${p.reason} Launch waits.`) : h("p", {}, h("b", {}, "The pool opens at this price.")));
 }
 
@@ -123,22 +129,26 @@ function marketCard(s, a) {
   const locked = false;
   const f = s.form;
   const lim = f.limits;
+  const plan = keeperPlan(f, s.wallet.usdc);
+  const canKeep = f.minutes >= KEEP_MIN_MINUTES;
   return h("section", { class: "px-step-card", id: "step-market" },
     h("h2", { class: "px-step-h" }, h("span", { class: "px-step-n" }, "2"), "Set your market"),
     h("p", { class: "small" }, "BTC above the strike at the end time"),
     h("div", { class: "px-mrow" },
       h("div", { class: "px-fields" },
         field("f-strike", "Strike", f.strike || "", "USD", {}, (v) => a.setForm({ strike: v }), locked),
-        field("f-minutes", "Minutes", f.minutes, "min", {}, (v) => a.setForm({ minutes: v }), locked),
+        durationPick(f, a, locked),
         field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v) => a.setForm({ deposit: v }), locked),
-        h("p", { class: "small" }, `At least ${s.minutesFloor} minutes (the program refuses less than 6). Deposit 1 to ${s.maxDeposit} mUSDC: a fresh burner holds 5.`)),
+        h("p", { class: "small" }, `Deposit 1 to ${f.keep ? KEEP_MAX_DEPOSIT : s.maxDeposit} mUSDC: a fresh burner holds 5.`),
+        h("p", { class: "small", id: "budget-split" }, `Deposit ${fmt(f.deposit, 0)} mUSDC · keeper budget ${fmt(plan.budget, 0)} mUSDC`)),
       h("div", { class: "px-keep" },
-        h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || null, onclick: () => a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
-        h("p", { class: "small" }, "Helps only on busy markets. Leave off for most markets. The keeper never re-prices in the last 10 minutes, so on a 7-minute market it will not trade."),
+        h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || !canKeep || null, onclick: () => canKeep && a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
+        h("p", { class: "small", id: "keep-note" }, canKeep ? "Helps only with heavy uninformed flow. Off by default. Keep this tab open; it never re-prices in the last 10 minutes." : "Helps only with heavy uninformed flow. Off by default. Not available on 7-minute markets: the keeper never re-prices in the last 10 minutes, so it would not trade."),
         f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
           field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),
           field("l-loss", "Max loss", lim.maxLoss, "mUSDC", {}, (v) => a.setForm({ limits: { maxLoss: Number(v) || 2 } }), locked),
-          field("l-edge", "Min edge", lim.minEdge, "prob.", {}, (v) => a.setForm({ limits: { minEdge: Number(v) || 0.01 } }), locked)) : null)),
+          field("l-edge", "Min edge", lim.minEdge, "prob.", {}, (v) => a.setForm({ limits: { minEdge: Number(v) || 0.01 } }), locked),
+          h("p", { class: "small", id: "keep-cap" }, `Keeper max trade ${fmt(plan.maxTrade, 2)} mUSDC · max loss ${fmt(plan.maxLoss, 2)} mUSDC (set from the ${fmt(plan.budget, 0)} mUSDC budget).`)) : null)),
     fairCard(s));
 }
 
@@ -264,7 +274,7 @@ function guardCard(r, s) {
   rows.push(["Stale price limit", "10 s"], ["Sources must agree within", "0.2%"], ["Breaker resets after", "3 clean checks"], ["Deposit", `${r.deposit} mUSDC`]);
   return h("section", { class: "px-card", id: "guard-card" }, h("h3", {}, "Guard and limits"), h("p", { class: "small px-aside" }, "set at start · read-only"),
     h("dl", { class: "px-dl" }, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
-    r.keep ? h("p", { class: "small" }, "The keeper does not re-price in the last 10 minutes. A market of 7 minutes never gets a re-price.") : null,
+    r.keep ? h("p", { class: "small" }, `The keeper does not re-price in the last 10 minutes.${r.form.minutes < 30 ? ` A market of ${r.form.minutes} minutes never gets a re-price.` : ""}`) : null,
     s.wallet && s.wallet.address ? h("p", { class: "small", id: "creator-wallet" }, "Creator wallet ", h("a", { class: "mono", href: solscanAccount(s.wallet.address), target: "_blank", rel: "noopener" }, shortKey(s.wallet.address)), s.wallet.usdc !== null && s.wallet.usdc !== undefined ? ` · ${(s.wallet.usdc / 1e6).toFixed(1)} mUSDC left after the ${r.deposit} mUSDC deposit` : "") : null);
 }
 
