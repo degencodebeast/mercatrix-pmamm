@@ -6,6 +6,7 @@ import { renderScan } from "./scanview.mjs";
 import { renderLaunch } from "./launch.mjs";
 import { clampForm, createLaunch, RECORD_KEY } from "./launchrun.mjs";
 import { renderEvidence } from "./evidence.mjs";
+import { ALWAYS_ON_URL } from "./always-on.mjs";
 import { HEADLINE } from "./evidence-model.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
@@ -19,6 +20,7 @@ const STATE_FILE = fixturePath(q.get("state"), location);
 const FIXTURE = SCAN_FILE !== null || STATE_FILE !== null;
 const SCAN_URL = SCAN_FILE || "/api/scan";
 const STATE_URL = STATE_FILE || "/data/last-run.json";
+const AO_URL = fixturePath(q.get("ao"), location) || ALWAYS_ON_URL;
 let fixedNow = LOCAL && q.get("now") ? Date.parse(q.get("now")) || Number(q.get("now")) || null : null;
 const clock = () => (fixedNow !== null ? fixedNow : Date.now());
 const POLL_MS = 15_000;
@@ -36,7 +38,7 @@ const HEADLINES = {
 };
 
 const marketOf = () => (location.hash.startsWith("#market/") ? decodeURIComponent(location.hash.slice(8)) : null);
-const app = { market: marketOf(), launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const app = { market: marketOf(), launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, run1: null, ao: { record: null, failed: false }, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
 if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -89,7 +91,7 @@ function tabs() {
 
 function panel() {
   if (app.tab === "launch") return launchPanel();
-  if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1);
+  if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined, app.run1, { ...app.ao, url: AO_URL, nowMs: clock() });
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
   const view = {
@@ -227,9 +229,16 @@ async function pollScan() {
   draw();
 }
 
+async function loadAlwaysOn(redraw = true) {
+  if (!AO_URL) return;
+  try { app.ao = { record: await getJson(AO_URL), failed: false }; } catch { app.ao = { record: app.ao.record, failed: true }; }
+  if (redraw) draw();
+}
+
 async function loadState() {
   try { app.state = await getJson(STATE_URL); } catch { app.state = null; }
   try { app.run1 = await getJson("/data/run1.json"); } catch { app.run1 = null; }
+  await loadAlwaysOn(false);
   draw();
 }
 
@@ -237,6 +246,7 @@ draw();
 await Promise.all([pollScan(), loadState()]);
 document.documentElement.setAttribute("data-ready", "1");
 if (!FIXTURE) setInterval(pollScan, POLL_MS);
+if (!FIXTURE) setInterval(loadAlwaysOn, 60_000);
 if (!FIXTURE) {
   if (localStorage.getItem(RECORD_KEY) || app.tab === "launch") ensureLaunch();
   setInterval(() => { launch?.tick(); }, REDRAW_MS);
