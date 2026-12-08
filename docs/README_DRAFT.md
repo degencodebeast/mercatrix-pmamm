@@ -63,7 +63,7 @@ Settlement is not an oracle. The creator signs it, and the page says so. [PRODUC
 
 ## Next
 
-pm-AMM lets any wallet add liquidity to a market. Next: let a third party join a pool and run the Mercatrix keeper on it, once pm-AMM shares fees with all LPs or the risks are clearly priced. [@pm-amm/sdk depositLiquidity; not yet tested on devnet]
+pm-AMM lets any wallet add liquidity to a market. Proven on devnet: a second wallet added 5 mUSDC to a market it did not create, withdrew it as YES and NO tokens, and redeemed them back to mUSDC (deposit https://solscan.io/tx/3MDeH9nZwrSQFNhKnG71N8VyyCmGxHie1KWZ4BAhprtWM65N82rupsrDe2nFFCrNJcB9Tx6t8pUGELnGZVt5FD5e?cluster=devnet). Next: let a third party join a pool and run the Mercatrix keeper on it, once pm-AMM shares fees with all LPs or the risks are clearly priced. [docs/THIRD_PARTY_LP.md]
 
 ## Run it locally
 
