@@ -212,6 +212,7 @@ test("a second call within 60 s is served from memory; after 60 s it reads again
   assert.equal(b.headers["x-scan-cache"], "hit");
   assert.equal(a.body, b.body);
   assert.equal(a.headers["cache-control"], "s-maxage=60");
+  assert.equal(b.headers["cache-control"], "s-maxage=1");
   h.clock.t += 2_000;
   const c = await call(h);
   assert.equal(c.headers["x-scan-cache"], "miss");
@@ -364,4 +365,14 @@ test("the generated files carry no key, no upstream host and no secret-shaped st
   try {
     for (const p of build(dir)) assert.deepEqual(scanText(fs.readFileSync(p, "utf8"), KEY, KEY), [], p);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a cache hit sends the seconds left in the cache, not 60", async () => {
+  const w = world({ gpa: [flaggedMarket()] });
+  const h = mk(w);
+  await call(h);
+  h.clock.t += 20_000;
+  const b = await call(h);
+  assert.equal(b.headers["x-scan-cache"], "hit");
+  assert.equal(b.headers["cache-control"], "s-maxage=40");
 });

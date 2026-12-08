@@ -74,3 +74,11 @@ test("a wrong discriminator or a short buffer is refused", () => {
   assert.throws(() => decodeMarket(bad), /not a Market/);
   assert.throws(() => decodeMarket(buf.subarray(0, 100)), /too short/);
 });
+
+test("a buffer that is not exactly 443 bytes is refused", () => {
+  const buf = Buffer.from(fixtures.accounts[0].dataBase64, "base64");
+  assert.equal(buf.length, 443);
+  assert.throws(() => decodeMarket(Buffer.concat([buf, Buffer.alloc(1)])), /443/);
+  assert.throws(() => decodeMarket(buf.subarray(0, 442)), /443/);
+  assert.ok(decodeMarket(buf));
+});
