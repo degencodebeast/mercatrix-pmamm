@@ -51,7 +51,7 @@ export function action(row, trade, view) {
 
 function fairLine(row) {
   const fb = fairBand(row.fair.value, row.u.value);
-  return h("span", { class: "px-fairline" }, num(fb.fair), " ", h("span", { class: "px-band" }, num(fb.band)));
+  return h("span", { class: "px-fairline" }, num(fb.fair), " ", h("span", { class: fb.clamped ? "px-band px-range" : "px-band" }, num(fb.band)));
 }
 
 function rowView(row, view) {

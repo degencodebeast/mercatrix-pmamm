@@ -39,7 +39,7 @@ export function renderMarket(view, pda) {
     h("div", { class: "pm-grid" },
       sec("Pool and fair price",
         kv("Pool price", "Devnet", h("span", { class: "pm-big" }, num(pct(pool)))),
-        kv("Our fair price ± band", "Live", h("span", { class: "pm-big px-fair" }, num(fb.fair), " ", h("span", { class: "px-band" }, num(fb.band), fb.clamped ? "" : " pts"))),
+        kv("Our fair price ± band", "Live", h("span", { class: "pm-big px-fair" }, num(fb.fair), " ", h("span", { class: fb.clamped ? "px-band px-range" : "px-band" }, num(fb.band), fb.clamped ? "" : " pts"))),
         h("p", {}, "Pool price comes from devnet. Fair price estimates the chance the asset finishes above the strike, using EWMA (recent volatility) of 1-minute closes and the mean of Coinbase and Kraken. The band shows how far fair price could be off."),
         spotLine(view.feed, row.asset)),
       sec("The gap",
