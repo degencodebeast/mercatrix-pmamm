@@ -108,7 +108,6 @@ export function clampForm(f) {
   };
 }
 
-// What the burner keeps after the deposit is the keeper's whole budget. The run enforces it through the keeper's loss and trade limits.
 export function keeperPlan(f, usdcRaw) {
   const balance = Number.isFinite(usdcRaw) && usdcRaw !== null ? usdcRaw / USDC : BURNER_USDC;
   const budget = Math.max(0, Math.round((balance - f.deposit) * 1e6) / 1e6);

@@ -4,7 +4,6 @@ const SIG = (c) => c.repeat(88);
 const PDA = "4kqTWoXz1111111111111111111111111111111WoXz";
 const ADDR = "5hTrVz4cExampleAddress11111111111111111111";
 
-// A 30-minute market with keeping on and a 3 mUSDC deposit, built from the 7-minute repricing or settled state.
 function longRun(kind, nowMs) {
   const s = fixtureSnapshot(kind.replace("-30", ""), nowMs);
   const r = s.run;
