@@ -11,7 +11,8 @@
     "test": "node --test \"test/**/*.test.cjs\"",
     "check:secrets": "node --env-file=.env scripts/check-no-secrets.cjs",
     "build:dashboard": "node scripts/build-dashboard.cjs",
-    "live:rpc": "node --env-file=.env scripts/rpc-live.cjs"
+    "live:rpc": "node --env-file=.env scripts/rpc-live.cjs",
+    "live:scan": "node --env-file=.env scripts/scan-live.cjs"
   },
   "engines": {
     "node": ">=20"
