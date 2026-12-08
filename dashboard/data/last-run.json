@@ -79,11 +79,11 @@
       "creator": {
         "basis": "settled",
         "total": {
-          "value": -22.640152,
+          "value": -22.640164,
           "label": "Devnet"
         },
         "lpClaim": {
-          "value": -49.721649,
+          "value": -49.721661,
           "label": "Devnet"
         },
         "keeperWallet": {
@@ -120,11 +120,11 @@
       "creator": {
         "basis": "settled",
         "total": {
-          "value": -18.157971,
+          "value": -18.15799,
           "label": "Devnet"
         },
         "lpClaim": {
-          "value": -53.17186,
+          "value": -53.171879,
           "label": "Devnet"
         },
         "keeperWallet": {
@@ -161,11 +161,11 @@
       "creator": {
         "basis": "settled",
         "total": {
-          "value": -24.340631,
+          "value": -24.340638,
           "label": "Devnet"
         },
         "lpClaim": {
-          "value": -24.640631,
+          "value": -24.640638,
           "label": "Devnet"
         },
         "keeperWallet": {
@@ -1881,11 +1881,11 @@
       },
       "ownSignatures": 93,
       "creatorTotal": {
-        "value": -65.138754,
+        "value": -65.138792,
         "label": "Devnet"
       },
-      "diff": 0.000038,
-      "ok": false
+      "diff": 0,
+      "ok": true
     }
   }
 }

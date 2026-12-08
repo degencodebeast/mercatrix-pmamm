@@ -11,6 +11,8 @@ const model = () => import("../../dashboard/js/pmamm/evidence-model.mjs");
 const state = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
 const LABELS = new Set(["Devnet", "Live", "Simulation", "Backtest", "Scripted trader", "Scripted fault"]);
 
+const DATA = path.join(ROOT, "dashboard", "data");
+const data = (f) => JSON.parse(fs.readFileSync(path.join(DATA, f), "utf8"));
 const readSource = (rel) => fs.readFileSync(path.join(SRC, path.basename(rel)), "utf8");
 const at = (obj, p) => p.split(".").reduce((o, k) => o[k], obj);
 
@@ -22,6 +24,7 @@ function claims(m) {
   };
   walk(m.BACKTEST, "BACKTEST");
   walk(m.SIMULATION, "SIMULATION");
+  walk(m.RUN2, "RUN2");
   return out;
 }
 
@@ -101,9 +104,34 @@ test("every number in the devnet model carries an allowed label", async () => {
   }
 });
 
+test("run 2 copy takes its numbers from the published run files", async () => {
+  const { devnetModel } = await model();
+  const m = devnetModel(data("last-run.json"), "x", data("run1.json"));
+  const r = m.run2;
+  assert.equal(r.fault.swaps, "17");
+  assert.equal(r.fault.label, "Scripted fault");
+  assert.equal(r.accounting.diffRaw, "0");
+  assert.equal(r.accounting.signatures, "93");
+  assert.equal(r.ranking.ahead, true);
+  assert.deepEqual([r.ranking.naive.text, r.ranking.mercatrix.text], ["-18.2 mUSDC", "-22.6 mUSDC"]);
+  assert.equal(r.run1.diffRaw, "0");
+  assert.deepEqual(r.run1.rows.map((x) => x.trades.text), ["20", "74", "10"]);
+  for (const x of [r.accounting.total, r.accounting.own, ...r.run1.rows.flatMap((p) => [p.total, p.trades])]) assert.equal(x.label, "Devnet");
+  assert.equal(devnetModel(state("state.settled.example.json"), "x", data("run1.json")).run2, null);
+});
+
+test("every pool of the published runs reconciles to the wallet", () => {
+  for (const f of ["last-run.json", "run1.json"]) {
+    const w = data(f).settlement.walletCheck;
+    assert.equal(w.ok, true, f);
+    assert.equal(Math.round(w.diff * 1e6), 0, f);
+  }
+});
+
 test("the page text avoids the words the copy rules forbid", async () => {
   const mod = await model();
-  const texts = [mod.TITLE, mod.PENDING_NOTE, mod.LIMITS, mod.BACKTEST.source, mod.SIMULATION.guard.source, mod.SIMULATION.keeping.source];
+  const texts = [mod.TITLE, mod.PENDING_NOTE, mod.LIMITS, mod.BACKTEST.source, mod.SIMULATION.guard.source, mod.SIMULATION.keeping.source, mod.RUN2.source,
+    JSON.stringify(mod.devnetModel(data("last-run.json"), "x", data("run1.json")).run2, (k, v) => (k === "snippet" ? undefined : v))];
   for (const f of ["state.example.json", "state.settled.example.json"]) texts.push(JSON.stringify(mod.devnetModel(state(f), "x")).replace(/"reason":"[^"]*"/g, ""));
   const ev = fs.readFileSync(path.join(ROOT, "dashboard", "js", "pmamm", "evidence.mjs"), "utf8");
   texts.push(...[...ev.matchAll(/[(,] ?"([^"\n]{12,})"(?=[,)])/g)].map((x) => x[1]));

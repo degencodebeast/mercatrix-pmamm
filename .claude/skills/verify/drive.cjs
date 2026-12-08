@@ -274,6 +274,21 @@ async function main() {
         await shot(page, name);
         await page.close();
       }
+      // Published devnet data: no state= parameter, so the page reads dashboard/data/last-run.json (run 2) and run1.json.
+      page = await open(D, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
+      {
+        const t = await text();
+        check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("Resolved NO"));
+        for (const want of ["Amendment 1: proposed at 09:52Z, not applied", "Run 1: invalid", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22Z", "pools of 200 mUSDC"]) {
+          check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
+        }
+        const fault = await page.locator(".px-run2 [data-label='Scripted fault'] [data-num]").allTextContents();
+        check("tab 3 run 2 data: the 17 fault-window swaps and 55 holds carry Scripted fault", fault.includes("17") && fault.includes("55"), fault.join(","));
+        await labelCheck(page, "tab 3 run 2 data");
+        await shot(page, "3-evidence-run2");
+        await page.screenshot({ path: path.join(OUT, "3-evidence-run2-full.png"), fullPage: true });
+        await page.close();
+      }
       page = await open({ width: 390, height: 844 }, fx("list"));
       await shot(page, "1-scan-390");
       check("390px list has no horizontal overflow", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

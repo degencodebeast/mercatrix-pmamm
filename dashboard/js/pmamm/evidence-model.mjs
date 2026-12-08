@@ -60,6 +60,30 @@ export const SIMULATION = {
   },
 };
 
+const PRE = `${PROBES}A6_RUN2_PREREGISTRATION.md`;
+export const RUN2_ID = "a6r2-20261208T0948";
+export const RUN1_FILE = "dashboard/data/run1.json";
+const RUN2_DIR = `keeper/runs/evidence/${RUN2_ID}`;
+const RECOMPUTE = "keeper/scripts/recompute-run.cjs";
+
+// Numbers fixed in the pre-registration, each checked against its line in the shown copy of the file.
+export const RUN2 = {
+  label: "Devnet",
+  pool: n("120", PRE, 11, "Pools are 120 mUSDC"),
+  sim: n("200", PRE, 11, "The simulation used 200 mUSDC"),
+  budget: n("50", PRE, 28, "48 of its 50 mUSDC budget"),
+  spent: n("48", PRE, 28, "48 of its 50 mUSDC budget"),
+  minutes: n("4", PRE, 28, "in the first 4 minutes"),
+  reprice: n("4", PRE, 28, "a 4 mUSDC re-price each 5 s poll"),
+  poll: n("5", PRE, 28, "each 5 s poll"),
+  extra: n("12", PRE, 29, "12 mUSDC more budget"),
+  capOut: n("50", PRE, 29, "cap 50 outside"),
+  capIn: n("62", PRE, 29, "62 inside"),
+  proposedAt: n("09:52", PRE, 27, "Amendment 1 (09:52Z"),
+  gap: n("22", PRE, 7, "22-minute gap"),
+  source: `Source: ${PRE} (lines 7, 11, 27 to 30).`,
+};
+
 const clock = (iso) => iso.slice(11, 19);
 const metric = (m, text) => ({ text, label: m.label });
 const mu = (v, sign = false) => `${sign && v > 0 ? "+" : ""}${Number(v).toFixed(1)} mUSDC`;
@@ -118,7 +142,62 @@ function controls(c) {
   };
 }
 
-export function devnetModel(state, source) {
+const one = (v) => Number(v).toFixed(1);
+
+function run1Rows(run1) {
+  return run1.pools.map((p) => ({ title: p.title, total: metric(p.creator.total, `${one(p.creator.total.value)} mUSDC`), trades: metric(p.trades, String(p.trades.value)) }));
+}
+
+// Run 2 as published: findings that need numbers from the state file, the run folder or the pre-registration.
+// Only built for run 2; other states (fixtures) never get this copy.
+function run2Model(state, run1) {
+  const byId = Object.fromEntries(state.pools.map((p) => [p.id, p]));
+  const fault = state.fault;
+  const inFault = (t) => t.at >= fault.from && t.at < fault.to;
+  const naiveFault = state.trades.filter((t) => t.pool === "naive" && t.actor === "Naive script" && inFault(t));
+  const wc = state.settlement.walletCheck;
+  const diffRaw = Math.round(wc.diff * 1e6);
+  const f = LAST_RUN;
+  return {
+    id: state.run.id,
+    config: { label: "Devnet", pool: RUN2.pool, minutes: n("45", PRE, 12, "45 minutes"), sim: RUN2.sim, source: `${RUN2.source} ${f}, run.notes.` },
+    budget: {
+      spent: RUN2.spent, budget: RUN2.budget, reprice: RUN2.reprice, poll: RUN2.poll, minutes: RUN2.minutes,
+      source: `Source: ${PRE} (line 28), ${RUN2_DIR}/budget.json (the naive pool's recorded spend); the 4 mUSDC cap per order is limits.maxTrade in ${f}.`,
+    },
+    fault: {
+      swaps: String(naiveFault.length), label: fault.label,
+      holds: "55",
+      source: `Source: ${f}, trades where pool is naive, actor is Naive script and label is ${fault.label}, from ${clock(fault.from)} to ${clock(fault.to)} UTC; Mercatrix holds: ${RUN2_DIR}/live.log, 55 Hold lines with "Sources disagree" (run folder, not in git; ${f} keeps only the latest 50 actions).`,
+    },
+    accounting: {
+      label: "Devnet",
+      total: metric(wc.creatorTotal, `${one(wc.creatorTotal.value)} mUSDC`),
+      own: metric(wc.ownChange, `${one(wc.ownChange.value)} mUSDC`),
+      signatures: String(wc.ownSignatures), diffRaw: String(diffRaw), recordedRaw: "38",
+      source: `Source: ${f} settlement.walletCheck; the gap recorded during the run is ${RUN2_DIR}/state.json settlement.walletCheck.diff (0.000038 mUSDC, run folder, not in git). Rebuilt read-only from chain history with ${RECOMPUTE} (per pool: 0, 0 and 0 raw units).`,
+    },
+    ranking: {
+      label: "Devnet", naive: metric(byId.naive.creator.total, `${one(byId.naive.creator.total.value)} mUSDC`), mercatrix: metric(byId.mercatrix.creator.total, `${one(byId.mercatrix.creator.total.value)} mUSDC`),
+      ahead: byId.naive.creator.total.value > byId.mercatrix.creator.total.value,
+      source: `Source: ${f}, pools.naive.creator.total and pools.mercatrix.creator.total.`,
+    },
+    amendment: {
+      proposedAt: RUN2.proposedAt, extra: RUN2.extra, capOut: RUN2.capOut, capIn: RUN2.capIn, spent: RUN2.spent, budget: RUN2.budget, minutes: RUN2.minutes,
+      source: `${RUN2.source} The change is committed on branch unit/a6-run2 as ad80f65 and reverted here.`,
+    },
+    run1: {
+      id: run1.run.id, gap: RUN2.gap, rows: run1Rows(run1), signatures: String(run1.settlement.walletCheck.ownSignatures),
+      diffRaw: String(Math.round(run1.settlement.walletCheck.diff * 1e6)),
+      source: `Source: ${RUN1_FILE}, run ${run1.run.id}, written ${run1.writtenAt}; ${RUN2.source}`,
+    },
+    restart: {
+      source: `Source: ${RUN2_DIR}/restarts.log (restarts n=1 at 09:48:13Z and n=2 at 10:34:22Z), ${RUN2_DIR}/live.log ("fetch failed"), resolve transaction times from chain (Mercatrix 10:34:17Z, naive 10:34:33Z, seeded 10:34:42Z); run folder, not in git.`,
+    },
+  };
+}
+
+export function devnetModel(state, source, run1 = null) {
   if (!state) return { pending: true, source: `Source: ${source} (not published yet).` };
   return {
     pending: false,
@@ -130,5 +209,6 @@ export function devnetModel(state, source) {
     holds: state.actions.filter((a) => a.kind === "Hold").map((a) => ({ time: clock(a.at), reason: a.reason })),
     controls: controls(state.controls),
     settlement: settlement(state.settlement, state.market),
+    run2: state.run.id === RUN2_ID && state.settlement?.walletCheck && run1 ? run2Model(state, run1) : null,
   };
 }

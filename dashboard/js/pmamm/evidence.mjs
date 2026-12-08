@@ -59,7 +59,7 @@ function tradeLog(trades) {
 }
 
 function holds(m) {
-  const items = m.holds.length ? m.holds.map((x) => h("li", {}, h("span", { class: "mono" }, x.time), " ", x.reason)) : [h("li", {}, "No holds in this run.")];
+  const items = m.holds.length ? m.holds.map((x) => h("li", {}, h("span", { class: "mono" }, x.time), " ", x.reason)) : [h("li", {}, m.run2 ? "None in the latest 50 actions kept in the state file. The fault-window holds are counted from the run log, above." : "No holds in this run.")];
   return h("div", { class: "px-block" }, h("h3", {}, "Holds, with reasons"), h("ul", { class: "px-list" }, items), h("p", { class: "small" }, m.controls.rule));
 }
 
@@ -85,17 +85,61 @@ function settlementBlock(s) {
     s.sigs.length ? h("p", { class: "small" }, "Resolve transactions: ", s.sigs.flatMap((x) => [`${x.pool} `, link(x.url, `${x.sig} ↗`), "  "])) : null);
 }
 
+function run2Block(r) {
+  const c = r.config;
+  const b = r.budget;
+  const a = r.accounting;
+  const k = r.ranking;
+  const am = r.amendment;
+  const r1 = r.run1;
+  const rows = r1.rows.map((x) => h("tr", {}, h("td", {}, x.title),
+    h("td", { "data-label": x.total.label }, num(x.total.text), " ", chip(x.total.label)), h("td", { "data-label": x.trades.label }, num(x.trades.text), " ", chip(x.trades.label))));
+  return h("div", { class: "px-block px-run2" },
+    h("h3", {}, "Run 2, as registered"),
+    claim(c.label, "Run 2 is the one evidence run. It is published as registered, and no rule changed during it. Three pools of ", num(c.pool.text), " mUSDC each, for ", num(c.minutes.text), " minutes."),
+    claim(SIMULATION.label, "The simulation used pools of ", num(c.sim.text), " mUSDC. The devnet pools are smaller."),
+    source(c.source),
+    h("h3", {}, "What the naive script did"),
+    claim(c.label, "The naive script re-prices with ", num(b.reprice.text), " mUSDC on every ", num(b.poll.text), "-second poll, so it spent ", num(b.spent.text), " of its ", num(b.budget.text), " mUSDC budget in ", num(b.minutes.text), " minutes."),
+    claim(r.fault.label, "In the fault window it still traded ", num(r.fault.swaps), " times by swapping YES and NO tokens, which the budget rule leaves free."),
+    source(b.source),
+    h("h3", {}, "What the devnet run shows"),
+    claim(r.fault.label, "In the fault window the naive pool made ", num(r.fault.swaps), " swaps. In the same window Mercatrix held ", num(r.fault.holds), " times."),
+    source(r.fault.source),
+    claim(a.label, "The accounting reconciles to the raw unit. The three creator results sum to ", num(a.total.text), " and the wallet's own change over ", num(a.signatures), " transactions is ", num(a.own.text),
+      ", a difference of ", num(a.diffRaw), " raw units. The run recorded a gap of ", num(a.recordedRaw), " raw units before the LP claim formula was fixed."),
+    source(a.source),
+    claim(k.label, k.ahead ? "The naive pool still ended ahead of Mercatrix in this run: " : "The naive pool did not end ahead of Mercatrix in this run: ", num(k.naive.text), " against ", num(k.mercatrix.text),
+      ". Ranking is not what the run tests. This run does not show that the guard beat the naive script on devnet."),
+    source(k.source),
+    h("h3", {}, `Amendment 1: proposed at ${am.proposedAt.text}Z, not applied`),
+    claim(c.label, "Text: each keeper pool gets ", num(am.extra.text), " mUSDC more budget that exists only inside the fault window (cap ", num(am.capOut.text), " outside, ", num(am.capIn.text), " inside). Reason: the naive keeper spent ",
+      num(am.spent.text), " of its ", num(am.budget.text), " mUSDC budget in ", num(am.minutes.text), " minutes, so it would have had no budget in the fault window. This is the run 1 failure again. The code was committed but not loaded, so run 2 ran under the original ",
+      num(am.budget.text), " mUSDC cap. The amendment stays here only as a proposal."),
+    source(am.source),
+    h("h3", {}, "Run 1: invalid"),
+    claim(c.label, "Run 1 (", r1.id, ") is invalid: the naive pool had no budget in the fault window; ", num(r1.gap.text), "-minute gap. Its numbers are shown for the record. After the same accounting fix its walletCheck difference is ",
+      num(r1.diffRaw), " raw units over ", num(r1.signatures), " transactions."),
+    h("div", { class: "px-scroll" }, h("table", { class: "t" }, head(["Pool", "Creator result, settled", "Trades"]), h("tbody", {}, rows))),
+    source(r1.source),
+    h("h3", {}, "Restart during settlement"),
+    claim(c.label, "The keeper process stopped with a fetch error after it resolved the Mercatrix pool at ", num("10:34:17"), "Z and claimed it. The restart wrapper started it again at ", num("10:34:22"),
+      "Z. The restarted process resolved the naive pool at ", num("10:34:33"), "Z and the seeded pool at ", num("10:34:42"), "Z. An earlier restart at ", num("09:48:13"), "Z came before the run started, because the trader wallet was below its funding check."),
+    source(r.restart.source));
+}
+
 function devnet(m) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
   return h("div", { class: "px-block" },
     h("p", { class: "px-q" }, m.question),
     h("div", { class: "px-cards" }, m.pools.map(poolCard)),
     m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
+    m.run2 ? run2Block(m.run2) : null,
     tradeLog(m.trades), holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
 }
 
-export function renderEvidence(state, stateSource = LAST_RUN) {
-  const m = devnetModel(state, stateSource);
+export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
+  const m = devnetModel(state, stateSource, run1);
   return h("section", { class: "px-ev" },
     h("h2", {}, "Backtest and simulation"), backtest(), guard(), keeping(),
     h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
