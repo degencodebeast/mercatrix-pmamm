@@ -219,7 +219,7 @@ function poolCard(r) {
   return h("section", { class: "px-card px-pool", id: "pool-card" },
     h("div", {}, h("h3", {}, title), h("p", { class: "small" }, sub)),
     known ? resultBlock("Creator result, final", result, r.deposit, `${Math.abs(result).toFixed(2)} of your ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`, 2)
-      : live ? resultBlock("Creator result", r.liveResult, r.deposit, r.liveResult < 0 ? `${Math.abs(r.liveResult).toFixed(1)} of your ${r.deposit} mUSDC deposit` : `Up ${r.liveResult.toFixed(1)} mUSDC on your ${r.deposit} mUSDC deposit`, 1) : null,
+      : live ? resultBlock("Creator result, marked to fair", r.liveResult, r.deposit, r.liveResult < 0 ? `${Math.abs(r.liveResult).toFixed(1)} of your ${r.deposit} mUSDC deposit` : `Up ${r.liveResult.toFixed(1)} mUSDC on your ${r.deposit} mUSDC deposit`, 1) : null,
     h("div", { class: "px-parts" }, resolved
       ? [bigStat("Pool, close", pct(r.poolPrice), lab), bigStat("Outcome", r.settlement.outcome, "Devnet")]
       : [bigStat("Pool", pct(r.poolPrice), lab), bigStat("Fair", pct(fairF), "Live", `±${((r.fair.u || 0) * 100).toFixed(1)} pts · EWMA vol, 2 exchanges`), bigStat("Gap", `${(Math.abs(r.poolPrice - fairF) * 100).toFixed(1)} pts`, "Live")]),
