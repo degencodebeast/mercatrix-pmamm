@@ -11,7 +11,7 @@ const { send, clientIp, readBody } = __req("server/_lib/http.cjs");
 const ALLOWED = new Set([
   "getAccountInfo", "getMultipleAccounts", "getLatestBlockhash", "getBalance", "getTokenAccountBalance",
   "getSignatureStatuses", "getSignaturesForAddress", "simulateTransaction", "sendTransaction", "getSlot",
-  "getMinimumBalanceForRentExemption",
+  "getMinimumBalanceForRentExemption", "getBlockHeight", "getTransaction", "getGenesisHash", "getTokenSupply",
 ]);
 const MAX_BATCH = 10;
 
