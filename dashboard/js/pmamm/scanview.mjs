@@ -1,7 +1,7 @@
 import { h, flap } from "../dom.mjs";
-import { DEFAULT_ROWS } from "./scan.mjs";
+import { DEFAULT_ROWS, whyAfterTrade } from "./scan.mjs";
 import { idleAgo, pct, pctFloor, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
-import { ERROR_COPY, STATE_WORD, doneMessage, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
+import { ERROR_COPY, FIRST_TRADE_CAP, STATE_WORD, doneMessage, sentUsdc, afterPriceUntilNewerScan, slippageMessage, stepList, stepStates } from "./trade.mjs";
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
 const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
@@ -60,16 +60,16 @@ function rowView(row, view) {
   return h("li", { class: "px-row", "data-pda": row.pda },
     h("div", { class: "px-main" },
       h("div", { class: "px-c px-market", "data-h": "Market" },
-        h("b", { class: "px-title", title: row.name || null }, row.title),
+        h("b", { class: "px-title", title: row.name || null }, row.title, " ", h("span", { class: "small mono px-mid" }, `#${String(row.marketId).slice(-4)}`)),
         h("div", { class: "px-sub" }, h("a", { class: "mono", id: `acct-${row.pda}`, href: solscanAccount(row.pda), target: "_blank", rel: "noopener" }, `${shortKey(row.pda)} ↗`), tag),
       ),
       cell("Time left", "Live", h("b", { class: urgent ? "accent" : "" }, num(timeLeft(row.secondsLeft))), idle),
       cell("Pool", "Devnet", h("b", { class: "px-big" }, num(pct(live ? live.after : row.poolPrice.value)))),
-      cell("Our fair ± band", "Live", h("b", { class: "px-big px-fair" }, num(pctFloor(row.fair.value))), " ", h("span", { class: "px-band" }, row.u.value < 0.001 ? null : "± ", num(row.u.value < 0.001 ? "< 0.1%" : (row.u.value * 100).toFixed(1)))),
+      cell("Our fair ± band", "Live", h("b", { class: "px-big px-fair" }, num(pctFloor(row.fair.value))), " ", h("span", { class: "px-band" }, row.u.value < 0.001 ? [num("under 0.1"), " pts"] : ["± ", num((row.u.value * 100).toFixed(1))])),
       cell("Gap", live ? "Devnet" : "Live", h("b", { class: "px-big" }, num((Math.abs(live ? live.gapNow : row.gap.value) * 100).toFixed(1)), " pts")),
       h("div", { class: "px-c", "data-h": "Cheap side" }, flap(row.side, { size: "s" })),
-      colCell("Size → price after", "Devnet", {}, h("b", {}, num(row.suggestedUsdc.value.toFixed(1)), " mUSDC"), h("div", { class: "small" }, "→ ", num(pct(row.priceAfter.value)))),
-      colCell("Why flagged", "Live", { class: "px-c px-why" }, row.why),
+      colCell("Size → price after", "Devnet", {}, h("b", {}, num(sentUsdc(row).toFixed(1)), " mUSDC"), h("div", { class: "small" }, sentUsdc(row) < row.suggestedUsdc.value ? "stops short of " : "→ ", num(pct(row.priceAfter.value)))),
+      colCell("Why flagged", "Live", { class: "px-c px-why" }, live ? whyAfterTrade(row, live.after) : row.why),
       action(row, trade, view)),
     trade ? tradePanel(row, trade, view) : null);
 }
@@ -110,6 +110,6 @@ export function renderScan(view) {
   }
   const gone = [...view.trades].filter(([pda, t]) => t.status === "done" && !shown.some((r) => r.pda === pda));
   if (gone.length) root.append(h("div", { class: "px-trade" }, h("b", {}, "Your trades on markets no longer listed"), ...gone.map(([, t]) => tradeResult(t))));
-  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC."));
+  root.append(h("p", { class: "small px-foot" }, "Trade buys the cheap side with a burner wallet the sponsor funds on devnet: one tap, test money. Max 1% worse than quoted: the trade fails if the pool moves further. “Tested” appears only on one-hour BTC markets, the kind our fair price was tested on. Sizes move the pool half way to our fair price, up to 10 mUSDC. A new burner gets 5 mUSDC from the sponsor, so its first trade is capped at 5 mUSDC and the size shown is what it sends."));
   return root;
 }

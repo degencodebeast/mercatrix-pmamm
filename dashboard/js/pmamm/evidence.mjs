@@ -23,7 +23,7 @@ function backtest() {
 
 function guard() {
   const g = SIMULATION.guard;
-  return { line: claimLine(SIMULATION.label, "The hold against a one-source cron script, under a feed fault."), more: h("div", { class: "px-block" },
+  return { line: claimLine(SIMULATION.label, "Under a feed fault on one source, the hold lost ", num(g.saved.text), " ± ", num(g.savedSe.text), " mUSDC a run less than a one-source cron script, in ", num(g.paths.text), " simulated paths."), more: h("div", { class: "px-block" },
     claim(SIMULATION.label, "In a simulation of ", num(g.paths.text), " paths with a ", num(`${g.fault.text}%`), " fault on one source, the creator lost ",
       num(g.mercatrix.text.replace("-", "")), " ± ", num(g.mercatrixSe.text), " mUSDC a run with the hold and ", num(g.naive.text.replace("-", "")), " ± ", num(g.naiveSe.text),
       " mUSDC with the script. In the same fair rerun a pool seeded at fair and left alone lost ", num(g.seeded.text.replace("-", "")), " ± ", num(g.seededSe.text),
@@ -37,7 +37,7 @@ function keeping() {
     h("td", { "data-label": SIMULATION.label }, first, " ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, diff, " ± ", num(se), " mUSDC ", chip(SIMULATION.label)), h("td", { "data-label": SIMULATION.label }, num(`${better}%`), " of paths ", chip(SIMULATION.label)));
   const rows = k.rows.map((r) => row([num(`${r.share.text}%`), " of orders informed"], num(r.diff.text), r.se.text, r.better.text));
   rows.push(row("All orders informed (fair rerun, a different keeper)", num(k.allInformed.diff.text), k.allInformed.se.text, k.allInformed.better.text));
-  return { line: claimLine(SIMULATION.label, "Keeping helps only with heavy uninformed flow."), more: h("div", { class: "px-block" },
+  return { line: claimLine(SIMULATION.label, "Keeping beat a pool seeded at fair and left alone by ", num(k.rows[0].diff.text), " ± ", num(k.rows[0].se.text), " mUSDC a run with no informed orders, and lost by ", num(k.allInformed.diff.text.replace("-", "")), " ± ", num(k.allInformed.se.text), " mUSDC when all were informed. It assumed heavy uninformed flow."), more: h("div", { class: "px-block" },
     claim(SIMULATION.label, "In a simulation of 60-minute runs, keeping did better than leaving a pool seeded at fair alone when up to 30% of orders were informed, and did worse when all were. The flow assumed is about ",
       num(k.flow.text), " mUSDC an hour on a ", num(k.pool.text), " mUSDC pool, far above what devnet pools see; with real devnet flow the effect is near zero. These numbers are also optimistic: the keeping model was given the true volatility with 10% error, which the naive script did not get, and real implied volatility did not help in the backtest. So these runs do not show that keeping pays on real pm-AMM flow. A creator cannot know the informed share, so keeping is off by default."),
     h("div", { class: "px-scroll" }, h("table", { class: "t px-simtable" },
@@ -59,13 +59,22 @@ function poolCard(p, w) {
     h("div", { class: "px-parts" }, metric("Seed price", p.seed), metric("Pool price", p.price), metric("Gap to fair", p.gap), metric("Trades", p.trades)));
 }
 
+const LOG_ROWS = 20;
+
 function tradeLog(trades) {
-  const rows = trades.map((t) => h("tr", {},
+  const row = (t) => h("tr", {},
     h("td", { class: "mono nw" }, t.time), h("td", {}, t.pool), h("td", {}, t.actor), h("td", {}, t.side),
     h("td", { "data-label": t.label }, num(t.nums[0]), " mUSDC · ", num(t.nums[1]), " → ", num(t.nums[2]), " ", chip(t.label)),
-    h("td", { class: "mono nw" }, link(t.url, `${t.sig} ↗`))));
+    h("td", { class: "mono nw" }, link(t.url, `${t.sig} ↗`)));
+  const body = h("tbody", {}, trades.slice(0, LOG_ROWS).map(row));
+  const more = trades.length > LOG_ROWS ? h("button", { class: "btn ghost", type: "button", "aria-expanded": "false", onclick: (e) => {
+    const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+    body.replaceChildren(...trades.slice(0, open ? trades.length : LOG_ROWS).map(row));
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+    e.currentTarget.textContent = open ? `Show latest ${LOG_ROWS} only` : `Show all ${trades.length}`;
+  } }, `Show all ${trades.length}`) : null;
   return h("div", { class: "px-block" }, h("h3", {}, "Trade log, latest at the top"),
-    h("div", { class: "px-scroll" }, h("table", { class: "t px-trades" }, head(["Time", "Pool", "Who traded", "Side", "Size, pool price before and after", "Solscan"]), h("tbody", {}, rows))));
+    h("div", { class: "px-scroll" }, h("table", { class: "t px-trades" }, head(["Time", "Pool", "Who traded", "Side", "Size, pool price before and after", "Solscan"]), body)), more);
 }
 
 function holds(m) {

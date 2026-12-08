@@ -1,4 +1,6 @@
 
+import { endMinute } from "./format.mjs";
+
 export const RECORD_KEY = "mercatrix.launch.v1";
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 export const MIN_MINUTES = 7;
@@ -336,10 +338,10 @@ export function createLaunch(deps) {
     });
     R.pda = out.made.pda;
     R.createSignature = out.made.signature;
-    if (out.pool) { R.endTs = out.pool.endTs; R.poolPrice = M.curve.price(out.pool); }
+    if (out.pool) { R.endTs = out.pool.endTs; R.poolPrice = M.curve.price(out.pool); R.question = `BTC above $${fmt(R.strike)} at ${endMinute(R.endTs)} UTC?`; }
     R.phase = "running";
     R.error = null;
-    act("Launch", `Launched at the fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${hhmm(R.endTs * 1000)} UTC.`, now(), R.createSignature);
+    act("Launch", `Launched at the fair price, ${(R.seedBps / 100).toFixed(1)}%, with ${R.deposit} mUSDC. ${R.keep ? "Re-pricing is on." : "Re-pricing is off, so the price moves only with trades."} Settles at ${endMinute(R.endTs)} UTC.`, now(), R.createSignature);
     save();
   }
 

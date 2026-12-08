@@ -10,8 +10,9 @@ const DONE = { status: "done", step: 4, doneAtMs: 1_000_000, done: { side: "NO",
 
 test("step 3 shows the size sent when the balance capped it, the suggestion before any send", async () => {
   const { stepList } = await trade();
-  assert.match(stepList(ROW)[2].note, /buy NO for 8\.9 mUSDC/);
-  assert.match(stepList(ROW, 5)[2].note, /buy NO for 5\.0 mUSDC/);
+  assert.match(stepList(ROW)[2].note, /buy NO for 5\.0 mUSDC/);
+  assert.match(stepList({ ...ROW, suggestedUsdc: { value: 3.2 } })[2].note, /buy NO for 3\.2 mUSDC/);
+  assert.match(stepList(ROW, 4.1)[2].note, /buy NO for 4\.1 mUSDC/);
 });
 
 test("the chain-read after-price stands until a scan taken after the trade arrives", async () => {
