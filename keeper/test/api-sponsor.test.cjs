@@ -35,7 +35,6 @@ const MINT = new PublicKey(MUSDC_MINT);
 const ataOf = (owner) => spl.getAssociatedTokenAddressSync(MINT, new PublicKey(owner), true).toBase58();
 const USDC = 1_000_000;
 
-// Decodes a signed legacy transaction into its signature, header, account keys and instructions.
 function decodeTx(tx) {
   let o = 0;
   assert.equal(tx[o++], 1);
@@ -558,4 +557,22 @@ test("unseen sends count toward the mUSDC floor", async () => {
   const out = [];
   for (let i = 0; i < 3; i++) out.push((await drip(h, fresh(), `10.1.0.${i}`)).status);
   assert.deepEqual(out, [200, 200, 503]);
+});
+
+test("two concurrent drips for one pubkey on a chain that never shows the burner send exactly once", async () => {
+  for (let round = 0; round < 20; round++) {
+    const f = chain();
+    const g = async (url, init) => {
+      const r = await f(url, init);
+      if (JSON.parse(init.body).method === "sendTransaction") for (const s of f.st.sent) { delete f.st.bal[s.to]; delete f.st.sigs[s.to]; }
+      return r;
+    };
+    g.st = f.st;
+    const h = mk(jitter(g));
+    const to = fresh();
+    const rs = await Promise.all([drip(h, to, "10.2.0.1"), drip(h, to, "10.2.0.2")]);
+    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(f.st.sent.length, 1);
+    assert.equal(f.st.bal[to], undefined);
+  }
 });

@@ -79,7 +79,7 @@ const ataAddress = (owner, mint) => findPda([owner, TOKEN_PROGRAM, mint], ATA_PR
 
 // Legacy transaction with one signer and three instructions: a System transfer of lamports, a create-idempotent
 // of the burner's token account, and a transferChecked of units from the sponsor's token account to it.
-// Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (writable), 4 mint, 5 system, 6 token, 7 ata program.
+// Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (1-3 writable), 4 mint, 5 system, 6 token, 7 ata program.
 function dripTx(signer, to, { lamports, units, decimals, mint }, blockhash) {
   const mintKey = b58decode(mint);
   const toAta = ataAddress(to, mintKey);
