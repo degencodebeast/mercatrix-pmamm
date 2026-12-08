@@ -1,4 +1,5 @@
 import { pct, usdc } from "./format.mjs";
+import { TOPUP_NOTE } from "./topup.mjs";
 
 export const SLIPPAGE = 0.01;
 export const FIRST_TRADE_CAP = 5;
@@ -34,14 +35,16 @@ export function slippageMessage(e) {
 }
 
 export function doneMessage(d) {
-  if (d.after === null || d.after === undefined) return `Bought ${d.side} for ${usdc(d.usdc)}. Pool price updates on the next scan.`;
+  const note = d.topup ? ` ${TOPUP_NOTE}` : "";
+  if (d.after === null || d.after === undefined) return `Bought ${d.side} for ${usdc(d.usdc)}. Pool price updates on the next scan.${note}`;
   const from = d.before === null || d.before === undefined ? "" : `${pct(d.before)} → `;
-  return `Bought ${d.side} for ${usdc(d.usdc)}. Pool ${from}${pct(d.after)}. Gap to our fair price now ${(d.gapNow * 100).toFixed(1)} pts.`;
+  return `Bought ${d.side} for ${usdc(d.usdc)}. Pool ${from}${pct(d.after)}. Gap to our fair price now ${(d.gapNow * 100).toFixed(1)} pts.${note}`;
 }
 
 export const ERROR_COPY = {
   unknown: "Not confirmed yet. Check Solscan before you try again.",
-  faucet: "The devnet faucet did not send test mUSDC. Nothing traded. Try again in a minute.",
+  faucet: "pm-AMM's test faucet is down and the Mercatrix sponsor is empty. Nothing traded.",
+  topup: "pm-AMM's test faucet is down and this wallet already got its 5 test mUSDC from Mercatrix. Nothing traded.",
   rpc: "The network did not answer. Nothing traded. Try again soon.",
   failed: "The trade did not confirm on devnet. Check the pool price before you try again.",
 };

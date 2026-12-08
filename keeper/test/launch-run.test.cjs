@@ -34,10 +34,10 @@ function fakeLocks() {
   };
 }
 
-function setup({ storage = memoryStorage(), closes, failFirstCreate = false, shared } = {}) {
+function setup({ storage = memoryStorage(), closes, failFirstCreate = false, shared, fetchFn, usdc } = {}) {
   const clock = shared?.clock ?? { t: T0 };
   const calls = shared?.calls ?? { createMarket: [], swap: [], resolve: [], claimAll: [], chainBuilt: 0, closes: 0 };
-  const chainState = shared?.chainState ?? { endTs: null, usdc: 5_000_000, pool: null, failCreate: failFirstCreate };
+  const chainState = shared?.chainState ?? { endTs: null, usdc: usdc ?? 5_000_000, pool: null, failCreate: failFirstCreate };
   const mid = 97_400;
   const feed = {
     spots: async (nowMs) => { const m = mid + (clock.drift ?? 0); return [{ source: "coinbase", price: m, atMs: nowMs }, { source: "kraken", price: m + 5, atMs: nowMs }]; },
@@ -69,7 +69,7 @@ function setup({ storage = memoryStorage(), closes, failFirstCreate = false, sha
     createChain: () => { calls.chainBuilt += 1; return chain; },
   };
   const locks = shared?.locks ?? fakeLocks();
-  const ctl = run().then(({ createLaunch }) => createLaunch({ M, storage, locks, fetchFn: async () => { throw new Error("no network"); }, origin: "http://x", now: () => clock.t, feed, sleep: async () => {} }));
+  const ctl = run().then(({ createLaunch }) => createLaunch({ M, storage, locks, fetchFn: fetchFn ?? (async () => { throw new Error("no network"); }), origin: "http://x", now: () => clock.t, feed, sleep: async () => {} }));
   return { ctl, clock, calls, storage, chainState, shared: { clock, calls, chainState, locks } };
 }
 
@@ -476,4 +476,46 @@ test("The keeper stops re-pricing once its cumulative spend reaches the budget",
   assert.ok(spent >= 1_000_000, "budget reached");
   assert.ok(spent <= 1_000_000 + 400_000, `spent ${spent}`);
   assert.equal(c.snapshot().run.lastAction.reason, "Keeper budget used");
+});
+
+test("wallet step: faucet 402 then the sponsor top-up fills the wallet and says so", async () => {
+  const calls = [];
+  let st;
+  const fetchFn = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push([url.includes("faucet") ? "faucet" : "sponsor", body]);
+    if (url.includes("faucet")) return { status: 402, json: async () => ({}) };
+    st.chainState.usdc = 5_000_000;
+    return { status: 200, json: async () => ({ signature: SIG, musdc: 5 }) };
+  };
+  st = setup({ fetchFn, usdc: 0 });
+  const c = await st.ctl;
+  await c.getWallet();
+  assert.deepEqual(calls.map((x) => x[0]), ["faucet", "sponsor"]);
+  assert.deepEqual(calls[1][1], { pubkey: "BurnerKey", musdcOnly: true });
+  const w = c.snapshot().wallet;
+  assert.equal(w.status, "ready");
+  assert.equal(w.notice, "pm-AMM's test faucet is down, so Mercatrix sent 5 test mUSDC.");
+});
+
+test("wallet step: faucet ok never calls the sponsor top-up", async () => {
+  const urls = [];
+  let st;
+  const fetchFn = async (url) => { urls.push(url); st.chainState.usdc = 5_000_000; return { status: 200, json: async () => ({ signature: SIG }) }; };
+  st = setup({ fetchFn, usdc: 0 });
+  const c = await st.ctl;
+  await c.getWallet();
+  assert.equal(urls.length, 1);
+  assert.equal(c.snapshot().wallet.notice ?? null, null);
+});
+
+test("wallet step: both failing is an error with the faucet kind, and a refusal is the topup kind", async () => {
+  for (const [status, kind] of [[503, "faucet"], [409, "topup"]]) {
+    const fetchFn = async (url) => ({ status: url.includes("faucet") ? 402 : status, json: async () => ({}) });
+    const c = await setup({ fetchFn, usdc: 0 }).ctl;
+    await c.getWallet();
+    const w = c.snapshot().wallet;
+    assert.equal(w.status, "error");
+    assert.equal(w.error, kind);
+  }
 });

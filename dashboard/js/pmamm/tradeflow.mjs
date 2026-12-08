@@ -1,5 +1,6 @@
 import { SLIPPAGE, sentUsdc } from "./trade.mjs";
 import { MIN_TRADE_LEFT_S } from "./scan.mjs";
+import { fundMusdc } from "./topup.mjs";
 
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 const MIN_LAMPORTS = 20_000_000;
@@ -91,11 +92,15 @@ export async function runTrade({ row, nowMs, report, deps }) {
         if (bal.lamports < MIN_LAMPORTS) throw new TradeFail("sponsor", { address });
         if (sponsorRaw) bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= Math.min(amountIn, sponsorRaw), sleep);
       }
+      let topup = false;
+      let shortKind = "faucet";
       if (bal.usdc < amountIn && !sponsorRaw) {
-        const f = await post(fetchFn, FAUCET_URL, { wallet: address });
-        if (typeof f.json.signature === "string") bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= amountIn, sleep);
+        const f = await fundMusdc({ fetchFn, origin, address, faucetUrl: FAUCET_URL });
+        if (f.via) bal = await until(() => read(() => chain.balances()), (b) => b.usdc >= amountIn, sleep);
+        else shortKind = f.reason === "rpc" ? "rpc" : f.reason === "refused" ? "topup" : "faucet";
+        topup = f.via === "sponsor" && bal.usdc >= MIN_TRADE_RAW;
       }
-      if (bal.usdc < MIN_TRADE_RAW) throw new TradeFail("faucet");
+      if (bal.usdc < MIN_TRADE_RAW) throw new TradeFail(shortKind);
       amountIn = Math.min(amountIn, bal.usdc);
 
       at(3);
@@ -131,7 +136,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
         if (slip) throw new TradeFail("slippage", slip);
         throw e && e.name === "ChainError" ? new TradeFail("failed") : new TradeFail("rpc");
       }
-      return await settled(before, amountIn, res.signature);
+      return { ...(await settled(before, amountIn, res.signature)), ...(topup ? { topup: true } : {}) };
     });
     report({ status: "done", step: 4, done });
   } catch (e) {

@@ -175,16 +175,16 @@ function loadBundle() {
 const FIXTURE_ERRORS = {
   slippage: { kind: "slippage", poolNow: 0.412, quote: 0.38 },
   sponsor: { kind: "sponsor", address: "5hTrVz4cExampleAddress11111111111111111111" },
-  faucet: { kind: "faucet" }, unknown: { kind: "unknown", signature: "5hTrPendingSignature11111111111111111111111111111111111111111111111111111111" }, rpc: { kind: "rpc" }, failed: { kind: "failed" },
+  faucet: { kind: "faucet" }, topup: { kind: "topup" }, unknown: { kind: "unknown", signature: "5hTrPendingSignature11111111111111111111111111111111111111111111111111111111" }, rpc: { kind: "rpc" }, failed: { kind: "failed" },
 };
-const FIXTURE_STEP = { slippage: 3, sponsor: 2, faucet: 2, unknown: 3, rpc: 3, failed: 3 };
+const FIXTURE_STEP = { slippage: 3, sponsor: 2, faucet: 2, topup: 2, unknown: 3, rpc: 3, failed: 3 };
 
 async function fixtureTrade({ row, report }) {
   for (const step of [1, 2, 3]) report({ status: "running", step });
   const e = FIXTURE_ERRORS[app.outcome];
   if (e) return report({ status: "failed", step: FIXTURE_STEP[app.outcome], error: e });
   const after = row.priceAfter.value;
-  report({ status: "done", step: 4, done: { side: row.side, usdc: sentUsdc(row), before: row.poolPrice.value, after, gapNow: Math.abs(after - row.fair.value), signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
+  report({ status: "done", step: 4, done: { side: row.side, usdc: sentUsdc(row), before: row.poolPrice.value, after, gapNow: Math.abs(after - row.fair.value), ...(app.outcome === "doneTopup" ? { topup: true } : {}), signature: "5hTrExampleSignature1111111111111111111111111111111111111111111111111111111111" } });
 }
 
 function startTrade(row) {

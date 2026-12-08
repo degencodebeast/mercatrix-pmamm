@@ -20,8 +20,8 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
 
-function setup({ row = ROW, sponsorMusdc, faucetStatus = 200, balances = [{ lamports: 0, usdc: 0 }], pools = [POOL, POOL, POOL], swap, sponsor = 200, faucet = { signature: GOOD_SIG }, fetchThrows = false, storage = memoryStorage() } = {}) {
-  const calls = { fetch: [], swap: [], steps: [], journal: null };
+function setup({ row = ROW, sponsorMusdc, faucetStatus = 200, balances = [{ lamports: 0, usdc: 0 }], pools = [POOL, POOL, POOL], swap, sponsor = 200, faucet = { signature: GOOD_SIG }, fetchThrows = false, topup = 503, faucetThrows = false, faucetHangs = false, storage = memoryStorage() } = {}) {
+  const calls = { topups: [], fetch: [], swap: [], steps: [], journal: null };
   let b = 0;
   let p = 0;
   const M = {
@@ -42,6 +42,11 @@ function setup({ row = ROW, sponsorMusdc, faucetStatus = 200, balances = [{ lamp
     calls.fetch.push(url.split("/").slice(-2).join("/"));
     if (fetchThrows) throw new Error("secret network text");
     const faucetCall = url.includes("faucet");
+    if (faucetCall && faucetThrows) throw new Error("timeout");
+    if (faucetCall && faucetHangs) return new Promise((_, rej) => init.signal.addEventListener("abort", () => rej(new Error("abort"))));
+    const only = !faucetCall && JSON.parse(init.body).musdcOnly === true;
+    if (only) calls.topups.push(JSON.parse(init.body));
+    if (only) return { status: topup, json: async () => (topup === 200 ? { signature: GOOD_SIG, musdc: 5 } : { error: "sponsor empty" }) };
     return { status: faucetCall ? faucetStatus : sponsor, json: async () => (faucetCall ? faucet : sponsor === 200 ? { signature: GOOD_SIG, ...(sponsorMusdc ? { musdc: sponsorMusdc } : {}) } : { error: "sponsor empty" }) };
   };
   const reports = [];
@@ -365,4 +370,65 @@ test("a second click in the same minute after a confirmed trade sends a new swap
   assert.equal(fake.state.sends, 2);
   assert.notEqual(second.calls.swap[0].intentId, first.calls.swap[0].intentId);
   assert.equal(second.last().done.signature, "2".repeat(88));
+});
+
+const NOUSDC = { lamports: 50_000_000, usdc: 0 };
+const FIVEU = { lamports: 50_000_000, usdc: 5_000_000 };
+
+test("faucet 402 then the sponsor top-up pays and the trade continues", async () => {
+  const s = setup({ faucetStatus: 402, faucet: { error: "x" }, topup: 200, balances: [NOUSDC, NOUSDC, FIVEU] });
+  await s.run();
+  assert.deepEqual(s.calls.fetch, ["api/faucet", "api/sponsor"]);
+  assert.deepEqual(s.calls.topups, [{ pubkey: "BurnerKey", musdcOnly: true }]);
+  assert.equal(s.calls.swap.length, 1);
+  const t = s.last();
+  assert.equal(t.status, "done");
+  assert.equal(t.done.topup, true);
+  const { doneMessage } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
+  assert.match(doneMessage(t.done), /pm-AMM's test faucet is down, so Mercatrix sent 5 test mUSDC\./);
+});
+
+test("a faucet network error or a 200 without a signature also falls back to the sponsor", async () => {
+  const a = setup({ faucetThrows: true, topup: 200, balances: [NOUSDC, NOUSDC, FIVEU] });
+  await a.run();
+  assert.deepEqual(a.calls.fetch, ["api/faucet", "api/sponsor"]);
+  assert.equal(a.last().done.topup, true);
+  const b = setup({ faucet: {}, topup: 200, balances: [NOUSDC, NOUSDC, FIVEU] });
+  await b.run();
+  assert.deepEqual(b.calls.fetch, ["api/faucet", "api/sponsor"]);
+  assert.equal(b.last().status, "done");
+});
+
+test("a faucet that never answers is abandoned after 8 seconds", async () => {
+  const s = setup({ faucetHangs: true, topup: 200, balances: [NOUSDC, NOUSDC, FIVEU] });
+  const orig = globalThis.setTimeout;
+  const delays = [];
+  globalThis.setTimeout = (fn, ms, ...r) => { delays.push(ms); return orig(fn, ms === 8000 ? 1 : ms, ...r); };
+  try { await s.run(); } finally { globalThis.setTimeout = orig; }
+  assert.ok(delays.includes(8000));
+  assert.deepEqual(s.calls.fetch, ["api/faucet", "api/sponsor"]);
+  assert.equal(s.last().status, "done");
+});
+
+test("a faucet that works never calls the sponsor top-up", async () => {
+  const s = setup({ balances: [NOUSDC, { lamports: 50_000_000, usdc: 20_000_000 }] });
+  await s.run();
+  assert.deepEqual(s.calls.fetch, ["api/faucet"]);
+  assert.equal(s.last().done.topup, undefined);
+});
+
+test("faucet and sponsor both failing says so and trades nothing", async () => {
+  const s = setup({ faucetStatus: 402, faucet: {}, topup: 503, balances: [NOUSDC] });
+  await s.run();
+  assert.deepEqual(s.last(), { status: "failed", step: 2, error: { kind: "faucet" } });
+  assert.equal(s.calls.swap.length, 0);
+  const { ERROR_COPY } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
+  assert.equal(ERROR_COPY.faucet, "pm-AMM's test faucet is down and the Mercatrix sponsor is empty. Nothing traded.");
+});
+
+test("a sponsor that refuses a second top-up gets its own message", async () => {
+  const s = setup({ faucetStatus: 402, faucet: {}, topup: 409, balances: [NOUSDC] });
+  await s.run();
+  assert.deepEqual(s.last().error, { kind: "topup" });
+  assert.equal(s.calls.swap.length, 0);
 });

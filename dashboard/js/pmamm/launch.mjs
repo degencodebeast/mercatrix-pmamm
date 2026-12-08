@@ -67,12 +67,14 @@ function walletCard(s, a, retry = false) {
   }
   if (w.status === "error") {
     const msg = w.error === "sponsor" ? ["Sponsor is empty or busy. Get devnet SOL at ", link("https://faucet.solana.com", "faucet.solana.com"), " and paste your address."]
-      : w.error === "faucet" ? ["The devnet faucet did not send test mUSDC. It has a daily cap. Try again later."]
+      : w.error === "faucet" ? [ERROR_COPY.faucet]
+      : w.error === "topup" ? [ERROR_COPY.topup]
       : ["The network did not answer. Try again."];
     kids.push(h("p", { class: "px-error", role: "alert" }, h("span", {}, ...msg)));
     if (w.address) kids.push(h("p", { class: "mono small", id: "wallet-address" }, w.address), h("button", { class: "btn ghost", type: "button", id: "wallet-copy", onclick: () => a.copy(w.address) }, "Copy address"));
     kids.push(h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance again"));
   } else if (w.status === "ready") {
+    if (w.notice) kids.push(h("p", { class: "small", id: "wallet-topup-note" }, w.notice));
     kids.push(h("p", { class: "small" }, `${BURNER_NOTE} 0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit. The key stays in this browser.`),
       h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save wallet key"),
       retry ? h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance and top up") : null);

@@ -77,6 +77,7 @@ function findPda(seeds, programId) {
 }
 const ataAddress = (owner, mint) => findPda([owner, TOKEN_PROGRAM, mint], ATA_PROGRAM);
 
+// With lamports 0 the System transfer is left out, so the transaction moves only mUSDC.
 // Legacy transaction with one signer and three instructions: a System transfer of lamports, a create-idempotent
 // of the burner's token account, and a transferChecked of units from the sponsor's token account to it.
 // Accounts: 0 sponsor (signer, writable), 1 burner, 2 burner ata, 3 sponsor ata (1-3 writable), 4 mint, 5 system, 6 token, 7 ata program.
@@ -94,8 +95,8 @@ function dripTx(signer, to, { lamports, units, decimals, mint }, blockhash) {
   const ix = (prog, accs, data) => Buffer.concat([Buffer.from([prog, accs.length, ...accs, data.length]), data]);
   const message = Buffer.concat([
     Buffer.from([1, 0, 4, 8]), signer.pub, to, toAta, fromAta, mintKey, SYSTEM_PROGRAM, TOKEN_PROGRAM, ATA_PROGRAM, blockhash,
-    Buffer.from([3]),
-    ix(5, [0, 1], transfer),
+    Buffer.from([lamports > 0 ? 3 : 2]),
+    ...(lamports > 0 ? [ix(5, [0, 1], transfer)] : []),
     ix(7, [0, 2, 1, 4, 5, 6], Buffer.from([1])),
     ix(6, [3, 4, 2, 0], checked),
   ]);
