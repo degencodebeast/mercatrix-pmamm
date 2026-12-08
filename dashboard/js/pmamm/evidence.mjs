@@ -5,6 +5,7 @@ import { limitsStrip, marketStrip } from "./evidence-strips.mjs";
 import { lastAction, poolCards } from "./evidence-cards.mjs";
 import { chartBlock } from "./evidence-chart.mjs";
 import { tradeLog, tradePanel } from "./evidence-log.mjs";
+import { commitCard, settlementCard } from "./evidence-receipts.mjs";
 import { BACKTEST, LAST_RUN, LIMITS, PENDING_NOTE, SIMULATION, TITLE, devnetModel } from "./evidence-model.mjs";
 
 const metric = (head, m, big = false) => h("div", { class: "px-c", "data-label": m.label }, h("span", { class: "label" }, head), h("br"), h(big ? "b" : "span", { class: big ? "px-big" : "" }, num(m.text)), chip(m.label));
@@ -68,22 +69,6 @@ function controlsBlock(c) {
     h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))), c.note ? h("p", { class: "small px-source" }, c.note) : null);
 }
 
-function settlementBlock(s) {
-  if (s.status === "pending") return h("div", { class: "px-block" }, h("h3", {}, "Settlement"), h("p", {}, s.text));
-  const rows = s.sources.map((x) => h("tr", {},
-    h("td", {}, x.source), h("td", {}, x.kind),
-    h("td", { "data-label": x.value.label }, num(x.value.text), " ", chip(x.value.label)),
-    h("td", x.samples === null ? {} : { "data-label": x.value.label }, x.samples === null ? "" : [num(x.samples), " ", chip(x.value.label)]),
-    h("td", { "data-label": x.value.label }, x.candle ? [num(x.candle.nums[0]), " to ", num(x.candle.nums[1]), " ", link(x.candle.url, "candle ↗"), " ", chip(x.value.label)] : "")));
-  return h("div", { class: "px-block" }, h("h3", {}, "Settlement"),
-    h("p", {}, h("b", {}, s.status === "resolved" ? `Resolved ${s.outcome}` : "Held, not resolved"), `. Resolved by: ${s.resolvedBy || "n/a"}. Method: ${s.method}. Window ${s.window || "n/a"}.`),
-    s.heldReason ? h("p", {}, s.heldReason) : null,
-    h("div", { class: "px-scroll" }, h("table", { class: "t" }, head(["Source", "Kind", "Value", "Samples", "Candle low to high"]), h("tbody", {}, rows))),
-    h("div", { class: "px-parts" }, s.mean ? metric("Mean of the sources", s.mean) : null, metric("Strike", s.strike)),
-    h("p", { class: "small" }, `Rule: ${s.rule}`),
-    s.sigs.length ? h("p", { class: "small" }, "Resolve transactions: ", s.sigs.flatMap((x) => [`${x.pool} `, link(x.url, `${x.sig} ↗`), "  "])) : null);
-}
-
 function run2Block(r) {
   const c = r.config;
   const b = r.budget;
@@ -130,15 +115,22 @@ function run2Block(r) {
 function devnetTop(m, state) {
   if (m.pending) return h("div", { class: "px-block" }, h("p", { class: "px-empty", role: "status" }, PENDING_NOTE), source(m.source));
   const log = tradeLog(m.trades);
-  return [...poolCards(m), lastAction(m), chartBlock(state, (sig) => log.reveal(sig)), h("div", { class: "px-logrow" }, log, tradePanel(state))];
+  return [...poolCards(m), lastAction(m), chartBlock(state, (sig) => log.reveal(sig)), h("div", { class: "px-logrow" }, log, tradePanel(state)),
+    h("div", { class: "px-tworow" },
+      h("section", { "aria-label": "Settlement evidence" }, h("h2", { class: "px-rch" }, "Settlement evidence"), settlementCard(state, m)),
+      commitCard(state) ? h("section", { "aria-label": "Commit record" }, h("h2", { class: "px-rch" }, "Commit record"), commitCard(state)) : null)];
+}
+
+function runNotes(m) {
+  if (m.pending) return null;
+  return h("div", { class: "px-notes" }, h("h2", {}, "Run notes"),
+    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
+    m.run2 ? run2Block(m.run2) : null);
 }
 
 function devnetRest(m) {
   if (m.pending) return null;
-  return h("div", { class: "px-block" }, partsBlock(m),
-    m.fault ? h("p", { class: "px-c", "data-label": m.fault.label }, `Scripted fault: ${m.fault.source} read `, num(m.fault.size), ` too high from ${m.fault.span}. `, chip(m.fault.label)) : null,
-    m.run2 ? run2Block(m.run2) : null,
-    holds(m), controlsBlock(m.controls), settlementBlock(m.settlement), source(m.source));
+  return h("div", { class: "px-block" }, holds(m), controlsBlock(m.controls), source(m.source));
 }
 
 export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
@@ -151,6 +143,8 @@ export function renderEvidence(state, stateSource = LAST_RUN, run1 = null) {
     h("p", { class: "small px-limits" }, LIMITS),
     h("h2", {}, "Three-pool run on devnet"),
     devnetTop(m, state),
+    m.pending ? null : partsBlock(m),
+    runNotes(m),
     h("h2", {}, TITLE), h("p", { class: "small" }, "Devnet proof with test money. The informed trader and the feed fault are scripts."),
     parts.map((x) => x.more),
     devnetRest(m));

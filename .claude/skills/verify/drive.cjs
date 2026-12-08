@@ -389,7 +389,7 @@ async function main() {
       const claimTexts = [];
       const walk = (o) => { if (o && typeof o === "object") { if ("snippet" in o) claimTexts.push(o.text.replace(/^-/, "")); else Object.values(o).forEach(walk); } };
       walk(BACKTEST); walk(SIMULATION);
-      for (const [name, st, pools, tail] of [["3-evidence-pending", "none.json", 0, "Devnet run pending"], ["3-evidence", "state.json", 3, "Not settled"], ["3-evidence-settled", "state.settled.json", 3, "Resolved NO"]]) {
+      for (const [name, st, pools, tail] of [["3-evidence-pending", "none.json", 0, "Devnet run pending"], ["3-evidence", "state.json", 3, "Not settled"], ["3-evidence-settled", "state.settled.json", 3, "Settlement evidence"]]) {
         page = await open(D, fx("list", st), "#evidence");
         const t = await text();
         check(`tab 3 ${name}: ${pools} pools, "${tail}"`, (await page.locator(".px-card").count()) === pools && t.includes(tail));
@@ -408,7 +408,7 @@ async function main() {
       page = await open(D, `?scan=/__v/scan-list.json&now=${NOW}`, "#evidence");
       {
         const t = await text();
-        check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("Resolved NO"));
+        check("tab 3 run 2 data: 3 pools, resolved NO", (await page.locator(".px-card").count()) === 3 && t.includes("resolves NO"));
         for (const want of ["Amendment 1: proposed at 09:52Z, not applied", "Run 1: invalid", "22-minute gap", "swapping YES and NO tokens", "ended ahead of Mercatrix", "does not show that the guard beat the naive script on devnet", "difference of 0 raw units", "10:34:22Z", "pools of 200 mUSDC"]) {
           check(`tab 3 run 2 data: says "${want}"`, t.includes(want));
         }
@@ -444,7 +444,9 @@ async function main() {
         }));
         check("tab 3 run 2 data: a T marker opens its trade-log row", await (async () => {
           await page.locator(".px-svg .mka").first().dispatchEvent("click");
-          return (await page.locator(".px-trades tr.px-flash").count()) === 1;
+          const ok = (await page.locator(".px-trades tr.px-flash").count()) === 1;
+          await page.getByRole("button", { name: /^Show latest 12 only$/ }).click();
+          return ok;
         })());
         await labelCheck(page, "tab 3 run 2 data");
         await page.evaluate(() => window.scrollTo(0, 0));
