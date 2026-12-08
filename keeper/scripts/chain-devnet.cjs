@@ -1,10 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// A3 live check on devnet: create a 7-minute market, one USDC swap, one fee-free YES->NO swap whose process is
-// killed right after the send, a restart with the same intent (must not send again), resolve, claim.
-// Pass: every action has a signature, the restart sends nothing, and the creator's mUSDC change equals minus the
-// DAO half of the USDC-leg fee and the accounting.cjs total, each within 0.00001.
-// Usage: node --env-file=.env scripts/chain-devnet.cjs. Prints statuses, signatures and deltas only.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -41,11 +36,10 @@ function makeChain(journalFile, onAppend) {
   return { chain: createChain({ connection, signer: loadKeypairSigner(KEY), journal }), connection, host, journal, close: store.close };
 }
 
-// Child: send the YES->NO swap, then die by SIGKILL the moment the journal records it as sent.
 async function child([journalFile, pda, amountIn, id]) {
   const { chain } = makeChain(journalFile, (rec) => { if (rec.status === "sent") process.kill(process.pid, "SIGKILL"); });
   await chain.swap({ pda, direction: "yesToNo", amountIn: Number(amountIn), intentId: id });
-  process.exit(3); // reaching here means the kill did not happen
+  process.exit(3);
 }
 
 function runChild(args) {
@@ -84,9 +78,8 @@ async function main() {
   const held = await chain.balances(created.pda);
   const amountB = Math.floor(held.yes / 2);
   const idB = await intentId(runId, created.pda, 2, "yesToNo", amountB);
-  close(); // the child takes the journal lock; its SIGKILL leaves the lock behind
+  close();
   const killed = await runChild([journalFile, created.pda, String(amountB), idB]);
-  // The child has exited, so its lock is stale. The journal never takes over a lock, so remove it here.
   fs.rmSync(`${journalFile}.lock`, { force: true });
   say({ step: "removed the killed child's journal lock", file: `${path.basename(journalFile)}.lock` });
   const restart = makeChain(journalFile);

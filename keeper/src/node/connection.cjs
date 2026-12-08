@@ -1,6 +1,4 @@
 "use strict";
-// Devnet Connection from env (RPC_URL plus HELIUS_API_KEY or ORBITFLARE_LICENSE_KEY, mapped by host). The key goes
-// in a header (OrbitFlare) or the URL (Helius); callers may log `host` only.
 const { Connection } = require("@solana/web3.js");
 const { FALLBACK_URL, loadCfg, upstream } = require("../server/_lib/upstream.cjs");
 

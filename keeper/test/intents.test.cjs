@@ -67,7 +67,7 @@ test("file journal survives a restart and only appends", () => {
 
 test("file journal: a torn last line does not swallow the next record", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mx-journal-")), "intents.jsonl");
-  fs.writeFileSync(file, "{\"id\":\"A\",\"status\":\"sig"); // crash mid-write: no trailing newline
+  fs.writeFileSync(file, "{\"id\":\"A\",\"status\":\"sig");
   const s1 = fileStore(file);
   const j1 = createJournal(s1);
   assert.equal(j1.has("A"), false);
@@ -114,8 +114,8 @@ test("file journal: close() does not remove a lock that holds another pid", () =
   assert.equal(fs.readFileSync(`${file}.lock`, "utf8"), String(process.ppid));
 });
 
-// A real process that calls fileStore(file) when told to, then stays alive (holding the lock if it got it). It runs
-// orphaned (started by `sh -c "... &"`), so once it exits the system reaps it at once, as for a keeper in production.
+// It runs orphaned (started by `sh -c "... &"`), so once it exits the system reaps it at once, as for a keeper in
+// production.
 async function startPeer(file) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mx-peer-"));
   const go = path.join(dir, "go"), out = path.join(dir, "out"), ready = path.join(dir, "ready");
@@ -128,7 +128,7 @@ async function startPeer(file) {
       clearInterval(t);
       try { require(${JSON.stringify(store)}).fileStore(${JSON.stringify(file)}); fs.writeFileSync(${JSON.stringify(out)}, "held"); }
       catch (e) { fs.writeFileSync(${JSON.stringify(out)}, "refused: " + e.message); }
-      setTimeout(() => {}, 30000); // stays alive; ends by itself if a failed test never stops it
+      setTimeout(() => {}, 30000);
     }, 2);`;
   const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
   spawnSync("sh", ["-c", `${quote(process.execPath)} -e ${quote(script)} >/dev/null 2>&1 &`]);
@@ -137,13 +137,11 @@ async function startPeer(file) {
   const running = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
   return {
     pid,
-    // Runs fileStore in the peer to completion while this process is paused mid-call.
     runNow() {
       fs.writeFileSync(go, "");
       for (let i = 0; i < 1000 && !fs.existsSync(out); i++) pause(5);
       return fs.readFileSync(out, "utf8");
     },
-    // SIGTERM, then wait (without yielding) until the process is gone.
     stopNow() {
       if (running()) process.kill(pid, "SIGTERM");
       for (let i = 0; i < 1000 && running(); i++) pause(5);
@@ -153,8 +151,6 @@ async function startPeer(file) {
 }
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// The reviewer's interleaving: we try fileStore while owner O holds the lock and pause at the first `method` call
-// that names the lock. There, O closes (SIGTERM) and exits, and a third process P3 opens the store; then we continue.
 async function raceWithHandover(method, when) {
   const file = tmpJournal(), lockFile = `${file}.lock`;
   const owner = await startPeer(file);

@@ -46,7 +46,6 @@ function stubSdk(markets = new Map()) {
   const kp = Keypair.generate();
   const ix = new TransactionInstruction({ keys: [], programId: SystemProgram.programId, data: Buffer.alloc(0) });
   const key = (pubkey) => ({ pubkey, isSigner: false, isWritable: true });
-  // initializeMarket accounts start authority, market
   const initIx = new TransactionInstruction({ keys: [key(Keypair.generate().publicKey), key(kp.publicKey)], programId: PROGRAM_ID, data: Buffer.alloc(0) });
   const sdk = {
     swaps: [], marketPda: kp.publicKey.toBase58(),
@@ -234,7 +233,7 @@ test("a simulation error from a proxy retry, after the first upstream forwarded 
   const connection = throwingSend(stubConnection({ statuses }), sendError("Transaction simulation failed: Error processing Instruction 0: custom program error: 0x1771"), { land: true });
   const real = connection.getSignatureStatuses;
   let lookups = 0;
-  connection.getSignatureStatuses = async (sigs) => (++lookups === 1 ? { value: [null] } : real(sigs)); // not visible yet
+  connection.getSignatureStatuses = async (sigs) => (++lookups === 1 ? { value: [null] } : real(sigs));
   const { chain, journal } = make({ connection });
   assert.equal((await chain.swap(SWAP)).status, "confirmed");
   assert.equal(journal.get(SWAP.intentId).status, "confirmed");

@@ -1,11 +1,4 @@
 "use strict";
-// The only import of @pm-amm/sdk. Every chain write goes through `sendSigned`, which signs first, journals the
-// signature, then sends, so a crash never loses a signature. Devnet only: the URL is checked when the chain is
-// made and the genesis hash before the first send. Isomorphic: the connection, signer and journal are passed in.
-//
-// Signer: { publicKey, signTransaction(tx) -> tx, signAllTransactions(txs) -> txs } (Node keypair or browser burner).
-// Pool (readPools): curve.cjs shape plus { pda, name, authority }, raw 6-dp units, unix seconds.
-
 const { Connection, PublicKey, Transaction, VersionedTransaction } = require("@solana/web3.js");
 const { AnchorProvider, utils } = require("@anchor-lang/core");
 const { PmAmmClient, decodeName } = require("@pm-amm/sdk");
@@ -38,7 +31,7 @@ function assertDevnetUrl(endpoint) {
   let u;
   try { u = new URL(endpoint); } catch { throw new ChainError("chain: refused: RPC endpoint is not a valid URL"); }
   if (/mainnet/i.test(u.hostname)) throw new ChainError("chain: refused: mainnet RPC host");
-  if (u.pathname.replace(/\/+$/, "") === "/api/rpc") return; // our proxy refuses mainnet; the genesis check backs it
+  if (u.pathname.replace(/\/+$/, "") === "/api/rpc") return;
   try { loadCfg({ RPC_URL: endpoint }); } catch { throw new ChainError("chain: refused: RPC host must be an https devnet host"); }
 }
 
@@ -64,7 +57,7 @@ function requireSignature(sig, action) {
 }
 
 const isNoHistory = (e) => e?.code === -32011 || /-32011/.test(String(e?.message));
-const TX_BATCH = 10; // /api/rpc refuses a JSON-RPC batch larger than this
+const TX_BATCH = 10;
 
 function toPool(pda, m) {
   return {
@@ -109,7 +102,6 @@ function createChain({
     return genesis;
   };
 
-  // One send at a time, so a journal check and its send cannot interleave with another call.
   let queue = Promise.resolve();
   let hooks = {};
   const exclusive = (fn, callHooks = {}) => {
@@ -140,13 +132,12 @@ function createChain({
     return st.err ? { status: "failed", error: JSON.stringify(st.err) } : { status: "confirmed" };
   };
 
-  // Final status of a signature, polling until it lands or its blockhash expires.
   async function settle(signature, lastValidBlockHeight) {
     for (let i = 0; i < SETTLE_MAX_POLLS; i++) {
       const st = await lookupStatus(signature);
       if (landed(st)) return landed(st);
       if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight + EXPIRY_MARGIN_BLOCKS) {
-        const again = await lookupStatus(signature); // it may have landed between the two reads
+        const again = await lookupStatus(signature);
         if (landed(again)) return landed(again);
         if (!again) return { status: "expired" };
       }
@@ -172,12 +163,10 @@ function createChain({
     try {
       await connection.sendRawTransaction(wire, { preflightCommitment: "confirmed" });
     } catch {
-      // Never "failed" from a send error: a proxy may retry on another upstream after the first one forwarded the tx,
-      // so even a simulation error does not mean it never landed. The journal stays "signed" and polling settles it.
       sent = false;
     }
     if (sent) await call.onSent?.();
-    const result = await settle(signature, lastValidBlockHeight); // polling: no websocket (keyed RPCs and /api/rpc have none)
+    const result = await settle(signature, lastValidBlockHeight);
     if (result.status === "unknown") throw new ChainError("chain: confirmation unknown; the journal keeps the signature", { signature, status: sent ? "sent" : "signed" });
     await call.onFinal?.(result);
     if (result.status !== "confirmed") throw new ChainError(`chain: transaction ${result.status}`, { signature, status: result.status });
@@ -202,8 +191,6 @@ function createChain({
     return { signature: rec.signature, status, sent: false };
   }
 
-  // One write per intent id: a journaled id is settled by its signature, never sent again. `fn` sends at most once
-  // and returns { signature, ... } (or null when there is nothing to send).
   const journaled = (id, fn, extra) => exclusive(async () => {
     const prev = journal.get(id);
     return prev ? resumeIntent(id, prev) : fn();
@@ -219,7 +206,6 @@ function createChain({
     publicKey: signer.publicKey,
     readPools,
 
-    // Raw balances for accounting: the signer's SOL and mUSDC, plus with a market its YES, NO, vault and supplies.
     async balances(pda) {
       await ensureDevnet();
       const owner = signer.publicKey;
@@ -239,7 +225,6 @@ function createChain({
       };
     },
 
-    // intentId from intents.actionIntentId(runId, "createMarket", name, endTs). On a resume `id` is null.
     createMarket: async ({ name, durationSecs, seedBps, depositUsdc, intentId }) => {
       requireIntent(intentId, "createMarket");
       if (!(durationSecs >= MIN_DURATION_SECS)) throw new ChainError(`chain: durationSecs must be at least ${MIN_DURATION_SECS}`);
@@ -268,7 +253,6 @@ function createChain({
       });
     },
 
-    // intentId from intents.actionIntentId(runId, "resolve", pda).
     resolve: async (pda, side, intentId) => {
       if (side !== "yes" && side !== "no") throw new ChainError("chain: side must be yes or no");
       requireIntent(intentId, "resolve");
@@ -277,7 +261,6 @@ function createChain({
     },
 
     // claimLpResiduals pays the LP its sets as YES + NO tokens; claimWinnings then redeems the winning side.
-    // intentId from intents.actionIntentId(runId, "claimAll", pda); each claim is journaled under `${intentId}:lp|win`.
     claimAll: async (pda, intentId) => {
       requireIntent(intentId, "claimAll");
       const market = new PublicKey(pda);
@@ -298,7 +281,6 @@ function createChain({
       return [lp, win].filter(Boolean).map((r) => r.signature);
     },
 
-    // Signatures on the market since `sinceS` (unix s), oldest first, with the fee payer as signer.
     async recentSignatures(pda, sinceS) {
       return withHistory(async (c) => {
         const list = await c.getSignaturesForAddress(new PublicKey(pda), { limit: 100 }, "confirmed");

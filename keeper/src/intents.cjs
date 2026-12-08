@@ -1,14 +1,5 @@
 "use strict";
-// Swap dedupe across restarts. Isomorphic: hashing uses WebCrypto, storage is passed in.
-//
-// A journal record is one JSON line: { id, status, signature?, lastValidBlockHeight?, error?, at }.
-// The last line for an id is its state. Lines are only ever appended.
-//   signed    signature known, transaction maybe not sent yet
-//   sent      the RPC accepted the transaction
-//   confirmed landed without error
-//   failed    landed with an error (a send error alone never makes it failed; polling settles it)
-//   expired   never landed and its blockhash is past lastValidBlockHeight, so it never can
-// A store is { load() -> string[] lines, append(line) }; Node and browser each provide one.
+// expired: never landed and its blockhash is past lastValidBlockHeight, so it never can
 
 const STATUSES = Object.freeze(["signed", "sent", "confirmed", "failed", "expired"]);
 const FINAL = new Set(["confirmed", "failed", "expired"]);
@@ -20,14 +11,13 @@ async function sha256Hex(fields) {
 
 const intentId = (runId, pool, step, side, usdcIn) => sha256Hex([String(runId), String(pool), Number(step), String(side), Number(usdcIn)]);
 
-// Non-swap writes: createMarket from (runId, name, planned endTs); resolve and claimAll from (runId, pda).
 const actionIntentId = (runId, action, ...fields) => sha256Hex([String(runId), String(action), ...fields.map(String)]);
 
 function createJournal(store) {
   const latest = new Map();
   for (const line of store.load()) {
     let rec;
-    try { rec = JSON.parse(line); } catch { continue; } // a torn last line from a crash mid-write
+    try { rec = JSON.parse(line); } catch { continue; }
     if (rec && typeof rec.id === "string") latest.set(rec.id, rec);
   }
   return {

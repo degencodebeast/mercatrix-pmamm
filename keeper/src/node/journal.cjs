@@ -1,8 +1,6 @@
 "use strict";
-// Append-only file store for intents.createJournal. Each line is fsynced before the send it records.
-// The store holds `<file>.lock` (our pid) until close(), so two processes cannot both send one intent. close() also
-// runs on process exit and on SIGINT/SIGTERM. Only the owner ever removes a lock: Node has no kernel file lock, so
-// any remove-then-create takeover lets two live processes hold it. A hard kill leaves the lock for a human to delete.
+// Only the owner ever removes a lock: Node has no kernel file lock, so any remove-then-create takeover lets two
+// live processes hold it.
 const fs = require("fs");
 const path = require("path");
 
@@ -32,7 +30,7 @@ function lock(lockFile) {
     return;
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
-  } finally { try { fs.rmSync(tmp, { force: true }); } catch { /* a leftover temp file holds only our pid */ } }
+  } finally { try { fs.rmSync(tmp, { force: true }); } catch {} }
   throw new Error(`journal: ${lockFile} ${describeHolder(lockFile)}`);
 }
 
@@ -56,7 +54,6 @@ function fileStore(file) {
       if (!open) throw new Error("journal: store is closed");
       const fd = fs.openSync(file, "a+");
       try {
-        // A crash mid-write leaves a torn last line with no newline; end it so this record stays on its own line.
         const { size } = fs.fstatSync(fd);
         const last = Buffer.alloc(1);
         const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a;
