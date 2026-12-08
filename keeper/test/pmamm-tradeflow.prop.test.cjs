@@ -1,5 +1,4 @@
 "use strict";
-// Seeded property test of one-tap trade retry sequences.
 // Replay one failing sequence: SEED=<printed seed> SEQS=1 node --test test/pmamm-tradeflow.prop.test.cjs
 const test = require("node:test");
 const assert = require("node:assert/strict");

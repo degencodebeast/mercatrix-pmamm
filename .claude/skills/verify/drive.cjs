@@ -147,7 +147,7 @@ async function main() {
     const boughtUsdc = (receipt.match(/for ([\d.]+) mUSDC/) || [])[1];
     check("trade: step 3 shows the size actually sent", !!sig && !!sentUsdc && Number(sentUsdc) === Number(boughtUsdc), `step ${sentUsdc}, receipt ${boughtUsdc}`);
     const burner = await page.evaluate(() => { try { return window.Mercatrix.loadOrCreateBurner(localStorage).publicKey.toBase58(); } catch { return null; } });
-        check("trade: no page errors", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+    check("trade: no page errors", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
     console.log(`trade burner ${burner}`);
     for (const c of calls) console.log(`trade ${c.kind} status ${c.status} signature ${c.sig}`);
     console.log(`trade swap signature ${sig}`);

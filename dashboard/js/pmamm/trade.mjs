@@ -2,7 +2,6 @@ import { pct, usdc } from "./format.mjs";
 
 export const SLIPPAGE = 0.01;
 
-// sentUsdc is the size the swap really used; the burner balance can cap it below the suggestion.
 export function stepList(row, sentUsdc = null) {
   return [
     { n: 1, title: "Creating wallet", note: "burner made in this tab" },
@@ -23,7 +22,6 @@ export function stepStates(trade) {
 
 export const STATE_WORD = { waiting: "waiting", progress: "in progress…", done: "✓", failed: "failed", unconfirmed: "not confirmed yet" };
 
-// A scan cached before the trade landed still shows the old pool price; the chain-read price replaces it until a scan taken after the trade arrives.
 export function liveAfter(trade, scannedMs) {
   if (!trade || trade.status !== "done" || trade.done.after === null || trade.done.after === undefined) return null;
   return scannedMs > trade.doneAtMs ? null : trade.done;
