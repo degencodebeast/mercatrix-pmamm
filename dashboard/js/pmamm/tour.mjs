@@ -5,10 +5,10 @@ import { h } from "../dom.mjs";
 export const TOUR_KEY = "mercatrix.pmamm.tour.v1";
 
 export const STEPS = [
-  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Mercatrix opens your prediction market at a fair price, pauses on bad data, and settles from public prices anyone can check. Everything here is Solana devnet with test money." },
+  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Mercatrix opens your prediction market at a fair price, waits while price data is bad or stale, and settles from public prices anyone can check. Everything here is Solana devnet with test money." },
   { id: "wallet", tab: "launch", target: "#step-wallet", title: "STEP 1, YOUR WALLET", text: "Click once for a free devnet wallet. No install. The sponsor sends test SOL and 5 test mUSDC." },
-  { id: "fair", tab: "launch", target: "#fair-card", title: "STEP 2, THE FAIR PRICE", text: "This is the price your market opens at. It is the chance BTC ends above the strike, from recent volatility and the Coinbase and Kraken price." },
-  { id: "launch", tab: "launch", target: "#step-launch", title: "STEP 3, LAUNCH IT", text: "Launch, then watch the chart. If Coinbase and Kraken disagree, it holds. At the end it settles from both exchanges' 1-minute closes, and your burner signs." },
+  { id: "fair", tab: "launch", target: "#fair-card", ready: (el) => !el.querySelector(".px-empty"), title: "STEP 2, THE FAIR PRICE", text: "This is the price your market opens at. It is the chance BTC ends above the strike, from recent volatility and the Coinbase and Kraken price." },
+  { id: "launch", tab: "launch", target: "#step-launch", title: "STEP 3, LAUNCH IT", text: "Launch, then watch the chart. Launch waits while price data is bad or stale. At the end it settles from both exchanges' 1-minute closes, holds if they disagree, and your burner signs." },
   { id: "evidence", tab: "evidence", target: "#tab-evidence", title: "THE EVIDENCE", text: "The proof is a backtest, a simulation and a devnet run with three pools. It also shows where Mercatrix did not win." },
 ];
 
@@ -19,9 +19,14 @@ export function seen(storage) { try { return storage?.getItem(TOUR_KEY) === "1";
 export function remember(storage) { try { storage?.setItem(TOUR_KEY, "1"); } catch { /* storage may be off: the tour just shows again */ } }
 
 // Pure. Card position next to the lit box: below if it fits, else above, else pinned to the bottom of the view.
-export function cardPlace(rect, vw, vh, cardH = 200) {
+// `avoid` ({top, bottom}, optional) is a band the card must not cover, such as the tab bar: the card moves below it.
+export function cardPlace(rect, vw, vh, cardH = 200, avoid = null) {
   const width = Math.min(360, vw - 24), left = Math.max(12, Math.min(rect.left, vw - width - 12)), gap = 12;
   const below = rect.top + rect.height + gap, above = rect.top - gap - cardH;
+  if (avoid && below < avoid.bottom + gap && below + cardH > avoid.top) {
+    const under = avoid.bottom + gap;
+    if (under + cardH <= vh - 8) return { top: under, left, width };
+  }
   if (below + cardH <= vh - 8) return { top: below, left, width };
   if (above >= 8) return { top: above, left, width };
   return { top: Math.max(8, vh - cardH - 12), left, width };
@@ -49,14 +54,15 @@ export function openTour({ steps = STEPS, query, selectTab = () => {}, doc = glo
     hole.setAttribute("style", `top:${box.top}px;left:${box.left}px;width:${box.width}px;height:${box.height}px`);
     const vw = win?.innerWidth ?? 1440, vh = win?.innerHeight ?? 900, width = Math.min(360, vw - 24);
     card.setAttribute("style", `top:0px;left:12px;width:${width}px;visibility:hidden`);
-    const p = cardPlace(box, vw, vh, card.offsetHeight || 200);
+    const bar = query(".px-tabs"), br = bar && !bar.contains?.(target) ? bar.getBoundingClientRect() : null;
+    const p = cardPlace(box, vw, vh, card.offsetHeight || 200, br && { top: br.top, bottom: br.bottom });
     card.setAttribute("style", `top:${p.top}px;left:${p.left}px;width:${p.width}px`);
   };
   const find = async (step) => {
     selectTab(step.tab);
     for (let waited = 0; ; waited += 100) {
       const el = query(step.target);
-      if (el) return el;
+      if (el && (!step.ready || step.ready(el))) return el;
       if (waited >= waitMs) return null;
       await wait(100);
     }
@@ -113,8 +119,5 @@ export function openTour({ steps = STEPS, query, selectTab = () => {}, doc = glo
   return { close, finish, overlay, go, keys, refresh: place, first, get index() { return i; }, steps };
 }
 
-// Show the tour on the first visit only. Returns the tour, or null when it was seen before or cannot open.
-export function maybeAutoTour(deps) {
-  if (seen(deps.storage)) return null;
-  return openTour(deps);
-}
+// The first visit gets a banner, not an overlay: the tour starts only when someone clicks. True until the tour was opened or the banner was closed.
+export const offerTour = (storage) => !seen(storage);
