@@ -14,12 +14,13 @@ const files = [];
 const add = (p) => { if (fs.existsSync(p) && fs.statSync(p).isFile()) files.push({ path: path.relative(repo, p), text: fs.readFileSync(p, "utf8") }); };
 const walk = (dir, keep) => { if (!fs.existsSync(dir)) return; for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
   if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+  if (path.relative(repo, path.join(dir, e.name)) === path.join("dashboard", "tests")) continue; // not shipped: F1 adds it to .vercelignore
   const p = path.join(dir, e.name); if (e.isDirectory()) walk(p, keep); else if (keep(e.name)) add(p); } };
 
 add(path.join(dash, "config.js"));
 add(path.join(dash, "data", "last-run.json"));
 walk(dash, (n) => /\.(js|mjs|json|html|css)$/.test(n));          // everything the page ships, bundles included
-walk(path.join(keeper, "runs"), (n) => n === "state.json" || n.endsWith(".state.json"));
+walk(path.join(keeper, "runs"), (n) => /\.(json|log|txt)$/.test(n)); // run state, run logs, cached data
 
 const seen = new Set(), unique = files.filter((f) => (seen.has(f.path) ? false : seen.add(f.path)));
 const bad = scanFiles(unique, process.env.ORBITFLARE_LICENSE_KEY || "", process.env.HELIUS_API_KEY || "");

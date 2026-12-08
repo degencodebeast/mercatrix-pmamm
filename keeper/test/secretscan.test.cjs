@@ -23,6 +23,22 @@ test("results never include the matched text", () => {
 
 test("the Helius key and host are caught", () => {
   const HK = "0123abcd-4567-89ef-0123-456789abcdef";
-  assert.deepEqual(scanText(`x=${HK}`, "", HK), ["helius key"]);
-  assert.deepEqual(scanText('{"rpc":"https://devnet.helius-rpc.com/?api-key=REDACTED"}', "", ""), ["helius host"]);
+  assert.ok(scanText(`x=${HK}`, "", HK).includes("helius key"));
+  const hits = scanText('{"rpc":"https://devnet.helius-rpc.com/?api-key=REDACTED"}', "", "");
+  assert.ok(hits.includes("helius host") && hits.includes("api-key query value"));
+});
+
+test("a planted fake Helius key and URL fail the scan without the match in the result", () => {
+  const fakeKey = "9b1f0c2e-7a3d-4e5f-8a6b-1c2d3e4f5a6b";
+  const files = [
+    { path: "dashboard/data/last-run.json", text: `{"rpc":"https://devnet.helius-rpc.com/?api-key=${fakeKey}"}` },
+    { path: "keeper/runs/run.log", text: `connected with key ${fakeKey}` },
+    { path: "dashboard/js/keeper.bundle.js", text: `fetch("https://x.example/rpc?api-key=${fakeKey}")` },
+  ];
+  const r = scanFiles(files, "", "");               // key unknown: shapes alone must catch all three
+  assert.deepEqual(r.map((x) => x.path), files.map((f) => f.path));
+  assert.ok(r[0].hits.includes("helius host") && r[0].hits.includes("api-key query value"));
+  assert.ok(r[1].hits.includes("uuid-shaped string (possible Helius key)"));
+  assert.equal(JSON.stringify(r).includes(fakeKey), false);
+  assert.deepEqual(scanFiles(files, "", fakeKey)[1].hits.includes("helius key"), true);
 });
