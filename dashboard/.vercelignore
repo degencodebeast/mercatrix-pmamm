@@ -1,0 +1,26 @@
+# Solana pm-AMM site only. Hedera files stay in the repo but are not deployed.
+.env*
+/tests/
+/index.html
+/board.html
+/config.js
+/build-config.mjs
+/js/app.mjs
+/js/charts.mjs
+/js/controller.mjs
+/js/crosshair.mjs
+/js/data.mjs
+/js/ens_verify.mjs
+/js/footer.mjs
+/js/header.mjs
+/js/home.mjs
+/js/judge_cards.mjs
+/js/live.mjs
+/js/mirror_reader.mjs
+/js/model.mjs
+/js/run_panel.mjs
+/js/tour.mjs
+/js/views_ask.mjs
+/js/views_board.mjs
+/js/views_panels.mjs
+/js/views_verify.mjs

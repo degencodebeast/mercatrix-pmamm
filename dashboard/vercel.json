@@ -1,59 +1,10 @@
 {
   "cleanUrls": true,
-  "buildCommand": "node build-config.mjs",
   "outputDirectory": ".",
+  "functions": {
+    "api/scan.js": { "maxDuration": 60 }
+  },
   "rewrites": [
-    {
-      "source": "/try",
-      "destination": "/board"
-    },
-    {
-      "source": "/market",
-      "destination": "/board"
-    },
-    {
-      "source": "/judge",
-      "destination": "/board"
-    },
-    {
-      "source": "/rules",
-      "destination": "/board"
-    },
-    {
-      "source": "/audit",
-      "destination": "/board"
-    },
-    {
-      "source": "/receipts",
-      "destination": "/board"
-    },
-    {
-      "source": "/markets",
-      "destination": "/board"
-    },
-    {
-      "source": "/proof",
-      "destination": "/board"
-    },
-    {
-      "source": "/policy",
-      "destination": "/board"
-    },
-    {
-      "source": "/proves",
-      "destination": "/board"
-    },
-    {
-      "source": "/verify",
-      "destination": "/board"
-    },
-    {
-      "source": "/rules/:market",
-      "destination": "/board"
-    },
-    {
-      "source": "/receipts/:seq",
-      "destination": "/board"
-    }
+    { "source": "/", "destination": "/pmamm" }
   ]
 }
