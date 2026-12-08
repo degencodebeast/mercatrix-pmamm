@@ -1,8 +1,13 @@
 "use strict";
 
 const USDC = 1e6;
-const MIN = Object.freeze({ mainSol: 1, mainUsdc: 600, traderSol: 0.05, traderUsdc: 40 });
-const FAULT_AT_MIN = 20;
+const POOL_USDC = 120;
+const SIM_POOL_USDC = 200;
+const KEEPER_BUDGET_USDC = 50;
+const MINUTES = 45;
+// Three deposits, plus the reserved trade budget of the two keepers that trade (Mercatrix and Naive).
+const MIN = Object.freeze({ mainSol: 0.5, mainUsdc: 3 * POOL_USDC + 2 * KEEPER_BUDGET_USDC + 10, traderSol: 0.05, traderUsdc: 60 });
+const FAULT_AT_MIN = 15;
 const FAULT_MIN = 5;
 const FAULT_SIZE = 0.005;
 
@@ -24,12 +29,12 @@ function checkFunding({ main, trader }) {
 
 function evidenceConfig({ runId, strike, fault }) {
   return {
-    runId, asset: "BTC", strike, minutes: 60, depositUsdc: 200, keep: true, mode: "live",
-    limits: { maxTrade: 10 * USDC, maxLoss: 50 * USDC, minEdge: 0.005 },
+    runId, asset: "BTC", strike, minutes: MINUTES, depositUsdc: POOL_USDC, keep: true, mode: "live",
+    limits: { maxTrade: 4 * USDC, maxLoss: KEEPER_BUDGET_USDC * USDC, minEdge: 0.005 },
     pools: POOLS.map((p) => ({ ...p })),
     fault,
-    notes: "Evidence run: three pools on one strike, a scripted trader on its own wallet and one scripted 0.5% fault on Coinbase.",
+    notes: `Evidence run 2: three pools of ${POOL_USDC} mUSDC each (the simulation used ${SIM_POOL_USDC}), one strike, ${MINUTES} minutes, a scripted trader on its own wallet and one scripted 0.5% fault on Coinbase. Each trading keeper has a hard budget of ${KEEPER_BUDGET_USDC} mUSDC.`,
   };
 }
 
-module.exports = { MIN, POOLS, FAULT_AT_MIN, FAULT_MIN, FAULT_SIZE, checkFunding, evidenceConfig };
+module.exports = { POOL_USDC, SIM_POOL_USDC, KEEPER_BUDGET_USDC, MINUTES, MIN, POOLS, FAULT_AT_MIN, FAULT_MIN, FAULT_SIZE, checkFunding, evidenceConfig };
