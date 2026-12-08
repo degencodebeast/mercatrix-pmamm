@@ -383,7 +383,7 @@ test("A card trade shows at once: pool price, chart sample, trade log line and c
   assert.equal(s.c.snapshot().run.trades.length, 1);
 });
 
-test("A card trade after the market ended or for another market changes nothing", async () => {
+test("A card trade for another market changes nothing", async () => {
   const s = await launched();
   const done = cardTrade(s);
   await s.c.noteTrade({ ...done, pda: "Other111111111111111111111111111111111111111" });

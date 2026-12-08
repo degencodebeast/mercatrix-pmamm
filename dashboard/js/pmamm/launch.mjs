@@ -218,7 +218,7 @@ function poolCard(r) {
   const status = typeof k.status === "function" ? k.status(r) : k.status;
   return h("section", { class: "px-card px-pool", id: "pool-card" },
     h("div", {}, h("h3", {}, title), h("p", { class: "small" }, sub)),
-    known ? resultBlock("Creator result, final", result, r.deposit, `${Math.abs(result).toFixed(2)} of your ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`, 2)
+    known ? resultBlock("Creator result, final", result, r.deposit, `${result < 0 ? `${Math.abs(result).toFixed(2)} of your` : `Up ${result.toFixed(2)} mUSDC on your`} ${r.deposit} mUSDC deposit. The claim returned the pool's value to your burner.`, 2)
       : live ? resultBlock("Creator result, marked to fair", r.liveResult, r.deposit, r.liveResult < 0 ? `${Math.abs(r.liveResult).toFixed(1)} of your ${r.deposit} mUSDC deposit` : `Up ${r.liveResult.toFixed(1)} mUSDC on your ${r.deposit} mUSDC deposit`, 1) : null,
     h("div", { class: "px-parts" }, resolved
       ? [bigStat("Pool, close", pct(r.poolPrice), lab), bigStat("Outcome", r.settlement.outcome, "Devnet")]
@@ -341,7 +341,7 @@ function evidence(r) {
 
 function tradeLog(r) {
   if (!r.pda && !r.trades.length) return null;
-  const rows = r.trades.map((t) => ({ at: t.at, who: "Your re-pricing keeper", side: `BUY ${t.side}`, size: `${t.usdcIn.toFixed(2)} mUSDC · ${pct(t.priceBefore)} → ${pct(t.priceAfter)}`, sig: t.signature }));
+  const rows = r.trades.map((t) => ({ at: t.at, who: t.by === "card" ? "Your second burner (Trade card)" : "Your re-pricing keeper", side: `BUY ${t.side}`, size: `${t.usdcIn.toFixed(2)} mUSDC · ${pct(t.priceBefore)} → ${pct(t.priceAfter)}`, sig: t.signature }));
   if (r.pda && r.createSignature) rows.push({ at: new Date(r.startMs).toISOString(), who: "Launch (you)", side: "LAUNCH", size: `${r.deposit} mUSDC deposit · opened at ${pct(r.seedBps / 10_000)}`, sig: r.createSignature });
   return h("section", { class: "px-ev px-tlog", id: "trade-log" },
     h("div", { class: "px-chead" }, h("h3", {}, "Trade log, your market"), h("p", { class: "small" }, "newest first · one line per devnet transaction")),
