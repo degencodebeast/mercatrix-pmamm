@@ -46,3 +46,24 @@ Choices made where the packet did not specify a detail. Each got the simplest op
    real child finishes. Choice: a 10 s real-time `waitUntil`, and `stop()` before
    `reset()` in every `finally` (a live supervisor after `reset()` arms a REAL
    18_000_000 ms timer and hangs the test runner).
+
+### Review fixes
+
+6. **Fix 1, stop() also kills the process group**: the review mandated the group kill on
+   timeout only. Spawning `detached: true` means an un-killed child would outlive the
+   supervisor on stop. Choice: `stop()` uses the same group SIGTERM.
+7. **Fix 1, 'exit' one turn later**: finishing the instant `'exit'` fires can miss a
+   last stdout line still in the pipe. Choice: settle on `'exit'` after one
+   `setImmediate` turn (which flushes the pending stream read) and keep `'close'` as the
+   fast path; the settled guard takes whichever comes first, and no run ever waits on a
+   grandchild's pipes.
+8. **Fix 2, short env values**: a value like `1` from some `X_KEY` would replace every
+   `1` in the text. Choice: env values shorter than 4 characters are not redacted;
+   `api[-_]key=` matching is case-insensitive.
+9. **Fix 3, the .dockerignore dance**: an excluded folder's contents cannot be
+   re-included reliably. Choice: the git-style four-line form — exclude the folder's
+   contents, re-include `fixtures`, exclude its contents, re-include only `ok.cjs` —
+   which is correct under dockerignore's documented last-match-wins.
+10. **Fix 4, the 120 floor is inclusive**: "below 120" rejected. Choice: 120 is valid;
+    a missing or empty value still falls back to the default, only a present-but-bad
+    value exits 2.

@@ -67,7 +67,9 @@ test(".dockerignore excludes every path the packet lists", () => {
     "**/node_modules",
     ".env",
     ".env.*",
+    "**/.env",
     "**/*.env",
+    "**/.env.*",
     "**/*keypair*",
     "**/*-devnet.json",
     "**/id.json",
@@ -79,4 +81,25 @@ test(".dockerignore excludes every path the packet lists", () => {
   ]) {
     assert.ok(lines.has(pattern), `missing ignore pattern: ${pattern}`);
   }
+});
+
+test("the README's dry stand-in ships in the image while the rest of the test folder stays out", () => {
+  assert.ok(
+    fs.existsSync(path.join(__dirname, "fixtures", "ok.cjs")),
+    "ops/always-on/test/fixtures/ok.cjs exists"
+  );
+  const text = fs.readFileSync(path.join(ROOT, ".dockerignore"), "utf8");
+  const lines = new Set(text.split("\n").map((l) => l.trim()));
+  for (const line of [
+    "ops/always-on/test/*",
+    "!ops/always-on/test/fixtures",
+    "ops/always-on/test/fixtures/*",
+    "!ops/always-on/test/fixtures/ok.cjs",
+  ]) {
+    assert.ok(lines.has(line), `missing re-inclusion line: ${line}`);
+  }
+  assert.ok(
+    !lines.has("ops/always-on/test"),
+    "the blanket test-folder exclusion would keep the stand-in out of the image"
+  );
 });

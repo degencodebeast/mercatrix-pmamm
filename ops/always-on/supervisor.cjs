@@ -44,6 +44,28 @@ function lastNonEmptyLine(tail) {
   return "";
 }
 
+// A command may echo its credentials. Before anything is stored, replace the
+// values of RPC_URL, RPC_KEY and every *_KEY / *_SECRET env var, and any
+// api-key= or api_key= query value, with "[redacted]". Values shorter than 4
+// characters are skipped so a trivial env value cannot shred the text.
+function redactLine(line) {
+  let out = line;
+  for (const name of Object.keys(process.env)) {
+    if (
+      name !== "RPC_URL" &&
+      name !== "RPC_KEY" &&
+      !name.endsWith("_KEY") &&
+      !name.endsWith("_SECRET")
+    ) {
+      continue;
+    }
+    const value = process.env[name];
+    if (typeof value !== "string" || value.length < 4) continue;
+    out = out.split(value).join("[redacted]");
+  }
+  return out.replace(/(api[-_]key=)[^\s&"']*/gi, "$1[redacted]");
+}
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -172,12 +194,29 @@ function createSupervisor(options) {
 
       let child;
       try {
-        child = spawn(cmd[0], cmd.slice(1), { stdio: ["ignore", "pipe", "pipe"] });
+        // detached: the child leads its own process group, so a timeout can
+        // kill the whole group even if the command spawned children itself.
+        child = spawn(cmd[0], cmd.slice(1), {
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: true,
+        });
       } catch (err) {
         active = false;
         resolve({ skipped: false, ok: false, exit: null, durationS: 0, timedOut: false });
         return;
       }
+
+      const killGroup = (sig) => {
+        if (child.pid) {
+          try {
+            process.kill(-child.pid, sig);
+          } catch {}
+        } else {
+          try {
+            child.kill(sig);
+          } catch {}
+        }
+      };
 
       const finish = (exitCode) => {
         if (settled) return;
@@ -230,32 +269,32 @@ function createSupervisor(options) {
         stderrPartial += chunk;
         const parts = stderrPartial.split("\n");
         stderrPartial = parts.pop();
-        for (const line of parts) stderrTail.push(line.slice(0, ERROR_LINE_MAX));
+        for (const line of parts) stderrTail.push(redactLine(line).slice(0, ERROR_LINE_MAX));
         if (stderrTail.length > ERROR_TAIL_LINES) stderrTail = stderrTail.slice(-ERROR_TAIL_LINES);
       });
       child.on("error", (err) => {
-        stderrTail.push(String(err && err.message ? err.message : "spawn error").slice(0, ERROR_LINE_MAX));
+        stderrTail.push(
+          redactLine(String(err && err.message ? err.message : "spawn error")).slice(0, ERROR_LINE_MAX)
+        );
         finish(null);
       });
+      // A grandchild can hold the stdio pipes open after the child is gone, so
+      // 'close' may never come. Finish on 'exit' (one turn later, so a last
+      // stdout line still lands); 'close' settles the fast case first.
+      child.on("exit", (code) => setImmediate(() => finish(code)));
       child.on("close", (code) => finish(code));
 
       killActive = (reason) => {
         if (settled) return;
         killReason = reason;
-        try {
-          child.kill("SIGTERM");
-        } catch {}
+        killGroup("SIGTERM");
       };
 
       timeoutTimer = setTimeout(() => {
         killReason = "timeout";
-        try {
-          child.kill("SIGTERM");
-        } catch {}
+        killGroup("SIGTERM");
         graceTimer = setTimeout(() => {
-          try {
-            child.kill("SIGKILL");
-          } catch {}
+          killGroup("SIGKILL");
         }, KILL_GRACE_MS);
       }, timeoutMs);
     });
@@ -320,6 +359,19 @@ function createSupervisor(options) {
   return { runOnce, start, stop, status };
 }
 
+function readSeconds(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 120) {
+    console.error(
+      `supervisor: ${name} must be a finite number of seconds, at least 120 (got "${raw}")`
+    );
+    process.exit(2);
+  }
+  return value;
+}
+
 function runCli() {
   const raw = process.env.KEEPER_CMD;
   const usage =
@@ -334,8 +386,8 @@ function runCli() {
     console.error(usage);
     process.exit(2);
   }
-  const intervalS = Number(process.env.INTERVAL_S || 3600);
-  const retryS = Number(process.env.RETRY_S || 300);
+  const intervalS = readSeconds("INTERVAL_S", 3600);
+  const retryS = readSeconds("RETRY_S", 300);
   const stateDir = process.env.STATE_DIR || "/data";
   const port = Number(process.env.PORT || 8080);
   const intervalMs = intervalS * 1000;

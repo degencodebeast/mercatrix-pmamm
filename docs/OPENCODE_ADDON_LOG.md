@@ -171,3 +171,40 @@ plus every required `.dockerignore` pattern missing.
   `ℹ tests 61`, `ℹ pass 61`, `ℹ fail 0` (summary line `ℹ duration_ms 1745.693875`).
 - `git status --short`: empty after this commit.
 - Stopping after task 3, as instructed. No push, no deploy, nothing imports `keeper/`.
+
+## Review fixes (8 Dec, after packet 2)
+
+Tests written first for each fix; one commit for all five.
+
+1. **Grandchild lock** (`supervisor.cjs`): red
+   `AssertionError: the run took 20011 ms; the grandchild locked the supervisor` with
+   `["sh","-c","sleep 20; true"]`, `timeoutMs` 300. Fix: the command is spawned with
+   `detached: true`, so it leads its own process group, and a timeout kills the whole
+   group (`process.kill(-pid, "SIGTERM")`, then `"SIGKILL"` after the 10 s grace); the
+   run finishes on the child's `'exit'` event (one loop turn later, so a last stdout
+   line still lands) with `'close'` kept as the fast path. Green: the run ends as a
+   timeout well under 2 s and the next `runOnce()` starts at once.
+2. **Secret redaction** (`supervisor.cjs`): red
+   `AssertionError: stderr value leaked into lastErrorTail: https://fake.example.devnet/rpc-path-xyz`.
+   Fix: every stderr line (and the spawn `'error'` message) is redacted before it is
+   stored: the values of `RPC_URL`, `RPC_KEY` and every env name ending in `_KEY` or
+   `_SECRET` become `[redacted]`, and `api-key=` / `api_key=` query values become
+   `[redacted]`. Tested through `lastErrorTail`, the written `status.json` and the
+   served `/status` body; the fake values never appear anywhere.
+3. **Stand-in in the image** (`.dockerignore`): the blanket `ops/always-on/test`
+   exclusion is replaced by `ops/always-on/test/*`, a re-include of
+   `ops/always-on/test/fixtures`, `ops/always-on/test/fixtures/*`, and a re-include of
+   only `ops/always-on/test/fixtures/ok.cjs`. The container test pins the four lines,
+   that the blanket line is gone, and that `ok.cjs` exists.
+4. **INTERVAL_S / RETRY_S validation** (`supervisor.cjs`): red
+   `AssertionError: expected exit 2 for {"INTERVAL_S":"0"}` (0 was accepted and armed a
+   0 ms schedule). Fix: `readSeconds` rejects values that are not finite numbers or are
+   below 120, exit 2 with a message naming the variable. Tests: 0, 60 and `abc` for both
+   variables exit 2; `INTERVAL_S=3600` boots the real CLI end to end (first run
+   recorded with `intervalS` 3600, exit 0 on SIGTERM).
+5. **.dockerignore**: `**/.env` and `**/.env.*` added; the container test requires them.
+
+- Commit: this commit. Final test run
+  `node --test 'tools/test/*.test.cjs' 'ops/always-on/test/*.test.cjs'`: `ℹ tests 65`,
+  `ℹ pass 65`, `ℹ fail 0`, stable across four consecutive runs.
+- `git status --short`: empty after this commit.

@@ -3,7 +3,9 @@
 **/node_modules
 .env
 .env.*
+**/.env
 **/*.env
+**/.env.*
 **/*keypair*
 **/*-devnet.json
 **/id.json
@@ -12,7 +14,11 @@ logs
 .audit
 wt
 dashboard/data
-ops/always-on/test
+# The test folder stays out of the image, except the README's dry stand-in.
+ops/always-on/test/*
+!ops/always-on/test/fixtures
+ops/always-on/test/fixtures/*
+!ops/always-on/test/fixtures/ok.cjs
 # Kept from before (packet 1 era):
 .env*
 *.jwt

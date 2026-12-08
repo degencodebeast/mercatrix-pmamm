@@ -4,9 +4,10 @@ const { test, mock } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawnSync, spawn } = require("node:child_process");
 
 const { createSupervisor } = require("../supervisor.cjs");
+const { handle } = require("../server.cjs");
 
 const NODE = process.execPath;
 const FIXTURES = path.join(__dirname, "fixtures");
@@ -279,6 +280,139 @@ test("lastErrorTail never holds more than 5 stderr lines of at most 200 characte
     const saved = JSON.parse(fs.readFileSync(path.join(stateDir, "status.json"), "utf8"));
     assert.equal(saved.lastErrorTail.length, 5);
   } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test("a hung grandchild is killed with its process group; the next runOnce starts", async () => {
+  const stateDir = tmpStateDir("grandchild");
+  try {
+    const sup = createSupervisor({
+      cmd: ["sh", "-c", "sleep 20; true"],
+      intervalMs: 3_600_000,
+      timeoutMs: 300,
+      stateDir,
+    });
+    const t0 = Date.now();
+    const first = await sup.runOnce();
+    const elapsed = Date.now() - t0;
+    assert.equal(first.timedOut, true);
+    assert.ok(elapsed < 2_000, `the run took ${elapsed} ms; the grandchild locked the supervisor`);
+    const st = sup.status();
+    assert.equal(st.timeouts, 1);
+    assert.equal(st.runs, 1);
+    // the supervisor is free again: the next runOnce starts at once
+    const second = await sup.runOnce();
+    assert.equal(second.skipped, false);
+    assert.equal(second.timedOut, true);
+    assert.equal(sup.status().timeouts, 2);
+  } finally {
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test("lastErrorTail redacts RPC_URL, *_KEY, *_SECRET env values and api-key query values", async () => {
+  const stateDir = tmpStateDir("redact");
+  const secrets = {
+    RPC_URL: "https://fake.example.devnet/rpc-path-xyz",
+    RPC_KEY: "fake-rpc-key-value-1234567890",
+    DEMO_SECRET: "fake-demo-secret-value-9876543210",
+    OTHER_KEY: "fake-other-key-value-5555555555",
+  };
+  const before = {};
+  for (const [name, value] of Object.entries(secrets)) {
+    before[name] = process.env[name];
+    process.env[name] = value;
+  }
+  try {
+    const sup = createSupervisor({
+      cmd: [NODE, path.join(FIXTURES, "secret-stderr.cjs")],
+      stateDir,
+    });
+    await sup.runOnce();
+    const st = sup.status();
+    const text = st.lastErrorTail.join("\n");
+    for (const value of Object.values(secrets)) {
+      assert.ok(!text.includes(value), `stderr value leaked into lastErrorTail: ${value}`);
+    }
+    assert.ok(text.includes("[redacted]"), "a redaction marker appears");
+    assert.ok(!text.includes("abcdef123456"), "api-key query value leaked");
+    assert.match(text, /api-key=\[redacted\]/);
+    assert.match(text, /api_key=\[redacted\]/);
+
+    const saved = fs.readFileSync(path.join(stateDir, "status.json"), "utf8");
+    for (const value of Object.values(secrets)) {
+      assert.ok(!saved.includes(value), `value leaked into status.json: ${value}`);
+    }
+    assert.ok(!saved.includes("abcdef123456"), "api-key value leaked into status.json");
+
+    // and what /status serves from this record
+    const res = handle(
+      { method: "GET", path: "/status" },
+      { status: st, nowMs: Date.now(), intervalMs: 3_600_000 }
+    );
+    for (const value of Object.values(secrets)) {
+      assert.ok(!res.body.includes(value), `value leaked into the /status body: ${value}`);
+    }
+    assert.ok(!res.body.includes("abcdef123456"), "api-key value leaked into the /status body");
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
+
+test("INTERVAL_S and RETRY_S must be finite numbers of at least 120; 1h still works", async () => {
+  const script = path.join(__dirname, "..", "supervisor.cjs");
+  const stateDir = tmpStateDir("interval-ok");
+  let live;
+  try {
+    const baseEnv = {
+      KEEPER_CMD: JSON.stringify(okCmd()),
+      INTERVAL_S: "3600",
+      RETRY_S: "300",
+      PORT: "0",
+    };
+    for (const patch of [
+      { INTERVAL_S: "0" },
+      { INTERVAL_S: "60" },
+      { INTERVAL_S: "abc" },
+      { RETRY_S: "0" },
+      { RETRY_S: "60" },
+      { RETRY_S: "abc" },
+    ]) {
+      const bad = spawnSync(NODE, [script], {
+        encoding: "utf8",
+        timeout: 3_000,
+        env: { ...baseEnv, ...patch, STATE_DIR: stateDir },
+      });
+      assert.equal(bad.status, 2, `expected exit 2 for ${JSON.stringify(patch)}`);
+      assert.match(bad.stderr, /INTERVAL_S|RETRY_S/);
+    }
+
+    // a full hour is accepted and the CLI runs end to end
+    live = spawn(NODE, [script], {
+      env: { ...baseEnv, STATE_DIR: stateDir },
+      stdio: "ignore",
+    });
+    await waitUntil(
+      () => {
+        try {
+          const saved = JSON.parse(fs.readFileSync(path.join(stateDir, "status.json"), "utf8"));
+          return saved.runs >= 1 && saved.intervalS === 3600;
+        } catch {
+          return false;
+        }
+      },
+      "the first run with INTERVAL_S=3600"
+    );
+    live.kill("SIGTERM");
+    const exitCode = await new Promise((resolve) => live.once("exit", resolve));
+    assert.equal(exitCode, 0);
+  } finally {
+    if (live && live.exitCode === null) live.kill("SIGKILL");
     fs.rmSync(stateDir, { recursive: true, force: true });
   }
 });
