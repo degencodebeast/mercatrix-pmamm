@@ -6,7 +6,7 @@ import { installFakeDom, textOf, walk } from "./helpers.mjs";
 
 installFakeDom();
 const P = await import("../js/run_panel.mjs");
-const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+const readme = readFileSync(new URL("../../PRISM_README.md", import.meta.url), "utf8");
 const readmeLines = readme.split("\n").map((l) => l.replace(/\s+#\s.*$/, "").trimEnd());
 
 const buttons = (el) => { const out = []; walk(el, (n) => { if (n.tag === "button") out.push(n); }); return out; };

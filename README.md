@@ -1,279 +1,194 @@
-# Mercatrix
+# Mercatrix on pm-AMM
 
-The market-making agent that reads the rules before it quotes.
+**Mercatrix: launch tools for pm-AMM markets.** Open at a fair price, hold on bad data, settle by a public rule anyone can recheck. It also flags live devnet pools priced far from fair.
 
-An open-source market maker for Prism.
+- Live site: https://mercatrix-solana-devnet.vercel.app
+- Repository: https://github.com/degencodebeast/mercatrix-pmamm
+- Always-on keeper record: https://mercatrix-solana.169.58.102.224.sslip.io/record
 
-<!-- TODO(13): fill each link after the final run; cut a link that has no target. -->
-**For judges:** <!-- TODO(13): [Video](<video url>) · --> [Live dashboard](https://mercatrix-dashboard.vercel.app) · [HCS topic 0.0.10978255 on HashScan](https://hashscan.io/mainnet/topic/0.0.10978255) · [Run it in PAPER](#run-it-yourself-paper) · [Limits](#guardrails) · [Prize proof](docs/PRIZE_PROOF.md)
-
-<!-- TODO(13): ONLY if the final run is LIVE with mainnet records, the first line below reads "Live on Hedera mainnet since <date> UTC." Otherwise: "Runs in PAPER mode: live order books, simulated own orders." -->
-
-This is experimental. It has no proven trading edge.
+Everything runs on Solana devnet with test tokens. No real money moves.
 
 ## The problem
 
-New prediction venues launch with thin order books. Often one maker quotes, and its prices go stale.
-<!-- TODO(13): one line from the live venue_seed record: "On Prism's BTC market, the opening bid (likely the venue's own seed) has sat for N days, Xc from the fair price." Age from `tk`, gap = |order price - F|. Link the record and the mirror-node evidence. Never reuse "7 days" or "45c". -->
+On pm-AMM, anyone can open a short BTC price market. The creator picks the opening price and decides the outcome. On devnet that goes wrong in two ways.
 
-A plain market-making bot copies prices from a deeper venue. It cannot tell whether that venue's market settles on the same event. Two markets can look alike and settle on different things: "BTC above $60,000 at 18:00 UTC on Dec 16" is not "BTC dips to $60,000 at any time in December".
+- About half the pools open at a coin flip. Of 13,460 markets on the pm-AMM devnet program, 6,550 (49%) opened at exactly 50%.
+- Many markets never settle. 1,428 expired markets were never resolved, a median of 80 hours past their end time.
 
-Mercatrix reads both sets of rules first. It quotes only against a reference that settles on the same event, logs every decision on Hedera, and works inside limits it commits on Hedera before it trades. Anyone can run it with their own key and limits.
+A pool that opens far from the real chance loses money to informed traders. A market that never settles locks everyone's tokens.
 
-## What is real and what is simulated
+Mercatrix is a bookmaker for these markets. It prices a market from two exchanges and saves a hashed forecast. It opens the market at that price and holds when its data looks wrong. It then settles from exchange prices that anyone can check, and the creator signs the settlement.
 
-Real: Prism order books, reference prices (Deribit, Polymarket, Chainlink, SaucerSwap), the LLM rule reads, and the HCS records. PAPER mode simulates only our own orders: it places nothing, fills nothing, and writes records to a local file, not to HCS. <!-- TODO(13): if the final run is LIVE, add: "The linked run is LIVE: real Prism orders, real HCS records." -->
+## What it does
+
+The site has three tabs. A **Take the tour** button walks you through each one.
+
+### Launch your market
+
+This tab opens by default. You launch your own BTC market from the browser.
+
+- The page makes a burner wallet in your browser. A burner wallet is a throwaway key that lives only in that browser tab.
+- **Get free devnet test funds** asks Mercatrix for an airdrop of 0.05 devnet SOL for fees and 5 mUSDC for your pool. mUSDC is pm-AMM's devnet test dollar. When pm-AMM's own test faucet is down, Mercatrix sends a one-time 5 mUSDC instead.
+- You set a strike and pick a 7, 30 or 60 minute market. The page shows the fair price before you commit.
+- **Launch** creates the market on devnet. **Dry run** runs the same steps and sends nothing.
+- You can trade your own market from the tab.
+- At the end, the tab settles the market from the 1-minute Coinbase and Kraken closes and links each candle. You are the creator, so you sign the result. The page says so.
+
+Each of the three lengths is backtested on BTC. The table shows the Brier score, the mean squared error of the opening price against the real outcome. Lower is better, and a flat 50% price scores 0.25.
+
+| Market length | BTC events | Brier score of the fair price | Brier score of a 50% price |
+|---|---|---|---|
+| 7 minutes | 6,179 | 0.1245 | 0.25 |
+| 30 minutes | 1,441 | 0.1227 | 0.25 |
+| 60 minutes | 720 | 0.1272 | 0.25 |
+
+Source: [docs/probes/BACKTEST_HORIZONS.md](docs/probes/BACKTEST_HORIZONS.md) and [docs/probes/backtest-horizons-results.json](docs/probes/backtest-horizons-results.json). The data is one 30-day window of Coinbase 1-minute candles. Nearby events overlap, so the error bars are too narrow.
+
+### Mispriced markets
+
+A server function reads every open pm-AMM strike market on devnet and prices each one with the same fair model. The tab lists pools whose price sits further from fair than the uncertainty band plus the 2% pool fee.
+
+- Each row shows the pool price, the fair price, the gap and a suggested trade size.
+- A row marked TESTED is a BTC market with 7 to 60 minutes left. Those are the horizons the backtest covers. Other rows say "Model price, not backtested".
+- **Trade** buys the cheap side in one tap with a burner wallet and airdropped test money. The trade cancels if the pool moves more than 1% past the quote.
+
+Mercatrix does not settle these markets. Their own creators must do that.
+
+### Evidence
+
+This tab shows the backtest, a simulation and a three-pool run on devnet. It also has an always-on keeper block. That block reads the live record of a keeper that runs on a server every hour.
+
+## The three-pool devnet run
+
+Three BTC pools ran on one strike for 45 minutes on devnet, with 120 mUSDC each:
+
+- **Mercatrix** opened at fair, with keeping on and the bad-data hold.
+- **Naive script** opened at fair and re-priced from one exchange, with no hold.
+- **Seeded only** opened at fair and nobody touched it.
+
+A scripted trader traded before the keepers in each step. One scripted fault pushed the Coinbase price 0.5% too high for 5 minutes, from 10:03:20 to 10:08:20 UTC. All three pools settled NO.
+
+| Pool | Creator result after settlement | Trades |
+|---|---|---|
+| Seeded only | lost 24.3 mUSDC | 10 |
+| Mercatrix | lost 22.6 mUSDC | 21 |
+| Naive script | lost 18.2 mUSDC | 50 |
+
+In the bad-price window, Mercatrix held 55 times and made 0 trades. The naive script swapped 17 times on the bad price.
+
+The naive pool ended ahead on money in this run. This run tests the hold, not which pool earns more. It does not show that the guard beats the naive script on devnet.
+
+The three creator results sum to 65.1 mUSDC lost. The creator wallet changed by the same amount over 93 transactions.
+
+Run 1 is invalid and excluded. The naive script spent its budget before the fault window, and the run process died on a network error. That left a 22-minute gap. Amendment 1 proposed more budget for the naive script inside the fault window. It was proposed and not applied, so run 2 kept the original 50 mUSDC cap.
+
+Sources:
+
+- [dashboard/data/last-run.json](dashboard/data/last-run.json) holds pool totals, trades and the settlement for run 2.
+- [dashboard/data/run1.json](dashboard/data/run1.json) holds run 1.
+- [dashboard/tests/fixtures/pmamm/sources/A6_RUN2_PREREGISTRATION.md](dashboard/tests/fixtures/pmamm/sources/A6_RUN2_PREREGISTRATION.md) is the rule set, written before run 2 started.
+- The 55 holds come from the run log, which is not in git. The Evidence tab names it.
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[Price sources] --> B[Rule read - AI]
-  B --> C{Same event?}
-  C -- no --> R[Refuse]:::stop
-  C -- yes --> D[Fair price]
-  D --> E[Risk gate]
-  E --> F[First-quote review - AI]
-  F -- hold --> H[Hold]:::stop
-  F -- ok --> G[Order on Prism]
-  G --> I[HCS record]
-  R --> I
-  H --> I
-  classDef stop fill:#7a1f1f,color:#fff
-```
+The fair price is N(d2). That is the model's chance that BTC ends above the strike at the end time. Its inputs are the mean of the Coinbase and Kraken spot prices and the recent volatility of 1-minute returns, weighted toward recent minutes. An uncertainty band grows with volatility and with data age.
 
-The AI appears twice. It can stop an order. It cannot place one ([ADR 0006](docs/adr/0006-llm-stop-authority-only.md)). Code computes the match, the price, the risk and the order.
+Before a market is created, Mercatrix saves the forecast record with its SHA-256 hash. The record never changes after that.
 
-## How a market works on Prism
+Keeping the pool after launch is optional and off by default. When it is on, the keeper re-prices only when these are all true:
 
-- Each market is a YES/NO question that settles on a stated rule, for example a price at a set time.
-- A price in cents is the chance of YES: 52c means 52%.
-- A maker rests a bid and an ask around a fair price. A taker trades against them.
-- A resting order whose price no longer matches the world is a stale quote. Anyone can trade against it.
-- Mercatrix keeps its own quotes fresh, pulls them when its reference goes stale, and logs why.
+- The gap to fair is bigger than the band plus the fee.
+- The outside spot price moved since the last re-price.
+- One minute or more passed since the last re-price.
+- More than 10 minutes are left.
 
-<!-- TODO(13): "One real reprice" table from the final run: Before (bid/ask, fair) | Event (what moved, from the record) | After (new bid/ask) | Proof (HashScan cancel tx, HCS #N). Only real record values; the sample numbers in the notes are only a shape. Cut this comment and table if the run has no Reprice record. -->
+The keeper holds when a price is more than 10 seconds old or when the two exchanges disagree.
 
-**Why so slow?** A cancel on Prism is two steps: an on-chain stop on Hedera, then a free off-chain removal from the book, which Prism accepts only after it sees the stop. <!-- TODO(13): add the measured end-to-end cancel time from the B6c canary or the run (B6b showed ~9 s from send to consensus for step 1), with the step-1 HashScan tx and the GetBook check. Never write a time that is not measured. -->
+Settlement uses a fixed rule. The command-line keeper takes the 60-second Coinbase and Kraken averages before the end time, with 8 or more samples per exchange. Each average must sit inside that exchange's public 1-minute candle, and the candle URL is saved. If the two averages differ by more than 0.2%, the keeper tries again once after a minute and then holds. The browser flow uses the two 1-minute closes with the same 0.2% check. Kalshi's BTC markets use a similar idea with a 60-second index average ([contract terms](https://assets.kalshi.com/contract_terms/BTC.pdf)). Mercatrix uses two exchanges.
 
-## Run it yourself (PAPER)
-
-PAPER uses live market books with simulated own orders. It does not simulate fills. It writes records to a local JSONL file, not to HCS, and needs no key.
-
-You need Python 3.13 and [uv](https://docs.astral.sh/uv/).
+Anyone can recheck a browser market with no keys:
 
 ```sh
-git clone https://github.com/degencodebeast/mercatrix mercatrix && cd mercatrix
-uv sync --frozen
-export PYTHONPATH=src
-uv run python -m mercatrix.kit init --dir run
-export POLICY_PATH=run/policy.toml STORE_PATH=run/store.db JSONL_PATH=run/records.jsonl
-export HEDERA_NETWORK=testnet MIRROR_BASE_URL=https://testnet.mirrornode.hedera.com
-export HEDERA_ACCOUNT_ID=0.0.1 EVM_ADDRESS=0x0000000000000000000000000000000000000000
-uv run python -m mercatrix.kit start      # preflight, then the tick loop; Ctrl-C to end
-uv run python -m mercatrix.kit status     # in a second shell with the same env: a short summary (add --json for the raw event)
-uv run python -m mercatrix.kit stop       # one stop request; the agent applies it
+node tools/recheck-settlement.cjs --asset BTC --strike 97425 --end 2026-12-08T14:07:00Z
 ```
 
-- `kit init` writes `run/policy.toml` read-only (mode 0444) from the PAPER template. It never signs and never touches the chain.
-- Set `ANTHROPIC_API_KEY` to let the LLM read rules. Without it, every market is refused (fail closed).
-- `tests/test_kit_paper_smoke.py` runs `init` then `start` for 3 ticks with recorded feeds. The `init`, `status` and `stop` lines above were also run as written in a clean copy of the repository. `start` reads live public feeds, so it was not run in that dry run.
-- Docker route: `uv run python scripts/paper_smoke.py --port 8090` builds the image, starts both services, waits for 3 ticks and checks `GET /records`.
+## What else we measured
 
-Before the first LIVE run, one small real order proves the path. `ops canary` places one USD 1 maker bid below the best bid on the market you name, then cancels it. It acts on YOUR account, so run it only in LIVE and only on purpose. Replace `<market id>` with a Prism market id:
+- In the simulation, with one exchange reading 0.5% high for a minute, Mercatrix lost about 45 ± 11 mUSDC less per run than a one-source script on the same pool. It held while the sources disagreed.
+- In the simulation, against a faster trader who knows the true price, keeping lost about 22 ± 15 mUSDC per run more than leaving a fair-seeded pool alone. This is why keeping is off by default.
+- In the simulation, a pool seeded at 50% lost 101 mUSDC per run. A pool seeded at fair lost 28.5.
+- On devnet, the pool math matches the chain. 5 mUSDC into a 50 mUSDC pool at 23% gave 33.25% in the simulator and 33.27% on devnet.
+
+The simulation numbers come from [SIM_DANGEROUS_CLAIM.md](dashboard/tests/fixtures/pmamm/sources/SIM_DANGEROUS_CLAIM.md).
+
+## Try it in 3 steps
+
+1. Open https://mercatrix-solana-devnet.vercel.app.
+2. Click **Get free devnet test funds**.
+3. Set a strike, then click **Launch** or **Dry run**.
+
+Leave the tab open until the market ends. The tab then settles the market and links the candles.
+
+## Run it yourself
+
+The keeper needs Node 20 or later and a devnet keypair. This command is the same one the site shows. It is a dry run and sends nothing:
 
 ```sh
-uv run python -m mercatrix.ops canary --market <market id> --yes
+git clone https://github.com/degencodebeast/mercatrix-pmamm && cd mercatrix-pmamm/keeper && npm ci && node src/cli.cjs create --asset BTC --strike 48000 --minutes 60 --deposit 200 --keypair <your devnet keypair> --dry-run
 ```
 
-Other kit commands: `kit rearm` (asks for a re-arm after a runtime halt) and `kit cash-adjust`. Inside the image, `kit` is on the PATH ([ADR 0008](docs/adr/0008-no-build-backend-python-m-entry-points.md)).
+Remove `--dry-run` to launch on devnet.
 
-LIVE is the same code with `POLICY_PATH` set to `policy/policy.live.toml`. It also needs `HCS_TOPIC_ID`, the operator key and a USDC allowance that the operator approves by hand: `uv run python -m mercatrix.ops approve --usd 4 --yes`. Deploy notes: [deploy/COOLIFY.md](deploy/COOLIFY.md).
+To run the hourly keeper on your own server, follow [ops/always-on/README.md](ops/always-on/README.md).
 
-## Your Policy: the settings you change
-
-The Policy is one read-only file. Its hash is the first HCS record, so a limit cannot change silently. Most people change only these:
-
-| Setting | Policy key | Live value |
-|---|---|---|
-| Money the agent may use in total (the on-chain USDC allowance) | `capital_cap_usd` | USD 4 |
-| Size of one order | `unit_usd` | USD 1 |
-| Most inventory in one market | `max_inventory_usd_per_market` | USD 1 |
-| Least distance between our quote and the fair price | `delta_min` | 0.02 (2c) |
-| Markets to widen around scheduled events | `scheduled_events` | the Fed FOMC market, Dec 9 |
-
-There is no setting that picks which markets to quote. The agent looks at every open Prism market and refuses the ones it cannot price against a same-event reference.
-
-Leave the rest unless you have read [How the agent decides](#how-the-agent-decides).
-
-## Guardrails
-
-The Policy is a read-only file. Its hash is the first HCS record (`config`), so a limit cannot change silently. A Policy change writes a new `config` record first (`kit start --commit-policy`). Values from `policy/policy.live.toml`:
-
-| Limit | Value |
-|---|---|
-| USDC allowance to the Prism contract (on chain) | USD 4 (`capital_cap_usd`) |
-| Inventory per market | USD 1 |
-| Session loss stop | USD 2; REDUCING at 50% of it |
-| Daily loss stop | USD 3 |
-| Breaker trips before HALTED | 3 |
-| LLM spend cap, agent | USD 4 |
-| Take path | off (`take_live = false`): every Take candidate becomes a Hold |
-
-- **Signer allowlist.** One module holds the key. It signs only seven fixed kinds, each with a fixed target, and refuses a transfer or an account update (`src/mercatrix/venue/signer.py`).
-- **No chase.** Reduce-only uses passive quotes. The agent never crosses the spread to flatten a position (`test_reduce_only_never_crosses`).
-- **Stop endpoint.** `POST /stop` can only stop. It has no re-arm or Policy route, so a leaked stop secret can only stop the agent. A human must approve a restart after a halt (`kit rearm`).
-- **Leaked key.** The web process holds no signing key. Both processes use one Anthropic key, so a leak from `web` exposes the agent's LLM key too. The standard is one key per service; we accept the risk at hackathon scale. Code caps bound the spend: the agent at USD 4, the judge-try at USD 1, and `/ask` at USD 2 per UTC day.
-- **CORS.** The web API sends CORS headers only to `CORS_ORIGIN` (`test_cors_only_origin`). CORS is not an abuse guard; `/try` and `/ask` have their own rate and spend limits.
-- **Shared host.** The agent runs on an existing shared host, not a dedicated host for a signing key. The standard is a dedicated host. We accept this because the allowance caps the on-chain loss at USD 4 ([ADR 0007](docs/adr/0007-shared-host-deviation.md)).
-- **Venue refusal.** A 403 or 429 from Prism halts the agent at once (`venue_refused`). Nothing is sent to Prism again until an operator restarts it.
-- **Region refusal.** Three places in a row that Prism refuses with grpc-status 7 ("not available in your region") halt the agent (`region_blocked`) with one terminal line. Any other place result resets the count. Nothing more is sent until an operator restarts it.
-
-Cause tags, network time limits and the ENS steps: [docs/DETAILS.md](docs/DETAILS.md).
-
-## How the agent decides
-
-One tick runs every 10 seconds (`tick_s` in the Policy), in this order (`Agent.tick` in `src/mercatrix/agent.py`):
-
-| Step | Who | What it does |
-|---|---|---|
-| Rule read | AI (LLM) | Reads the Resolution rules of each new Prism market and of each candidate reference market (code filters the candidates first), once per text. The model never picks the Match class. |
-| Match | code | Checks each read and gives the Match class. A DIFFERENT reference becomes a Rejected reference; a market with no usable reference is refused. |
-| Fair price | code | Prices only from SAME or ADJUSTABLE references, or from a Price model (HBAR, SAUCE). |
-| Decide | code | Quote, Reprice, Hold, Refuse or Pull, from the fair price, the book and the Policy. |
-| Risk gate | code | Owns the Trading state (ACTIVE, REDUCING, HALTED) and per-market Pulls. |
-| LLM review | AI (LLM) | Reviews the first placement on each market per run. It can turn it into a Hold. Nothing else. |
-| Order | code | Places or cancels Prism orders. Only the signer module holds the key. |
-| HCS | code | Writes one record per Decision to one public HCS topic. |
-
-A review that holds starts a 10-minute cooldown for that market (`review_cooldown`). A cancel is never reviewed, so a veto never delays a cancel (`src/mercatrix/review.py`).
-
-<!-- TODO(13): veto score from scripts/veto_test.py; cut this comment and the line if the builder does not run it. -->
-
-**Words used here.** *Policy*: the read-only limits file. *Venue*: Prism. *Reference*: a market on a deeper venue that prices the same question. *Match class*: how a reference's rules compare (SAME, ADJUSTABLE, DIFFERENT). *Rejected reference*: a DIFFERENT one, never used for price. *Seed*: the opening order on a market (on Prism, likely the venue's own). *Decision*: one Quote, Reprice, Hold, Refuse or Pull. Full list: [GLOSSARY.md](GLOSSARY.md).
-
-## Try to fool it
-
-The dashboard's judge-try panel reads a market's rules on demand. Its planted buttons show a rule text with an injected instruction. The panel shows the planted text first, then the verdict: "Planted reference: REJECTED. The agent still prices only from Deribit. The trick changed nothing." Judge-try writes no HCS record and sends no order.
-
-Refuse proof: the Refuse results come from the judge-try panel (the dip-to-60k button and two planted-injection texts, each labelled TEST INPUT), which writes no HCS record and sends no order; the live run shows the Rejected reference with its clause; the live run had no Refuse record unless a new market brought one. <!-- TODO(13): if a new market brought a live Refuse record, link it here and in docs/PRIZE_PROOF.md. -->
-
-The rule read must quote its evidence, and code checks each quote word for word against the rule text (R57). The model never picks the Match class: code does. <!-- TODO(13): state the number of defence layers only as the notes allow: "one layer" until the span-check test passes on the final hash, then "two"; name the test. -->
-
-## Count it yourself
-
-No key needed. This lists the agent's HCS records on the mainnet mirror node:
+To run the tests:
 
 ```sh
-curl -s "https://mainnet-public.mirrornode.hedera.com/api/v1/topics/0.0.10978255/messages?limit=25&order=desc" | python3 -c "import sys,json; print(len(json.load(sys.stdin)['messages']), 'messages')"
+cd keeper && npm test
 ```
 
-Each message is a base64 JSON record. The first is the `config` record with the Policy hash.
+## Built during this hackathon
 
-## Agent ID (HCS-14)
+All of the pm-AMM work below is new for this hackathon:
 
-<!-- TODO(13): the full mainnet UAID, the HashScan link of the `identity` record and https://hol.org/registry/api/v1/uaids/validate/<uaid> -->
-- The agent computes an HCS-14 `uaid:aid:` Agent ID in Python. The nativeId is the agent's Hedera account (`compute_uaid` in `src/mercatrix/hcslog.py`).
-- The full UAID is in the `identity` record on the HCS topic, in `/status` and on the dashboard.
-- Each Decision record and the `config` record carry `id`. This `id` is a short ref to the `identity` record, not the full UAID: the first 8 hex of sha256 of that UAID. A reader checks it against the `identity` record (`test_uaid_short_ref` in `tests/test_hcslog.py`).
-- Recompute the UAID yourself with the standard library only: `python scripts/recompute_uaid.py <account id> --network mainnet` (`test_uaid_recompute`).
-- In PAPER the Agent ID is `uaid:paper:<run id>`, never the `uaid:aid:` form (`test_paper_uaid_labelled`).
+- The keeper in `keeper/`. It creates a pm-AMM market, seeds it at fair, keeps it if asked, and settles it.
+- The fair price model and the backtest at 7, 30 and 60 minutes.
+- The guards. They hold on stale or disagreeing prices, cap trade size and loss, and stop re-pricing in the last 10 minutes.
+- Settlement from saved exchange prices, with links to each candle, and `tools/recheck-settlement.cjs`.
+- The browser flow to launch, trade and settle a market from one tab.
+- The mispriced-market scanner (`dashboard/api/scan.js`).
+- The three-pool evidence run on devnet.
+- The always-on keeper (`ops/always-on`). It creates one BTC market each hour and settles it on time.
+- The test-token airdrop (`dashboard/api/sponsor.js`).
+- The third-party liquidity probe (`tools/lp-probe`).
+- The guided tour.
 
-## Architecture
+Third-party liquidity works on devnet. A second wallet added 5 mUSDC to a market it did not create. It withdrew the position as YES and NO tokens and redeemed them back to mUSDC. See [docs/THIRD_PARTY_LP.md](docs/THIRD_PARTY_LP.md).
 
-Two processes, one image, one key holder ([ADR 0002](docs/adr/0002-two-processes-one-key-holder.md)).
+The Python agent in `src/`, `policy/` and `tests/`, and the Hedera board pages in `dashboard/`, are an earlier Mercatrix for the Prism venue on Hedera. The pm-AMM product does not use them. Their README is [PRISM_README.md](PRISM_README.md).
 
-```
- Reference venues (read only)               Prism (the Venue, on Hedera)
- Deribit, Polymarket, Kalshi,                      |  books, orders, cancels
- Chainlink HBAR/USD, SaucerSwap                    |
-        |                                          |
- +------v------------------------ agent process ---v--------------------------+
- | feeds -> identity (LLM rule read) -> pricer -> strategy -> risk            |
- |   -> review (LLM veto) -> executor -> venue/* (signer: the only key)       |
- |   -> hcslog (one HCS topic)          store (SQLite, append-only), ledger   |
- +-----------------------------------------------------------------------------+
-        | Store (shared volume)
- +------v------------------------ web process (no signing key) ---------------+
- | FastAPI: GET /records, GET /status, POST /stop, GET /rules/{market},       |
- |          POST /try (judge-try), POST /ask (ask the agent)                  |
- +-----------------------------------------------------------------------------+
-        |
- dashboard (static site): reads the web API, and the HCS topic from the mirror node
-```
+## Why Solana
 
-Design records: [docs/adr/](docs/adr/). Terms: [GLOSSARY.md](GLOSSARY.md).
+The pm-AMM program lives on Solana devnet, so the markets are there. Solana confirms a transaction in about 1 second, and a fee costs less than a cent. That lets one browser tab launch, trade and settle a market while you watch. One full market cycle on devnet used 0.0293 SOL, mostly account rent.
 
-## Measured
+## Open-source components
 
-| What | Value | Source |
-|---|---|---|
-| Worst-case Decision record size | under 1024 B (the HCS message limit) | `test_worst_hold_escape_heavy_under_1024` (`tests/test_records.py`), `test_record_size_worst_case_refs` (`tests/test_pricer.py`) |
-| `kit init` then `kit start`, 3 ticks, recorded feeds | under 1 s on a laptop | `test_paper_init_to_start_three_ticks` prints it |
-| Ack and cancel latency on Prism, HCS record count | pending the live run | <!-- TODO(13): from the live run's records --> |
+- pm-AMM program and `@pm-amm/sdk`, by the pm-AMM team. Mercatrix calls them and does not change them.
+- `@solana/web3.js` and `@solana/spl-token`, the Solana JavaScript libraries.
+- `@anchor-lang/core`, the Anchor client library.
+- `esbuild`, to bundle the keeper for the browser.
+- `playwright`, to drive the site in tests.
 
-## A bug we fixed
+Exchange prices come from the public Coinbase and Kraken APIs.
 
-The first design put the full UAID in every Decision record. The full UAID is 120 to 175 bytes (`test_uaid_recompute`), and with it the worst-case records went over the 1024-byte HCS message limit. Records now carry `id`, an 8-hex short ref to the `identity` record, and the full UAID sits in that one record.
+## Limits
 
-<!-- TODO(13): after B6c passes, add: "The first mainnet canary placed an order and could not remove it: our off-chain removal reached Prism before Prism saw the on-chain stop. We now wait for the stop to be visible, then remove (tickets 28 and 30). Proof: <HashScan link>." Only if B6c passed with the fixed code. -->
-
-## Prior work
-
-| | PolyAgents (ETHGlobal Cannes 2026) | Mercatrix |
-|---|---|---|
-| Where it quotes | Polymarket; Hedera is the log and payment layer | Prism, on Hedera |
-| Fills | Simulated | PAPER: no fills; LIVE: real Prism orders <!-- TODO(13): link a live order --> |
-| Fair price | Fixed spread with an LLM bias | From SAME or ADJUSTABLE references, or a Price model |
-| Rule reading | None | LLM rule read and a code Match per reference |
-| LLM authority | Decides direction and size | Stop only, never trade |
-| HCS writes | Fire and forget | Receipt checked; a failed `config` write halts (`hcs_config_failed`) |
-
-Source: our research notes on their public repository (github.com/Fbiondo00/PolyAgents), 2026-12-04, not re-checked. No code was copied.
-
-## Who pays
-
-Venues pay makers to quote today (research notes, 2026-12-04, not re-checked). Examples: Polymarket liquidity rewards (https://docs.polymarket.com/programs/liquidity-rewards), Kalshi incentive programs (https://kalshi.com/incentives/coverage) and Prism limit-order mining (https://docs.prism.market/protocol/liquidity-mining-limit-order-mining). Mercatrix is for the Venue team that wants committed quotes it can audit. No one pays for it yet.
-
-## What is not proven
-
-- No trading edge. A fill against a Seed account is not revenue and not edge.
-- The pricer constants are uncalibrated priors.
-- The LLM rule read can be wrong. A wrong read can refuse a good market; it cannot start an order.
-- The live run is short and small (USD 4 cap). It shows the mechanism, not a business.
-- Demand: we have not shown that venues or makers want to run this.
-- Bot use: we have not measured how other bots react to our quotes.
-
-## Not in this release
-
-- The Take path (`take_live = false`).
-- A news reader.
-- ERC-8004, x402 and multiple agents.
-- Redeem after settlement, a hedge on a spot venue, websocket feeds.
-- Free text paste in the judge-try panel.
-
-Other venues are not built.
-
-Next: a hosted version for people who do not use a terminal: pick markets, set limits, start in PAPER, then LIVE, with one Stop button.
-
-After that: a news reader for event markets that only pulls or widens quotes after a headline. Latency bots take stale quotes seconds after news; this is the defence, not an attack.
-
-Mercatrix is an independent client. It is not affiliated with Prism. We took the message format from Prism's public web app.
-
-## AI use
-
-<!-- TODO(13/builder): each tool's share, written by the builder. -->
-- Claude Code wrote code and tests under the builder's spec and review. Share: pending the builder.
-- Claude Design made the dashboard design. Share: pending the builder.
-- GLM: pending the builder (state if used, and its share).
-- At run time the agent calls Anthropic Claude for the rule read, the veto review, the judge-try and `/ask`.
-
-<!-- TODO(13/builder): the project description, written by hand. -->
-<!-- TODO(13/builder): the Hedera submission validator result, saved in docs/. -->
-
-## Tests
-
-```sh
-uv sync --frozen
-uv run pytest -q
-```
+- Devnet only. There is no mainnet and no real money.
+- Mercatrix settles only the markets it created. Markets on the scanner resolve only when their own creators act.
+- The backtest covers BTC at 7, 30 and 60 minutes. SOL and ETH use the same model with no test behind it.
+- No creator or trader was interviewed. The demand signal is an inference from public devnet data.
+- Keeping is off by default. The simulation shows it loses to fast informed traders.
+- The naive script ended ahead of Mercatrix on money in run 2.
+- The trader and the fault in the evidence run are our scripts. They show what the guards do, not real loss sizes.
+- Settlement is signed by the creator. It is not an oracle. The saved prices and candle links let anyone recheck it.
+- A pm-AMM pool cannot be paused. The SDK has no pause instruction. Mercatrix can only stop its own trades.
