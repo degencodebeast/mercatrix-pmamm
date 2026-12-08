@@ -8,6 +8,10 @@ const HELIUS_HOST = /helius-rpc\.com|helius\.xyz/i;
 const UUID_SHAPE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const API_KEY_QUERY = /[?&]api[-_]key=[^&\s"']{8,}/i;
 
+// A Solana keypair file: 64 integers 0-255 in a JSON array.
+const ARRAY_SHAPE = /\[\s*(?:\d{1,3}\s*,\s*){63}\d{1,3}\s*\]/g;
+const isKeypairShaped = (text) => (text.match(ARRAY_SHAPE) || []).some((m) => m.match(/\d+/g).every((n) => Number(n) <= 255));
+
 function scanText(text, key, heliusKey) {
   const hits = [];
   if (key && key.length >= 8 && text.includes(key)) hits.push("license key");
@@ -17,6 +21,7 @@ function scanText(text, key, heliusKey) {
   if (API_KEY_QUERY.test(text)) hits.push("api-key query value");
   if (LICENSE_SHAPE.test(text)) hits.push("license-shaped string");
   if (HOST.test(text)) hits.push("orbitflare host");
+  if (isKeypairShaped(text)) hits.push("keypair-shaped array");
   return hits;
 }
 

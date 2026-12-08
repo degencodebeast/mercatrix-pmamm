@@ -23,4 +23,16 @@ function upstream(cfg) {
   return { url: u.toString(), headers };
 }
 
-module.exports = { FALLBACK_URL, loadCfg, upstream };
+const RETRY_STATUS = (s) => s === 401 || s === 403 || s === 429 || s >= 500;
+
+async function post(fetchFn, url, headers, body, timeoutMs) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const r = await fetchFn(url, { method: "POST", headers, body, signal: ac.signal, redirect: "error" });
+    return { status: r.status, text: await r.text() };
+  } catch { return { status: 0, text: "" }; }
+  finally { clearTimeout(timer); }
+}
+
+module.exports = { FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
