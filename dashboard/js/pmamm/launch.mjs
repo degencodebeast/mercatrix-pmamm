@@ -2,7 +2,7 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx, usdc } from "./format.mjs";
 import { BACKTEST } from "./evidence-model.mjs";
-import { DURATIONS, KEEP_MAX_DEPOSIT, KEEP_MIN_MINUTES, SETTLE_RULE, keeperPlan } from "./launchrun.mjs";
+import { DURATIONS, KEEP_MAX_DEPOSIT, KEEP_MIN_MINUTES, SETTLE_RULE, clampForm, keeperPlan } from "./launchrun.mjs";
 import { chartCard } from "./launchchart.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, slippageMessage } from "./trade.mjs";
 import { tradeWindow } from "./launchtrade.mjs";
@@ -83,13 +83,14 @@ function walletCard(s, a, retry = false) {
 
 function field(id, label, value, unit, attrs, onchange, locked) {
   return h("label", { class: "px-field", for: id }, h("span", { class: "label" }, label),
-    h("span", { class: "px-input" }, h("input", { id, value, inputmode: "decimal", ...attrs, disabled: locked || null, onchange: (e) => onchange(e.target.value) }), h("span", { class: "unit" }, unit)));
+    h("span", { class: "px-input" }, h("input", { id, value, inputmode: "decimal", ...attrs, disabled: locked || null, onchange: (e) => onchange(e.target.value, e.target) }), h("span", { class: "unit" }, unit)));
 }
 
+let asked = 0;
 const DURATION_TAG = { 7: "Not tested", 30: "Not tested", 60: "Tested: one-hour BTC, the kind the backtest covers" };
 function durationPick(f, a, locked) {
   return h("div", { class: "px-field", id: "f-duration", role: "radiogroup", "aria-label": "Market length" }, h("span", { class: "label" }, "Length"),
-    DURATIONS.map((m) => h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => a.setForm({ minutes: m }) }, `${m} min`, h("span", { class: "small" }, ` ${DURATION_TAG[m]}`))));
+    DURATIONS.map((m) => h("button", { type: "button", class: "px-dur", id: `dur-${m}`, role: "radio", "aria-checked": String(f.minutes === m), disabled: locked || null, onclick: () => { asked = Number(f.deposit); a.setForm({ minutes: m }); } }, `${m} min`, h("span", { class: "small" }, ` ${DURATION_TAG[m]}`))));
 }
 
 function fairCard(s) {
@@ -138,11 +139,12 @@ function marketCard(s, a) {
       h("div", { class: "px-fields" },
         field("f-strike", "Strike", f.strike || "", "USD", {}, (v) => a.setForm({ strike: v }), locked),
         durationPick(f, a, locked),
-        field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v) => a.setForm({ deposit: v }), locked),
+        field("f-deposit", "Deposit", f.deposit, "mUSDC", {}, (v, input) => { asked = Number(v); const c = clampForm({ ...f, deposit: v }).deposit; if (input && Number.isFinite(c) && Number(input.value) !== c) input.value = c; a.setForm({ deposit: v }); }, locked),
+        f.keep && asked > KEEP_MAX_DEPOSIT ? h("p", { class: "small", id: "deposit-cap" }, `Capped at ${KEEP_MAX_DEPOSIT} mUSDC while keeping is on.`) : null,
         h("p", { class: "small" }, `Deposit 1 to ${f.keep ? KEEP_MAX_DEPOSIT : s.maxDeposit} mUSDC: a fresh burner holds 5.`),
         h("p", { class: "small", id: "budget-split" }, `Deposit ${fmt(f.deposit, 0)} mUSDC · keeper budget ${fmt(plan.budget, 0)} mUSDC`)),
       h("div", { class: "px-keep" },
-        h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || !canKeep || null, onclick: () => canKeep && a.setForm({ keep: !f.keep }) }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
+        h("button", { class: "px-switch", type: "button", id: "keep-switch", role: "switch", "aria-checked": String(f.keep), disabled: locked || !canKeep || null, onclick: () => { if (!canKeep) return; asked = Number(f.deposit); a.setForm({ keep: !f.keep }); } }, h("span", { class: "knob" }), h("b", {}, "Keep the price after launch"), h("span", { class: "tag" }, f.keep ? "ON" : "OFF")),
         h("p", { class: "small", id: "keep-note" }, canKeep ? "Helps only with heavy uninformed flow. Off by default. Keep this tab open; it never re-prices in the last 10 minutes." : "Helps only with heavy uninformed flow. Off by default. Not available on 7-minute markets: the keeper never re-prices in the last 10 minutes, so it would not trade."),
         f.keep ? h("div", { class: "px-limits-in", id: "keep-limits" }, h("p", { class: "label" }, "Re-pricing limits"),
           field("l-trade", "Max trade", lim.maxTrade, "mUSDC", {}, (v) => a.setForm({ limits: { maxTrade: Number(v) || 1 } }), locked),

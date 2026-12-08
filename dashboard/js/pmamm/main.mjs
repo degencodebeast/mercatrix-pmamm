@@ -200,7 +200,15 @@ window.addEventListener("hashchange", () => {
 });
 
 let shown = null;
+let pointerDown = false;
+let drawHeld = false;
+document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+document.addEventListener("pointercancel", () => { pointerDown = false; if (drawHeld) draw(); });
+document.addEventListener("pointerup", () => { setTimeout(() => { pointerDown = false; if (drawHeld) draw(); }, 400); });
+document.addEventListener("click", () => { pointerDown = false; if (drawHeld) draw(); });
 function draw() {
+  if (pointerDown) { drawHeld = true; return; }
+  drawHeld = false;
   const next = document.createElement("div");
   next.append(header(),
     h("main", { class: "wrap px-main" }, h("div", { class: "px-top" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs()), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()), howToRead()),

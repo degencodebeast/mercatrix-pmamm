@@ -389,6 +389,14 @@ async function main() {
           await page.click("#keep-switch");
           check("launch setup: keeping on caps the deposit at 3 and shows the budget split and keeper max trade", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Deposit 3 mUSDC · keeper budget 2 mUSDC/.test(document.querySelector("#budget-split").textContent) && /max trade 1\.00 mUSDC/.test(document.querySelector("#keep-cap").textContent)));
         }
+        if (kind === "setup") {
+          await page.evaluate(() => { window.__dryClicks = 0; document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#dry-btn")) window.__dryClicks++; }); });
+          await page.fill("#f-deposit", "5");
+          await page.click("#dry-btn");
+          await page.waitForTimeout(200);
+          check("launch setup: typing 5 with keeping on shows 3 and the cap note", await page.evaluate(() => document.querySelector("#f-deposit").value === "3" && /Capped at 3 mUSDC while keeping is on\./.test(document.querySelector("#deposit-cap")?.textContent || "")));
+          check("launch setup: the first click on Dry run after typing a deposit lands", (await page.evaluate(() => window.__dryClicks)) === 1);
+        }
         await labelCheck(page, `launch ${kind}`);
         await shot(page, `2-launch-${kind}`);
         await page.screenshot({ path: path.join(OUT, `${mode}-2-launch-${kind}-full.png`), fullPage: true });
