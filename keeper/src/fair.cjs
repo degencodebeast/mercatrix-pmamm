@@ -3,8 +3,8 @@
 //
 // - F = N(d2) from the mean of the two spots and the EWMA sigma only. Deribit mark IV never changes F.
 // - u = vol band (half the spread of F over sigma x0.8..x1.25) + data-age term (grows with sqrt(age)).
-//   A fresh mark IV may only widen u: it adds max(0, |F(iv) - F| - band). Missing or older than 15 minutes: no
-//   change, ivUsed false.
+//   A fresh mark IV may only widen u: it adds max(0, |F(iv) - F| - band). Used only if markIv is a finite number in
+//   0.05..5 and markIvAtMs is finite, not in the future, and at most 15 minutes old. Otherwise: no change, ivUsed false.
 // - Point in time (ARCHITECTURE_PLAN section 10): statistics use data up to the previous step. fairPrice reads only
 //   `ewma.sigma`, so the caller must not feed this step's readings before pricing. stepFair does both in that order:
 //   price with the EWMA as it stood, then feed the step's EWMA-source reading. Use stepFair in loops.
@@ -15,6 +15,8 @@ const YEAR_S = 365 * 24 * 3600;
 const SIGMA_LO = 0.8;
 const SIGMA_HI = 1.25;
 const IV_MAX_AGE_MS = 15 * 60_000;
+const IV_MIN = 0.05; // plausible annualized mark IV band; outside it the reading is junk, not a signal
+const IV_MAX = 5;
 const AGE_RATE_MIN = 0.02 / 60; // u grows at least 2 points per sqrt(hour) of data age (Python pricer.u_age_rate_min)
 const U_CAP = 0.5; // dF/dS blows up as T -> 0 (Python MODEL_U_CAP)
 
@@ -80,9 +82,12 @@ class EwmaVol {
 
 // spots: [{source, price, atMs}] (the two sources; policy.checkPrices decides holds). markIv: annualized decimal
 // (Deribit's mark_iv / 100). Returns {F, u, sigma, uParts: {band, age, iv}, ivUsed}.
+// Throws RangeError("fairPrice: spot must be finite and positive") when the mean spot is NaN, infinite or <= 0, and
+// digitalProb's RangeError when the strike is not positive. The keeper loop holds the market on a throw.
 function fairPrice({ spots, strike, endMs, nowMs, ewma, markIv, markIvAtMs }) {
   if (!Array.isArray(spots) || spots.length === 0) throw new TypeError("fairPrice: need spot readings");
   const spot = spots.reduce((a, s) => a + s.price, 0) / spots.length;
+  if (!(Number.isFinite(spot) && spot > 0)) throw new RangeError("fairPrice: spot must be finite and positive");
   const leftS = Math.max(endMs - nowMs, 0) / 1000;
   const tYears = leftS / YEAR_S;
   const sigma = ewma.sigma;
@@ -100,8 +105,12 @@ function fairPrice({ spots, strike, endMs, nowMs, ewma, markIv, markIvAtMs }) {
   }
   const age = rateF * Math.sqrt(ageS);
 
-  const ivUsed = markIv > 0 && Number.isFinite(markIvAtMs) && nowMs - markIvAtMs <= IV_MAX_AGE_MS;
-  const iv = ivUsed ? Math.max(0, Math.abs(digitalProb(spot, strike, markIv, tYears) - F) - band) : 0;
+  const ivAgeMs = nowMs - markIvAtMs;
+  const ivPlausible = typeof markIv === "number" && markIv >= IV_MIN && markIv <= IV_MAX;
+  const ivFresh = Number.isFinite(markIvAtMs) && ivAgeMs >= 0 && ivAgeMs <= IV_MAX_AGE_MS;
+  const ivGap = ivPlausible && ivFresh ? Math.abs(digitalProb(spot, strike, markIv, tYears) - F) - band : NaN;
+  const ivUsed = Number.isFinite(ivGap);
+  const iv = ivUsed ? Math.max(0, ivGap) : 0;
 
   const u = Math.min(U_CAP, band + age + iv);
   return { F, u, sigma, uParts: { band, age, iv }, ivUsed };
