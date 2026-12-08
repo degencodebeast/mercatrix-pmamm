@@ -385,7 +385,7 @@ test("faucet 402 then the sponsor top-up pays and the trade continues", async ()
   assert.equal(t.status, "done");
   assert.equal(t.done.topup, true);
   const { doneMessage } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
-  assert.match(doneMessage(t.done), /pm-AMM's test faucet is down, so Mercatrix sent 5 test mUSDC\./);
+  assert.match(doneMessage(t.done), /pm-AMM's test faucet is down, so Mercatrix airdropped 5 test mUSDC\./);
 });
 
 test("a faucet network error or a 200 without a signature also falls back to the sponsor", async () => {
@@ -423,7 +423,7 @@ test("faucet and sponsor both failing says so and trades nothing", async () => {
   assert.deepEqual(s.last(), { status: "failed", step: 2, error: { kind: "faucet" } });
   assert.equal(s.calls.swap.length, 0);
   const { ERROR_COPY } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
-  assert.equal(ERROR_COPY.faucet, "pm-AMM's test faucet is down and the Mercatrix sponsor is empty. Nothing traded.");
+  assert.equal(ERROR_COPY.faucet, "pm-AMM's test faucet is down and our test-token airdrop is empty. Nothing traded.");
 });
 
 test("a sponsor that refuses a second top-up gets its own message", async () => {

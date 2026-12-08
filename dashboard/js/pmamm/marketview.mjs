@@ -50,7 +50,7 @@ export function renderMarket(view, pda) {
         h("div", { class: "pm-kv" }, h("span", { class: "label" }, "Cheap side"), h("b", {}, row.side)),
         kv("Size", "Devnet", h("b", {}, num(sent.toFixed(1)), " mUSDC")),
         kv("Pool price after", "Devnet", h("b", {}, num(pct(row.priceAfter.value)))),
-        h("p", {}, `A new burner gets ${FIRST_TRADE_CAP} mUSDC from the sponsor, so this trade is capped at ${FIRST_TRADE_CAP} mUSDC. It cancels if the pool moves more than 1% past the quote.`),
+        h("p", {}, `A new burner gets ${FIRST_TRADE_CAP} mUSDC airdropped by Mercatrix, so this trade is capped at ${FIRST_TRADE_CAP} mUSDC. It cancels if the pool moves more than 1% past the quote.`),
         row.suggestedUsdc.value > sent ? h("p", { class: "px-c", "data-label": "Devnet" }, "Target size for this market is ", num(row.suggestedUsdc.value.toFixed(1)), " mUSDC. ", chip("Devnet")) : null),
       sec("Model note", h("p", {}, tag)),
       sec("Timing",

@@ -37,7 +37,7 @@ export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
     return d ? `Sources disagree (${sourceName(d.a.source)} and ${sourceName(d.b.source)} ${(d.diff * 100).toFixed(1)}% apart)` : "Sources disagree";
   }
   if (row.tradable === false && row.blockedReason) { const r = row.blockedReason.replace(/\.$/, ""); return REASON_TEXT[r] || r; }
-  if (sponsorEmpty) return "Paused, sponsor empty";
+  if (sponsorEmpty) return "Paused, test-token airdrop empty";
   return null;
 }
 

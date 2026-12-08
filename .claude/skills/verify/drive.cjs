@@ -243,14 +243,15 @@ async function main() {
     check("tour: Back is off on step 1", await page.locator(".tour-back").isDisabled());
     await shot(page, "tour-1-1440");
     await setup(page);
-    await next(page, "STEP 1, YOUR WALLET");
-    await next(page, "STEP 2, THE FAIR PRICE");
+    await next(page, "STEP 1, GET FREE DEVNET TEST FUNDS");
+    await next(page, "STEP 2, SET YOUR MARKET");
     await next(page, "STEP 3, LAUNCH IT");
     await shot(page, "tour-4-1440");
     await next(page, "MISPRICED MARKETS");
     check("tour: the Mispriced card switched to its tab and lights the tab button", await page.evaluate(() => document.getElementById("tab-scan").getAttribute("aria-selected") === "true"));
     await shot(page, "tour-5-mispriced-1440");
-    await next(page, "THE EVIDENCE");
+    await next(page, "EVIDENCE");
+    await shot(page, "tour-6-evidence-1440");
     check("tour: the last step switched to the Evidence tab", await page.evaluate(() => document.getElementById("tab-evidence").getAttribute("aria-selected") === "true"));
     check("tour: last step button says Done", (await page.locator(".tour-next").innerText()) === "Done");
     await page.keyboard.press("ArrowLeft");
@@ -289,15 +290,17 @@ async function main() {
     await setup(page);
     const fits = async () => page.evaluate(() => { const r = document.querySelector(".tour-card").getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= window.innerHeight && document.documentElement.scrollWidth <= 390; });
     check("tour 390 px: step 1 fits the screen", await fits());
-    await next(page, "STEP 1, YOUR WALLET");
-    await next(page, "STEP 2, THE FAIR PRICE");
+    await next(page, "STEP 1, GET FREE DEVNET TEST FUNDS");
+    await next(page, "STEP 2, SET YOUR MARKET");
     await shot(page, "tour-3-390");
     check("tour 390 px: step 3 fits the screen, no overflow", await fits());
     await next(page, "STEP 3, LAUNCH IT");
     check("tour 390 px: step 4 fits the screen", await fits());
     await next(page, "MISPRICED MARKETS");
+    await shot(page, "tour-5-mispriced-390");
     check("tour 390 px: step 5 fits the screen", await fits());
-    await next(page, "THE EVIDENCE");
+    await next(page, "EVIDENCE");
+    await shot(page, "tour-6-evidence-390");
     check("tour 390 px: step 6 fits the screen", await fits());
     await page.close();
   }
@@ -352,11 +355,11 @@ async function main() {
       await page.screenshot({ path: path.join(OUT, `${mode}-1-scan-all.png`), fullPage: true });
       await page.close();
 
-      for (const [v, want] of [["stale", "STALE FEED"], ["empty", "No market is further from fair than its band plus the fee."], ["rpc", "PUBLIC NODE"], ["sponsor", "SPONSOR EMPTY"]]) {
+      for (const [v, want] of [["stale", "STALE FEED"], ["empty", "No market is further from fair than its band plus the fee."], ["rpc", "PUBLIC NODE"], ["sponsor", "AIRDROP EMPTY"]]) {
         page = await open(D, fx(v));
         check(`state ${v} shows its copy`, (await page.evaluate(() => document.body.innerText)).includes(want));
         if (v === "stale") check("stale: every row Can't trade, list greyed", await page.evaluate(() => [...document.querySelectorAll(".px-row")].every((r) => /Stale feed/.test(r.textContent)) && !!document.querySelector(".px-grey")));
-        if (v === "sponsor") check("sponsor empty: buttons replaced by Paused", (await page.evaluate(() => document.body.innerText)).includes("Paused, sponsor empty"));
+        if (v === "sponsor") check("sponsor empty: buttons replaced by Paused", (await page.evaluate(() => document.body.innerText)).includes("Paused, test-token airdrop empty"));
         await labelCheck(page, v);
         await shot(page, `1-scan-${v}`);
         await page.close();
@@ -400,7 +403,7 @@ async function main() {
       }
       await page.close();
 
-      const OUTCOMES = { done: "Solscan", slippage: "1% worse than the", sponsor: "faucet.solana.com", doneTopup: "Mercatrix sent 5 test mUSDC", faucet: "faucet is down and the Mercatrix sponsor is empty. Nothing traded.", topup: "already got its 5 test mUSDC from Mercatrix", unknown: "Check Solscan before you try again", rpc: "network did not answer", failed: "did not confirm on devnet" };
+      const OUTCOMES = { done: "Solscan", slippage: "1% worse than the", sponsor: "faucet.solana.com", doneTopup: "Mercatrix airdropped 5 test mUSDC", faucet: "faucet is down and our test-token airdrop is empty. Nothing traded.", topup: "already got its 5 test mUSDC from Mercatrix", unknown: "Check Solscan before you try again", rpc: "network did not answer", failed: "did not confirm on devnet" };
       for (const [name, want] of Object.entries(OUTCOMES)) {
         page = await open(D, fx("list"));
         const pda = await page.evaluate(() => document.querySelector(".px-row:not(:has(.px-blocked))").dataset.pda);
@@ -412,7 +415,7 @@ async function main() {
         check(`click-through ${name}: steps and copy`, body.includes(want) && (name === "done" || name === "doneTopup" || name === "unknown" ? !body.includes("failed") : body.includes("failed")), name);
         check(`click-through ${name}: no raw error text`, !/Error|exception|ChainError|0x[0-9a-f]{4}|stack/i.test(body));
         if (name === "unknown") check("click-through unknown: pending Solscan link is a devnet tx", await page.evaluate((p) => { const a = document.querySelector(`.px-trade[data-pda="${p}"] a[href*="solscan.io/tx/"]`); return !!a && a.href.endsWith("?cluster=devnet"); }, pda));
-        if (name === "done") check("click-through done: funding step says 5 mUSDC from the sponsor", body.includes("5 mUSDC from the sponsor") && !body.includes("20 mUSDC"));
+        if (name === "done") check("click-through done: funding step says 5 mUSDC from the airdrop", body.includes("5 mUSDC from the airdrop") && !body.includes("20 mUSDC"));
         if (name === "done") check("click-through done: Solscan link is a devnet tx", await page.evaluate((p) => { const a = document.querySelector(`.px-trade[data-pda="${p}"] a[href*="solscan.io/tx/"]`); return !!a && a.href.endsWith("?cluster=devnet"); }, pda));
         if (name !== "done" && name !== "doneTopup") check(`click-through ${name}: Try again clears the panel`, await (async () => { await page.click(`#retry-${pda}`); return (await panel.count()) === 0; })());
         if (name !== "done" && name !== "doneTopup") await page.evaluate((o) => window.mxFixture.setOutcome(o), "done");
@@ -445,8 +448,8 @@ async function main() {
       const LAUNCH = {
         setup: ["Get free devnet test funds", "FAIR PRICE FROM BTC SPOT AND EWMA (RECENT VOLATILITY)", "Get a wallet first (step 1)."],
         "setup-notice": ["A market is already running in this browser"],
-        wallet: ["Save wallet key", "0.05 devnet SOL from the Mercatrix sponsor"],
-        "sponsor-error": ["Sponsor is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
+        wallet: ["Save wallet key", "Mercatrix airdropped 0.05 devnet SOL"],
+        "sponsor-error": ["The test-token airdrop is empty or busy. Get devnet SOL at faucet.solana.com", "Check balance again", "Copy address"],
         launched: ["LAUNCHED", "Your pool", "Re-pricing off. The price moves only with trades.", "Trade this market", "Trades from a second burner", "CREATOR RESULT", "of your 4 mUSDC deposit", "Buy YES", "Buy NO"],
         repricing: ["RE-PRICING", "Re-priced. Gap was", "Stop", "never in the last 10 minutes"],
         "repricing-30": ["RE-PRICING", "Stop", "never in the last 10 minutes"],

@@ -5,12 +5,12 @@ import { h } from "../dom.mjs";
 export const TOUR_KEY = "mercatrix.pmamm.tour.v1";
 
 export const STEPS = [
-  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Start with step 1 for free test funds, set a strike, then launch. Everything is Solana devnet test money." },
-  { id: "wallet", tab: "launch", target: "#step-wallet", title: "STEP 1, YOUR WALLET", text: "Click once for a free devnet wallet. No install. The sponsor sends test SOL and 5 test mUSDC." },
-  { id: "fair", tab: "launch", target: "#fair-card", ready: (el) => !el.querySelector(".px-empty"), title: "STEP 2, THE FAIR PRICE", text: "This is your market's starting price. It is the chance BTC ends above the strike, from recent volatility and the Coinbase and Kraken price." },
-  { id: "launch", tab: "launch", target: "#step-launch", title: "STEP 3, LAUNCH IT", text: "Launch, then watch the chart. Launch waits while price data is bad or stale. At the end it settles from both exchanges' 1-minute closes, holds if they disagree, and your burner signs." },
-  { id: "scan", tab: "scan", target: "#tab-scan", title: "MISPRICED MARKETS", text: "Live devnet pools priced far from our fair price. Trade buys the cheap side with test money." },
-  { id: "evidence", tab: "evidence", target: "#tab-evidence", title: "THE EVIDENCE", text: "The proof is a backtest, a simulation and a devnet run with three pools. It also shows where Mercatrix did not win." },
+  { id: "headline", tab: "launch", target: ".px-h1", title: "WHAT THIS IS", text: "Launch a BTC prediction market at a fair price and settle YES or NO from prices anyone can check. Start at step 1, pick a target price, then click Launch or Dry run. Solana devnet test money only." },
+  { id: "wallet", tab: "launch", target: "#step-wallet", title: "STEP 1, GET FREE DEVNET TEST FUNDS", text: "Click Get free devnet test funds for a temporary browser wallet. No install. We airdrop test SOL for fees and 5 mUSDC, free test dollars with no real value." },
+  { id: "fair", tab: "launch", target: "#step-market", title: "STEP 2, SET YOUR MARKET", text: "Pick a target BTC price, called the strike, plus length and deposit. The fair price is the chance BTC ends above that target, from Coinbase, Kraken and recent price swings." },
+  { id: "launch", tab: "launch", target: "#step-launch", title: "STEP 3, LAUNCH IT", text: "Click Launch, or Dry run to send nothing. Launch waits while price data is bad or stale. Coinbase and Kraken 1-minute closes decide YES or NO, or it holds if they disagree. Your browser wallet signs the result. It is not an oracle." },
+  { id: "scan", tab: "scan", target: ".px-rows", title: "MISPRICED MARKETS", text: "Open Solana devnet markets priced far from our fair price, past the uncertainty band and the 2% fee. Trade YES or Trade NO buys the cheap side with test money. Not tested on SOL or ETH." },
+  { id: "evidence", tab: "evidence", target: ".px-cards3", title: "EVIDENCE", text: "Tests on past BTC prices, simulations, and three devnet pools on one market, with test money. It also shows where Mercatrix did not win, and why re-pricing stays off by default." },
 ];
 
 let openNow = false;

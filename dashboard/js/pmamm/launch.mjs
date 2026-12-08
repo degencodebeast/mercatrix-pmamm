@@ -66,7 +66,7 @@ function walletCard(s, a, retry = false) {
     );
   }
   if (w.status === "error") {
-    const msg = w.error === "sponsor" ? ["Sponsor is empty or busy. Get devnet SOL at ", link("https://faucet.solana.com", "faucet.solana.com"), " and paste your address."]
+    const msg = w.error === "sponsor" ? ["The test-token airdrop is empty or busy. Get devnet SOL at ", link("https://faucet.solana.com", "faucet.solana.com"), " and paste your address."]
       : w.error === "faucet" ? [ERROR_COPY.faucet]
       : w.error === "topup" ? [ERROR_COPY.topup]
       : w.error === "busy" ? [ERROR_COPY.busy]
@@ -76,12 +76,12 @@ function walletCard(s, a, retry = false) {
     kids.push(h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance again"));
   } else if (w.status === "ready") {
     if (w.notice) kids.push(h("p", { class: "small", id: "wallet-topup-note" }, w.notice));
-    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} 0.05 devnet SOL from the Mercatrix sponsor pays the fees. 5 test mUSDC from the sponsor pays the deposit.`),
+    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} Mercatrix airdropped 0.05 devnet SOL for fees and 5 test mUSDC for your deposit.`),
       h("button", { class: "btn ghost", type: "button", id: "wallet-save", onclick: a.saveKey }, "Save wallet key"),
       retry ? h("button", { class: "btn ghost", type: "button", id: "wallet-btn", onclick: a.getWallet }, "Check balance and top up") : null);
   } else {
-    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} The Mercatrix sponsor sends 0.05 devnet SOL for fees and 5 test mUSDC for your pool.`),
-      h("button", { class: "btn primary", type: "button", id: "wallet-btn", disabled: w.status === "asking" || null, onclick: a.getWallet }, w.status === "asking" ? "Asking the sponsor…" : "Get free devnet test funds"));
+    kids.push(h("p", { class: "small" }, `${BURNER_NOTE} Mercatrix airdrops 0.05 devnet SOL for fees and 5 test mUSDC for your pool.`),
+      h("button", { class: "btn primary", type: "button", id: "wallet-btn", disabled: w.status === "asking" || null, onclick: a.getWallet }, w.status === "asking" ? "Asking for the airdrop…" : "Get free devnet test funds"));
   }
   return h("section", { class: "px-step-card", id: "step-wallet" }, ...kids);
 }
@@ -252,7 +252,7 @@ function poolCard(r) {
 
 function tradeErr(e) {
   if (e.kind === "slippage") return slippageMessage(e);
-  if (e.kind === "sponsor") return "The sponsor that funds the second burner is empty or busy. Try again later.";
+  if (e.kind === "sponsor") return "The airdrop that funds the second burner is empty or busy. Try again later.";
   return ERROR_COPY[e.kind] || ERROR_COPY.failed;
 }
 
