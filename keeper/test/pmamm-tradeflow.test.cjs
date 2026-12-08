@@ -33,7 +33,7 @@ function setup({ row = ROW, sponsorMusdc, faucetStatus = 200, balances = [{ lamp
       calls.journal = journal;
       return {
         balances: async () => balances[Math.min(b++, balances.length - 1)],
-        readPools: async () => [pools[Math.min(p++, pools.length - 1)]],
+        readPools: async () => { const x = pools[Math.min(p++, pools.length - 1)]; if (x instanceof Error) throw x; return [x]; },
         swap: async (args) => { calls.swap.push(args); return swap ? swap(args) : { signature: GOOD_SIG, status: "confirmed", sent: true }; },
       };
     },
@@ -272,4 +272,59 @@ test("a balance between 1 mUSDC and the suggested size caps the trade; under 1 m
   await low.run();
   assert.deepEqual(low.last().error, { kind: "faucet" });
   assert.equal(low.calls.swap.length, 0);
+});
+
+const row3 = (v) => ({ ...ROW, suggestedUsdc: { value: v } });
+
+test("an unknown trade at 3 mUSDC is resumed by a click with a different amount in a later minute", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal, { resume: "confirmed" });
+  const first = setup({ row: row3(3), balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  assert.equal(first.last().error.kind, "unknown");
+  const second = setup({ row: row3(2.8), balances: FUNDED, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.equal(fake.state.sends, 1);
+  assert.equal(second.calls.swap.length, 1);
+  assert.equal(second.calls.swap[0].intentId, first.calls.swap[0].intentId);
+  assert.equal(second.calls.swap[0].amountIn, 3_000_000);
+  assert.equal(second.last().status, "done");
+  assert.equal(second.last().done.usdc, 3);
+});
+
+test("a network error while resuming a pending swap is unknown with the prior signature, not rpc", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal);
+  const first = setup({ balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ balances: FUNDED, storage: first.storage, swap: async () => { throw new Error("socket hang up"); } });
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.deepEqual(second.last().error, { kind: "unknown", signature: "1".repeat(88) });
+});
+
+test("a pool read that fails after a confirmed swap still reports done with no after price", async () => {
+  const s = setup({ balances: FUNDED, pools: [POOL, POOL, new Error("rpc down")] });
+  await s.run();
+  assert.equal(s.last().status, "done");
+  assert.equal(s.last().done.after, null);
+  assert.equal(s.last().done.gapNow, null);
+  assert.ok(s.last().done.signature);
+  const { doneMessage } = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "trade.mjs")).href);
+  assert.match(doneMessage(s.last().done), /price updates on the next scan/);
+});
+
+test("a landed first trade that spent the balance resumes to its result instead of the faucet state", async () => {
+  let cur;
+  const fake = realishSwap(() => cur.calls.journal, { resume: "confirmed" });
+  const first = setup({ row: row3(3), balances: FUNDED, swap: fake.swap });
+  cur = first;
+  await first.run();
+  const second = setup({ row: row3(3), balances: [{ lamports: 50_000_000, usdc: 0 }], faucet: {}, storage: first.storage, swap: fake.swap });
+  cur = second;
+  await second.run({ nowMs: NEXT_BUCKET });
+  assert.equal(second.last().status, "done");
+  assert.equal(second.last().done.signature, "1".repeat(88));
 });

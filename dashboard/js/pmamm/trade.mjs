@@ -27,7 +27,9 @@ export function slippageMessage(e) {
 }
 
 export function doneMessage(d) {
-  return `Bought ${d.side} for ${usdc(d.usdc)}. Pool ${pct(d.before)} → ${pct(d.after)}. Gap to our fair price now ${(d.gapNow * 100).toFixed(1)} pts.`;
+  if (d.after === null || d.after === undefined) return `Bought ${d.side} for ${usdc(d.usdc)}. Pool price updates on the next scan.`;
+  const from = d.before === null || d.before === undefined ? "" : `${pct(d.before)} → `;
+  return `Bought ${d.side} for ${usdc(d.usdc)}. Pool ${from}${pct(d.after)}. Gap to our fair price now ${(d.gapNow * 100).toFixed(1)} pts.`;
 }
 
 export const ERROR_COPY = {

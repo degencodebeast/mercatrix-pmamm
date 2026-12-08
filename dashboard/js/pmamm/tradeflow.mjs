@@ -59,6 +59,28 @@ export async function runTrade({ row, nowMs, report, deps }) {
 
       at(2);
       let bal = await read(() => chain.balances());
+      const readPool = async () => {
+        const [pool] = await read(() => chain.readPools([row.pda]));
+        if (!pool) throw new TradeFail("failed");
+        return pool;
+      };
+      const settled = (before, amount, signature) => {
+        const after = readPool().then((p) => M.curve.price(p), () => null);
+        return after.then((a) => ({ side: row.side, usdc: amount / 1e6, before, after: a, gapNow: a === null ? null : Math.abs(a - row.fair.value), signature }));
+      };
+
+      const pending = journal.entries().filter((r) => UNRESOLVED.has(r.status) && r.burner === address && r.pda === row.pda && r.direction === direction);
+      for (const prior of pending) {
+        at(3);
+        const before = await readPool().then((p) => M.curve.price(p), () => null);
+        try {
+          const res = await chain.swap({ pda: row.pda, direction, amountIn: prior.amountIn, intentId: prior.id });
+          return await settled(before, prior.amountIn, res.signature);
+        } catch (e) {
+          if (!(e && e.name === "ChainError") || UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: (e && e.signature) || prior.signature });
+        }
+      }
+
       let sponsorRaw = 0;
       if (bal.lamports === 0) {
         const s = await post(fetchFn, `${origin}/api/sponsor`, { pubkey: address });
@@ -77,11 +99,6 @@ export async function runTrade({ row, nowMs, report, deps }) {
       amountIn = Math.min(amountIn, bal.usdc);
 
       at(3);
-      const readPool = async () => {
-        const [pool] = await read(() => chain.readPools([row.pda]));
-        if (!pool) throw new TradeFail("failed");
-        return pool;
-      };
       const quote = (pool, nowS) => M.curve.quoteSwap(pool, direction, amountIn, nowS);
       const clickS = Math.floor(nowMs / 1000);
       const pool0 = await readPool();
@@ -93,18 +110,6 @@ export async function runTrade({ row, nowMs, report, deps }) {
         const now = await readPool();
         return quote(now, clickS).out < minOut ? { poolNow: M.curve.price(now), quote: before } : null;
       };
-      const pending = journal.entries().filter((r) => UNRESOLVED.has(r.status) && r.burner === address && r.pda === row.pda && r.direction === direction && r.amountIn === amountIn);
-      for (const prior of pending) {
-        try {
-          const res = await chain.swap({ pda: row.pda, direction, amountIn, intentId: prior.id });
-          const after = M.curve.price(await readPool());
-          return { side: row.side, usdc: amountIn / 1e6, before, after, gapNow: Math.abs(after - row.fair.value), signature: res.signature };
-        } catch (e) {
-          if (e && e.name === "ChainError" && UNRESOLVED.has(e.status)) throw new TradeFail("unknown", { signature: e.signature });
-          if (!(e && e.name === "ChainError")) throw new TradeFail("rpc");
-        }
-      }
-
       const slipped = await moved();
       if (slipped) throw new TradeFail("slippage", slipped);
 
@@ -124,8 +129,7 @@ export async function runTrade({ row, nowMs, report, deps }) {
         if (slip) throw new TradeFail("slippage", slip);
         throw e && e.name === "ChainError" ? new TradeFail("failed") : new TradeFail("rpc");
       }
-      const after = M.curve.price(await readPool());
-      return { side: row.side, usdc: amountIn / 1e6, before, after, gapNow: Math.abs(after - row.fair.value), signature: res.signature };
+      return await settled(before, amountIn, res.signature);
     });
     report({ status: "done", step: 4, done });
   } catch (e) {
