@@ -4,7 +4,7 @@ import { link, num, source } from "./evidence-ui.mjs";
 import { solscanTx } from "./format.mjs";
 
 // URL of the always-on keeper's record.json (keeper/scripts/always-on-cycle.cjs). Empty until the keeper is deployed.
-export const ALWAYS_ON_URL = "";
+export const ALWAYS_ON_URL = "https://mercatrix-solana.169.58.102.224.sslip.io/record";
 
 const FRESH_MS = 2 * 3600_000;
 const SHOWN = 5;
@@ -60,7 +60,7 @@ export function alwaysOnBlock(rec, { url = ALWAYS_ON_URL, nowMs = Date.now(), fa
   return h("section", { class: "px-ao px-c", "aria-label": "Always-on keeper", "data-label": label, "data-state": m.live ? "live" : "stale" },
     head,
     h("p", { class: "px-ao-t" }, chip(label), " ",
-      num(t.created), ` hourly markets created, `, num(t.settledOnTime), ` settled on time, `, num(t.held), " held", t.skipped > 0 ? `, ${t.skipped} skipped` : ""),
+      num(t.created), t.created === 1 ? " hourly market created, " : " hourly markets created, ", num(t.settledOnTime), ` settled on time, `, num(t.held), " held", t.skipped > 0 ? `, ${t.skipped} skipped` : ""),
     h("p", { class: "small px-ao-u" }, `last updated ${m.updated}`, m.live ? "" : `, ${m.age} ago`),
     m.markets.length ? h("ul", { class: "px-ao-list" }, m.markets.map(marketRow)) : h("p", { class: "px-empty", role: "status" }, "No markets yet. The first one is created on the next hour."),
     source("Source: the keeper's record.json, written once an hour by a keeper with keeping off. A market counts as on time when the keeper's recorded resolve time is within 10 minutes after it ends."));

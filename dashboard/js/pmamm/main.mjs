@@ -21,7 +21,7 @@ const STATE_FILE = fixturePath(q.get("state"), location);
 const FIXTURE = SCAN_FILE !== null || STATE_FILE !== null;
 const SCAN_URL = SCAN_FILE || "/api/scan";
 const STATE_URL = STATE_FILE || "/data/last-run.json";
-const AO_URL = fixturePath(q.get("ao"), location) || ALWAYS_ON_URL;
+const AO_URL = fixturePath(q.get("ao"), location) || (FIXTURE ? "" : ALWAYS_ON_URL);
 let fixedNow = LOCAL && q.get("now") ? Date.parse(q.get("now")) || Number(q.get("now")) || null : null;
 const clock = () => (fixedNow !== null ? fixedNow : Date.now());
 const POLL_MS = 15_000;
