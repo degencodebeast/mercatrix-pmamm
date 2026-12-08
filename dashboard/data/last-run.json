@@ -214,6 +214,11 @@
         "value": 0,
         "label": "Live"
       },
+      "holdsInFaultWindow": {
+        "value": 55,
+        "label": "Devnet",
+        "source": "keeper/runs/evidence/a6r2-20261208T0948/live.log, 55 'Sources disagree' lines"
+      },
       "staleSources": [],
       "breaker": false,
       "reason": null,

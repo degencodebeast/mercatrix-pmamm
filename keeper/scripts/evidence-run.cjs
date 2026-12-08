@@ -3,6 +3,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { writeAtomic } = require("../src/node/files.cjs");
 const { openChains, runFolderStore, realClock } = require("../src/node/host.cjs");
 const { createRun } = require("../src/run.cjs");
 const { walletAudit } = require("../src/node/walletdelta.cjs");
@@ -52,7 +53,7 @@ async function runWithBudget(config, { runDir, hooks }) {
     const budgeted = withBudget(chain, {
       capRaw: KEEPER_BUDGET_USDC * 1e6, log: say,
       load: () => (fs.existsSync(budgetFile) ? JSON.parse(fs.readFileSync(budgetFile, "utf8")) : null),
-      save: (spent) => fs.writeFileSync(budgetFile, JSON.stringify(spent)),
+      save: (spent) => writeAtomic(budgetFile, JSON.stringify(spent)),
     });
     const run = createRun(config, {
       clock: realClock, feed: liveFeed({ asset: config.asset ?? "BTC" }), chain: budgeted, chains, hooks, log: (e) => say(e),

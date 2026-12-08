@@ -66,7 +66,7 @@ function holds(m) {
 function controlsBlock(c) {
   return h("div", { class: "px-block" }, h("h3", {}, "Controls"),
     h("p", {}, h("b", {}, c.status), `: ${c.reason} Keeping is ${c.keep}.`),
-    h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))));
+    h("div", { class: "px-parts" }, c.limits.map(([t, m]) => metric(t, m))), c.note ? h("p", { class: "small px-source" }, c.note) : null);
 }
 
 function settlementBlock(s) {

@@ -138,3 +138,15 @@ test("the page text avoids the words the copy rules forbid", async () => {
   for (const t of texts) assert.doesNotMatch(t, /profit|break-even|breakeven|\bfirst\b|markout|oracle|beats seeding|keeping beats/i, t.slice(0, 60));
   assert.doesNotMatch(texts.join(" "), /Deribit/i);
 });
+
+test("a run that reports holds never shows a 0 holds stat in Controls", async () => {
+  const m = await model();
+  const run = data("last-run.json");
+  const stats = m.devnetModel(run, m.LAST_RUN, data("run1.json")).controls.limits.filter(([t]) => /holds/i.test(t));
+  assert.equal(stats.length, 1);
+  assert.equal(stats[0][1].text, "55");
+  assert.equal(stats[0][1].label, "Devnet");
+  const bare = structuredClone(run);
+  delete bare.controls.stale.holdsInFaultWindow;
+  assert.deepEqual(m.devnetModel(bare, m.LAST_RUN, data("run1.json")).controls.limits.filter(([t]) => /holds/i.test(t)), []);
+});
