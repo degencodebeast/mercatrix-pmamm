@@ -54,3 +54,19 @@ test("the final creator result says Up for a gain and keeps the loss wording for
   assert.doesNotMatch(card(4.949999), /4\.95 of your/);
   assert.match(card(-0.31), /0\.31 of your 4 mUSDC deposit\./);
 });
+
+test("with keep on, the deposit box shows the clamped value and a cap note", async () => {
+  const v = await view();
+  const base = v.fixtureSnapshot("wallet", NOW);
+  const form = { strike: 97425, minutes: 30, deposit: 3, keep: true, limits: { maxTrade: 1, maxLoss: 2, minEdge: 0.01 } };
+  const s = { ...base, form, preview: { ok: true, F: 0.42, u: 0.03, mid: 97395, spots: [], endMs: NOW + 1_800_000 }, maxDeposit: 5 };
+  const input = { value: "5" };
+  const calls = [];
+  const acts = new Proxy({}, { get: (_, k) => (...a) => calls.push([k, ...a]) });
+  const root = v.renderLaunch(s, acts);
+  v.find(root, "f-deposit").listeners.change({ target: input });
+  assert.equal(input.value, 3);
+  assert.deepEqual(calls.find((c) => c[0] === "setForm"), ["setForm", { deposit: "5" }]);
+  const after = v.renderLaunch(s, acts);
+  assert.match(v.textOf(v.find(after, "deposit-cap")), /Capped at 3 mUSDC while keeping is on\./);
+});
