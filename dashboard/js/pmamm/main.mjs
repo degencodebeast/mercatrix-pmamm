@@ -1,7 +1,8 @@
 import { h } from "../dom.mjs";
 import { prepareScan } from "./scan.mjs";
 import { renderScan } from "./scanview.mjs";
-import { renderLaunch } from "./placeholders.mjs";
+import { renderLaunch } from "./launch.mjs";
+import { createLaunch, RECORD_KEY } from "./launchrun.mjs";
 import { renderEvidence } from "./evidence.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 import { runTrade } from "./tradeflow.mjs";
@@ -29,9 +30,9 @@ const HEADLINES = {
   evidence: "Backtest, simulation and a three-pool devnet run. Each number names its file.",
 };
 
-const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
+const app = { launchFix: null, tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), outcome: "done" };
 let draws = 0;
-if (FIXTURE) window.mxFixture = { get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
+if (FIXTURE) window.mxFixture = { setLaunch(kind) { import("./launchfixtures.mjs").then((m) => { app.launchFix = kind ? m.fixtureSnapshot(kind, clock()) : null; draw(); }); }, get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setOutcome(v) { app.outcome = v; }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
 const root = document.getElementById("app");
 
@@ -48,6 +49,7 @@ function header() {
 
 function selectTab(id, focus = false) {
   app.tab = id;
+  if (id === "launch") ensureLaunch();
   history.replaceState(null, "", `#${id}`);
   draw();
   if (focus) document.getElementById(`tab-${id}`)?.focus();
@@ -68,7 +70,7 @@ function tabs() {
 }
 
 function panel() {
-  if (app.tab === "launch") return renderLaunch(app.state);
+  if (app.tab === "launch") return launchPanel();
   if (app.tab === "evidence") return renderEvidence(app.state, STATE_FILE ? `${STATE_FILE.split("?")[0]} (recorded fixture)` : undefined);
   if (!app.scan) return h("p", { class: "px-empty", role: "status" }, app.scanError ? "The scanner did not answer. Trying again in 15 s." : "Loading the scan…");
   const model = prepareScan(app.scan, { nowMs: clock(), sponsorEmpty: app.sponsorEmpty });
@@ -77,6 +79,41 @@ function panel() {
     onToggle: () => { app.expanded = !app.expanded; draw(); },
     onTrade: startTrade, onRetry: (pda) => { app.trades.delete(pda); draw(); },
   });
+}
+
+let launch = null;
+const loading = () => h("p", { class: "px-empty", role: "status" }, "Loading the launch tools…");
+const launchActions = {
+  getWallet: () => launch?.getWallet(),
+  launch: () => launch?.start(),
+  dry: () => launch?.start({ dry: true }),
+  stop: () => launch?.stop(),
+  reset: () => launch?.reset(),
+  setForm: (p) => launch?.setForm(p),
+  copy: (t) => navigator.clipboard?.writeText(t).catch(() => {}),
+  saveKey: () => {
+    const kp = window.Mercatrix.loadOrCreateBurner(localStorage);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(Array.from(kp.secretKey))], { type: "application/json" }));
+    a.download = "mercatrix-devnet-burner.json";
+    a.click();
+  },
+};
+const fixtureActions = { ...launchActions, getWallet() {}, launch() {}, dry() {}, stop() {}, reset() {}, setForm() {} };
+async function ensureLaunch() {
+  if (FIXTURE || launch) return;
+  try {
+    const M = await loadBundle();
+    launch = createLaunch({ M, storage: localStorage, fetchFn: (...a) => fetch(...a), origin: location.origin, onChange: draw });
+    launch.load();
+    launch.refreshFair();
+    launch.tick();
+  } catch { launch = null; }
+}
+function launchPanel() {
+  if (FIXTURE) return app.launchFix ? renderLaunch(app.launchFix, fixtureActions) : h("p", { class: "px-empty" }, "Choose a launch state.");
+  if (!launch) { ensureLaunch(); return loading(); }
+  return renderLaunch(launch.snapshot(), launchActions);
 }
 
 let bundle = null;
@@ -125,6 +162,7 @@ function draw() {
     h("main", { class: "wrap" }, h("h1", { class: "px-h1" }, HEADLINES[app.tab]), tabs(), h("div", { id: `panel-${app.tab}`, class: "px-panel", role: "tabpanel", "aria-labelledby": `tab-${app.tab}` }, panel()),
       h("footer", { class: "site" }, h("span", {}, "Built on Solana devnet · pm-AMM pools · test money"))));
   if (next.innerHTML === shown) return;
+  if (document.activeElement && document.activeElement.tagName === "INPUT" && root.contains(document.activeElement)) return;
   shown = next.innerHTML;
   draws++;
   const y = window.scrollY;
@@ -154,4 +192,10 @@ draw();
 await Promise.all([pollScan(), loadState()]);
 document.documentElement.setAttribute("data-ready", "1");
 if (!FIXTURE) setInterval(pollScan, POLL_MS);
+if (!FIXTURE) {
+  if (localStorage.getItem(RECORD_KEY) || app.tab === "launch") ensureLaunch();
+  setInterval(() => { launch?.tick(); }, REDRAW_MS);
+  setInterval(() => { if (launch && app.tab === "launch") launch.refreshFair(); }, POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) launch?.tick(); });
+}
 setInterval(draw, REDRAW_MS);

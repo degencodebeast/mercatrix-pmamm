@@ -1,0 +1,45 @@
+// Recorded launch-tab snapshots for the driver. Same shape as createLaunch().snapshot().
+import { runKind } from "./launchrun.mjs";
+
+const SIG = (c) => c.repeat(88);
+const PDA = "4kqTWoXz1111111111111111111111111111111WoXz";
+const ADDR = "5hTrVz4cExampleAddress11111111111111111111";
+
+export function fixtureSnapshot(kind, nowMs) {
+  const endTs = Math.floor(nowMs / 1000) + 420;
+  const spots = [{ source: "coinbase", price: 97392.1, atMs: nowMs - 2000 }, { source: "kraken", price: 97398.7, atMs: nowMs - 1000 }];
+  const fair = { F: 0.42, u: 0.033, sigma: 0.412, spots, atMs: nowMs, ok: true, reason: null };
+  const wallet = { status: "ready", address: ADDR, lamports: 50_000_000, usdc: 5_000_000, error: null };
+  const form = { strike: 97425, minutes: 7, deposit: 4, keep: false, limits: { maxTrade: 1, maxLoss: 2, minEdge: 0.01 } };
+  const preview = { ok: true, ...fair, mid: 97395.4, endMs: endTs * 1000 };
+  const base = {
+    v: 1, runId: "3f9a01c2", phase: "running", mode: "live", keep: false, form, startMs: nowMs - 60_000, plannedEndMs: endTs * 1000, endTs, strike: 97425, deposit: 4,
+    name: "BTC above 97,425 at 14:07Z", seedBps: 4200, question: "BTC above $97,425 at 14:07 UTC?", fair, sigmaAtOpen: 0.4,
+    controls: { mode: "live", limits: { maxTrade: 1e6, maxLoss: 2e6, minEdge: 0.01 }, status: "Running", statusReason: "Running.", since: nowMs },
+    actions: [], trades: [], pda: PDA, createSignature: SIG("a"), poolPrice: 0.42, holdings: { usdc: 0, yes: 0, no: 0 }, settlement: null, resolveSignature: null, claimSignatures: null,
+    creatorResult: null, error: null, fails: 0,
+    lastAction: { at: new Date(nowMs).toISOString(), kind: "Launch", reason: "Launched at the fair price, 42.0%, with 4 mUSDC. Re-pricing is off, so the price moves only with trades. Settles at 14:07 UTC.", signature: SIG("a") },
+  };
+  const live = (o) => ({ ...base, ...o });
+  const closes = { coinbase: { close: 97431.8, low: 97420, high: 97440, url: "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", startMs: nowMs }, kraken: { close: 97434.6, low: 97420, high: 97440, url: "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1", startMs: nowMs } };
+  const stateOf = {
+    setup: () => ({ wallet: { status: "none", address: null, lamports: null, usdc: null, error: null }, run: null }),
+    wallet: () => ({ wallet, run: null }),
+    "sponsor-error": () => ({ wallet: { status: "error", address: ADDR, lamports: 0, usdc: 0, error: "sponsor" }, run: null }),
+    launched: () => ({ wallet, run: live({}) }),
+    repricing: () => ({ wallet, run: live({ keep: true, form: { ...form, keep: true }, poolPrice: 0.459, trades: [{ at: new Date(nowMs).toISOString(), side: "YES", direction: "usdcToYes", usdcIn: 0.4, priceBefore: 0.42, priceAfter: 0.459, signature: SIG("b") }], lastAction: { at: new Date(nowMs).toISOString(), kind: "Trade", reason: "Re-price: the gap was 4.1 pts, above your 1.0-pt min edge, so it moved the pool from 42.0% to 45.9%.", signature: SIG("b") } }) }),
+    hold: () => ({ wallet, run: live({ keep: true, form: { ...form, keep: true }, controls: { ...base.controls, status: "Holding", statusReason: "Holding: Stale price: kraken is 14 s old." }, lastAction: { at: new Date(nowMs).toISOString(), kind: "Hold", reason: "Hold: Kraken price is 14 s old (limit 10 s). No re-pricing until it is fresh.", signature: null } }) }),
+    dryrun: () => ({ wallet: { ...wallet, status: "none" }, run: live({ phase: "dry", mode: "dry-run", keep: true, pda: null, createSignature: null, controls: { ...base.controls, mode: "dry-run" }, lastAction: { at: new Date(nowMs).toISOString(), kind: "Dry run: Skip", reason: "6.0 minutes left (no re-price in the last 10 minutes).", signature: null } }) }),
+    stopped: () => ({ wallet, run: live({ keep: true, form: { ...form, keep: true }, controls: { ...base.controls, status: "Stopped by creator", statusReason: "Stopped by creator." }, lastAction: { at: new Date(nowMs).toISOString(), kind: "Skip", reason: "Re-pricing stopped by you. The market stays open. Settlement still runs.", signature: null } }) }),
+    losslimit: () => ({ wallet, run: live({ keep: true, form: { ...form, keep: true }, controls: { ...base.controls, status: "Loss limit reached", statusReason: "Loss limit reached." }, lastAction: { at: new Date(nowMs).toISOString(), kind: "Skip", reason: "Loss limit reached: the creator is down 2.1 mUSDC, limit 2. Re-pricing stopped automatically.", signature: null } }) }),
+    settled: () => ({ wallet, run: live({ phase: "done", poolPrice: 0.51, endTs: Math.floor(nowMs / 1000) - 30, settlement: { status: "resolved", outcome: "YES", mean: 97433.2, diff: 0.00003, closes, startMs: nowMs - 120_000, attempts: 1 }, resolveSignature: SIG("c"), claimSignatures: [SIG("d"), SIG("e")], creatorResult: -0.31 }) }),
+    "settled-held": () => ({ wallet, run: live({ phase: "held", endTs: Math.floor(nowMs / 1000) - 120, settlement: { status: "held", outcome: null, closes: { ...closes, kraken: { ...closes.kraken, close: 97640.1 } }, startMs: nowMs - 180_000, attempts: 2, heldReason: "Held: sources disagree. The 1-minute closes were $97,431.80 on Coinbase and $97,640.10 on Kraken, 0.21% apart. The limit is 0.2%, so the market is not resolved." } }) }),
+    settling: () => ({ wallet, run: live({ phase: "settling", endTs: Math.floor(nowMs / 1000) - 10, settlement: { status: "pending", attempts: 0, nextTryMs: nowMs + 5000, closes: null } }) }),
+    failed: () => ({ wallet, run: live({ phase: "failed", pda: null, createSignature: null, error: "sol" }) }),
+  }[kind]();
+  const out = { wallet: stateOf.wallet, form, preview, run: null, nowMs, minutesFloor: 7, maxDeposit: 4, ...stateOf };
+  if (out.run) { out.run = { ...out.run, kind: runKind(out.run), secondsLeft: Math.max(0, out.run.endTs - Math.floor(nowMs / 1000)) }; if (out.run.keep) out.form = { ...form, keep: true }; }
+  return out;
+}
+
+export const FIXTURE_KINDS = ["setup", "wallet", "sponsor-error", "launched", "repricing", "hold", "dryrun", "stopped", "losslimit", "settling", "settled", "settled-held", "failed"];
