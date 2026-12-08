@@ -21,3 +21,28 @@ Choices made where the packet did not specify a detail. Each got the simplest op
    test requires; nothing resolves before its minute has passed.
 6. **Task 2, Kraken `result` key**: the response key is the pair name plus `last`. Choice: use
    the first key that is not `last`.
+
+## Packet 2
+
+1. **Task 1, "On start, if status.json exists, load it"**: `start()` begins scheduling and
+   would make the restart test wait on a live run. Choice: load in `createSupervisor`,
+   so `status()` shows the kept record before any `start()`; the CLI behavior is
+   identical (it calls `createSupervisor` then `start`).
+2. **Task 1, a run killed at `timeoutMs`**: the packet says "counts a timeout" only.
+   Choice: `timeouts` grows and `failures` does not, but the run still counts as failed
+   for `consecutiveFailures` and the 3-retry rule; a run killed by `stop()` touches no
+   counter at all (the public record stays as it was).
+3. **Task 1, the CLI needs task 2's server**: requiring `server.cjs` at module load would
+   make the exit-2 test fail at the task-1 commit (the require throws before the env
+   check can run). Choice: the CLI validates `KEEPER_CMD` first and requires
+   `./server.cjs` only after, so a missing or malformed `KEEPER_CMD` exits 2 whether or
+   not `server.cjs` exists yet.
+4. **Task 2, "no run for `<n>` min"**: `n` is unspecified. Choice: `Math.floor` of the
+   minutes since `lastRunAt`, or since `startedAt` when no run has finished yet.
+5. **Task 1 tests, driving the schedule without real hours**: `node:test` mock timers are
+   a Node built-in (no install) but behave differently from the docs I had in mind: on
+   this Node (v24.13.1) the method is `reset()` (`disable()` does not exist), `apis`
+   rejects `clearTimeout`, and a fixed poll-iteration budget expires in ~11 ms, before a
+   real child finishes. Choice: a 10 s real-time `waitUntil`, and `stop()` before
+   `reset()` in every `finally` (a live supervisor after `reset()` arms a REAL
+   18_000_000 ms timer and hangs the test runner).

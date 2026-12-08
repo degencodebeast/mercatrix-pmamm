@@ -71,3 +71,103 @@ only to mirror the disagreement formula.
   `ℹ duration_ms 71.6875`.
 - `git status --short`: clean (empty after this commit).
 - Stopping after task 3, as instructed.
+
+# Packet 2 (8 Dec, before 11:30Z)
+
+Same worktree and branch as packet 1. Tests written first for every task (red, then
+green). No file imports `keeper/`; the supervisor only spawns a command.
+
+## Task 0: narrow the FIRST rule
+
+Red first: the new claim-shapes test failed as
+`AssertionError: expected one finding for: A world's first for prediction markets.`
+(the old rule had no "world's first" shape, and it flagged plain "the first ..." uses).
+The FIRST test in `tools/check-claims.cjs` now fires only on claim shapes
+(case-insensitive; the checker lowercases every line): "first to", "first-ever" or
+"first ever", "first of its kind", "world's first" or "world first", and "the first"
+followed later on the same line by "on solana", "on devnet", "on pm-amm" or "in the
+hackathon". The packet's four flagged and three plain lines are pinned in the test, and
+every packet-1 test is kept. Commit: `0ceb412`. Tests: 26 pass, 0 fail.
+
+## Task 1: hourly supervisor (`ops/always-on/supervisor.cjs`)
+
+Red first: `Error: Cannot find module '../supervisor.cjs'`.
+- `createSupervisor` runs one child at a time (a tick during a run is skipped and
+  counted); the last stdout line is parsed as the cycle JSON and added to running
+  totals, any other last line keeps the totals and sets `lastSummary` to null; stdout is
+  kept only as an 8 KB tail and stderr only as the last 5 lines cut to 200 characters
+  in `lastErrorTail`; no environment value is ever written to the record; `status.json`
+  is written atomically (tmp, rename) with the packet's exact shape; a restart keeps
+  `runs`, `failures` and `totals`, a corrupt file is renamed `status.json.bad-<ms>` with
+  one log line; `stop()` and CLI SIGTERM/SIGINT stop scheduling, SIGTERM the child,
+  wait up to 30 s, write the record, resolve. A timeout kills with SIGTERM, then SIGKILL
+  after 10 s. CLI env: `KEEPER_CMD` (JSON array of strings, else exit 2), `INTERVAL_S`
+  3600, `RETRY_S` 300, `STATE_DIR` `/data`, `PORT` 8080; the first run starts at once.
+- Red-phase corrections, all in the test harness, none in the implementation: my
+  pinned-shape test wrongly listed the totals keys at top level (the spec nests them);
+  on this Node the mock-timer method is `reset()` (`disable()` does not exist) and
+  `apis` rejects `clearTimeout`; a fixed 500-iteration poll budget expired in ~11 ms,
+  before a real child finished (`AssertionError: timed out waiting for the first run`)
+  — now a 10 s real-time budget; and on failure the `finally` must `stop()` BEFORE
+  `mock.timers.reset()`, else the loop later arms a REAL 18_000_000 ms timer and hangs
+  the runner (`Promise resolution is still pending but the event loop has already
+  resolved`). A plain-node trace run of the retry schedule proved the implementation
+  correct before those harness fixes.
+- Tests: 12, covering the packet's eight (totals add up across runs; exit 1 counts a
+  failure with the retry delay and a later success resets it, driven through 3 retries
+  then the full interval with mock timers; a hang killed at `timeoutMs` counts a
+  timeout; a second `runOnce()` while active is skipped; restart keeps the record, a
+  corrupt file is renamed; missing `KEEPER_CMD` exits 2 by real spawn; `stop()` SIGTERMs
+  a running child and resolves; the error tail holds at most 5 lines of at most 200
+  characters) plus the non-JSON last line, the pinned shape and the atomic write.
+- Commit: `2f46fd2`. Tests: 50 pass, 0 fail across both packets' files.
+
+## Task 2: status server (`ops/always-on/server.cjs`)
+
+Red first: `Error: Cannot find module '../server.cjs'`. Pure
+`handle({ method, path }, { status, nowMs, intervalMs })` plus a thin
+`listen({ port, getStatus, now, intervalMs })`: `GET /health` is 200 `{"ok":true}` while
+the last run (or, before any run, the start) is within `2 * intervalMs`, else 503
+`{"ok":false,"reason":"no run for <n> min"}`; `GET /status` is 200 with the status JSON
+plus `stale` by the same rule; every response carries `Content-Type: application/json`,
+`Cache-Control: no-store`, `Access-Control-Allow-Origin: *`; other paths 404; other
+methods 405 with `Allow: GET`. Tests: 9 through `handle` (fresh, before-first-run, both
+too-old cases with the exact reason string, the 404 set, the 405 set including HEAD,
+the header set on every response) plus one real `listen` on port 0 with fetches to
+`/status`, `/health` and `/nope`, closed in a finally.
+- Commit: `a8fc017`. Tests: 59 pass, 0 fail.
+
+## Task 3: container and run notes
+
+Red first: `Error: ENOENT: no such file or directory, open '.../ops/always-on/Dockerfile'`
+plus every required `.dockerignore` pattern missing.
+- `ops/always-on/Dockerfile`: `node:24-alpine`, `WORKDIR /app`, only
+  `keeper/package.json` + `keeper/package-lock.json` copied and `npm ci --omit=dev` run
+  in `keeper/` before `keeper/` and `ops/always-on/` are copied, `/data` created and
+  chowned so the `node` user can write the record, `USER node`, `VOLUME /data`,
+  `EXPOSE 8080`, `HEALTHCHECK` with `node -e` and
+  `fetch('http://127.0.0.1:8080/health')` exiting 1 on non-200,
+  `CMD ["node", "ops/always-on/supervisor.cjs"]`. No `ENV` line at all, so none can hold
+  a key or secret.
+- `.dockerignore` (worktree root): the packet's 13 patterns, plus the pre-existing
+  lines and `ops/always-on/test` so fixtures and scratch state stay out of the image.
+- `ops/always-on/README.md` (48 lines): what it is, the `KEEPER_CMD` contract with the
+  `ok.cjs` stand-in, the local try-out line, the Coolify steps for the builder (a new
+  project, 256 MB / 0.5 CPU, a persistent volume on `/data`, port 8080, `RPC_URL` as a
+  secret and `KEEPER_KEY_PATH` a new devnet-only key), and the line that nothing here
+  deploys itself.
+- Smoke, local only: the real CLI with
+  `KEEPER_CMD='["node","ops/always-on/test/fixtures/ok.cjs"]'` served `/status` with the
+  cycle totals and `stale:false`, `/health` `{"ok":true}`, 404 on `/nope`, and exited 0
+  on SIGTERM.
+- Commit: this commit.
+
+## Packet 2 SUMMARY
+
+- Commits on `opencode/addons`: `0ceb412` (task 0), `2f46fd2` (task 1), `a8fc017`
+  (task 2), this commit (task 3).
+- Final test run, the packet's command
+  `node --test 'tools/test/*.test.cjs' 'ops/always-on/test/*.test.cjs'`:
+  `ℹ tests 61`, `ℹ pass 61`, `ℹ fail 0` (summary line `ℹ duration_ms 1745.693875`).
+- `git status --short`: empty after this commit.
+- Stopping after task 3, as instructed. No push, no deploy, nothing imports `keeper/`.
