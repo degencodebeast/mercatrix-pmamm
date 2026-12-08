@@ -1,5 +1,6 @@
 "use strict";
 const FALLBACK_URL = "https://api.devnet.solana.com";
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 function loadCfg(env) {
   const raw = (env.RPC_URL || "").trim();
@@ -35,4 +36,25 @@ async function post(fetchFn, url, headers, body, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-module.exports = { FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };
+// Resolves true for devnet, false for any other chain, and throws when no node answers. Only a true answer is cached.
+function createDevnetCheck(fetchFn, targets, timeoutMs) {
+  let verified = false;
+  return async function isDevnet() {
+    if (verified) return true;
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash", params: [] });
+    for (const t of targets) {
+      if (!t) continue;
+      const r = await post(fetchFn, t.url, t.headers, body, timeoutMs);
+      if (r.status !== 200) continue;
+      let hash;
+      try { hash = JSON.parse(r.text).result; } catch { continue; }
+      if (typeof hash !== "string") continue;
+      if (hash !== DEVNET_GENESIS) return false;
+      verified = true;
+      return true;
+    }
+    throw new Error("genesis unavailable");
+  };
+}
+
+module.exports = { DEVNET_GENESIS, createDevnetCheck, FALLBACK_URL, loadCfg, upstream, post, RETRY_STATUS };

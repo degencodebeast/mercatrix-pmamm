@@ -1,6 +1,6 @@
 "use strict";
 const { createLimiter } = require("./_lib/limit.cjs");
-const { FALLBACK_URL, loadCfg, upstream, post } = require("./_lib/upstream.cjs");
+const { FALLBACK_URL, createDevnetCheck, loadCfg, upstream, post } = require("./_lib/upstream.cjs");
 const { send, clientIp, readBody } = require("./_lib/http.cjs");
 const { b58decode, b58encode, parsePubkey, loadSecret, transferTx } = require("./_lib/solana.cjs");
 
@@ -20,6 +20,7 @@ const ERR = {
   bad: [400, "bad request"],
   funded: [409, "already funded"],
   cap: [429, "hourly limit reached"],
+  network: [503, "wrong network"],
   empty: [503, "sponsor empty"],
   unavailable: [503, "sponsor unavailable"],
   upstream: [502, "rpc unavailable"],
@@ -39,6 +40,7 @@ function createSponsorHandler(opts = {}) {
   const now = opts.now || Date.now;
   const allow = createLimiter({ max: opts.max || 5, windowMs: opts.windowMs || 60000, now });
   const pub = { url: FALLBACK_URL, headers: { "content-type": "application/json" } };
+  const isDevnet = createDevnetCheck(fetchFn, [up, pub], timeoutMs);
   const inflight = new Set();
   const funded = new Map();
   let pending = 0;
@@ -81,6 +83,9 @@ function createSponsorHandler(opts = {}) {
 
   async function drip(addr, to) {
     if (recentlyFunded(addr)) throw new Refuse("funded");
+    let devnet;
+    try { devnet = await isDevnet(); } catch { throw new Refuse("upstream"); }
+    if (!devnet) throw new Refuse("network");
     const [bal, own] = await Promise.all([balance(addr), sigs(addr, 1)]);
     if (bal > 0 || own.length > 0) throw new Refuse("funded");
     const [sponsorBal, recent] = await Promise.all([balance(signer.address), sigs(signer.address, LOOKBACK)]);
