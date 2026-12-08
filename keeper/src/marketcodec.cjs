@@ -47,6 +47,7 @@ function decodeMarket(bytes) {
   return {
     authority: key("authority"),
     marketId: view.getBigUint64(OFFSET.market_id, true).toString(),
+    collateralMint: key("collateral_mint"),
     startTs: Number(view.getBigInt64(OFFSET.start_ts, true)),
     endTs: Number(view.getBigInt64(OFFSET.end_ts, true)),
     lZero: i80f48(view, OFFSET.l_zero),

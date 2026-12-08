@@ -13,6 +13,7 @@ const TESTED_LEFT_S = [30 * 60, 120 * 60];
 const VOL_PRIOR = { BTC: 0.5, SOL: 0.75, ETH: 0.65 };
 const VOL_HALF_LIFE_S = 3600;
 const VOL_FLOOR = 0.05;
+const DEVNET_MUSDC = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
 const NO_GROUP = "11111111111111111111111111111111";
 
 const metric = (value, label) => ({ value, label });
@@ -66,6 +67,7 @@ function scanRows({ markets, feed, nowMs }) {
 }
 
 function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
+  if (!(m.reserveYes > 0 && m.reserveNo > 0 && m.lZero > 0)) return null;
   try {
     const pool = { reserveYes: m.reserveYes, reserveNo: m.reserveNo, lZero: m.lZero, endTs: m.endTs, lastAccrualTs: m.lastAccrualTs, resolved: m.resolved, winningSide: m.winningSide };
     const poolPrice = price(pool);
@@ -74,7 +76,7 @@ function priceMarket(m, { asset, strike }, f, check, nowMs, nowS) {
     if (!(Math.abs(gap) > u + FEE)) return { flagged: false };
     const sized = sizeTo(pool, (poolPrice + F) / 2, MAX_SIZE_RAW, nowS);
     const secondsLeft = m.endTs - nowS;
-    const blocked = secondsLeft < MIN_TRADE_LEFT_S ? `Under ${MIN_TRADE_LEFT_S} s left.` : check.ok ? null : check.reason;
+    const blocked = m.collateralMint !== DEVNET_MUSDC ? "Other collateral" : secondsLeft < MIN_TRADE_LEFT_S ? `Under ${MIN_TRADE_LEFT_S} s left.` : check.ok ? null : check.reason;
     const side = gap > 0 ? "NO" : "YES";
     const suggested = sized.amountIn / USDC;
     return {
