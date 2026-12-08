@@ -1,5 +1,3 @@
-// Tabs 2 and 3 until B6 (launch) and B7 (evidence) fill them. They read a mercatrix.state/1 file and show
-// each number with the label that file gives it.
 import { h } from "../dom.mjs";
 import { pct } from "./format.mjs";
 

@@ -1,13 +1,5 @@
 #!/usr/bin/env node
 "use strict";
-// Verify driver for the pm-AMM page. Serves dashboard/, opens it in headless Chromium (Playwright from keeper/),
-// saves one screenshot per tab and state, checks labels, runs check:secrets.
-//
-//   node .claude/skills/verify/drive.cjs fixture [--out logs/verify] [--port 8101]
-//   node .claude/skills/verify/drive.cjs devnet --env <path to keeper/.env> [--out logs/verify] [--port 8102]
-//
-// fixture: recorded files only, no network. devnet: the real /api/scan (read-only; no key leaves the process).
-// Exit 0 only if every check passes.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -37,7 +29,6 @@ const NOW = new Date(Date.parse(base.scannedAt) + 4000).toISOString();
 const nowS = Math.floor(Date.parse(NOW) / 1000);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-// Scan variants: the page's own states, made from the recorded scan.
 const VARIANTS = {
   list: (b) => b,
   stale: (b) => { b.feed.stale = true; for (const s of b.feed.spot) if (s.source === "kraken") s.ageS = 19; return b; },
@@ -80,7 +71,6 @@ function makeServer() {
   });
 }
 
-// Every [data-num] must sit in a [data-label] cell that shows the same label as a chip.
 async function labelCheck(page, name) {
   const bad = await page.evaluate((labels) => {
     const out = [];
@@ -108,7 +98,6 @@ async function main() {
     const page = await browser.newPage({ viewport });
     if (quiet) { await page.goto(`${origin}/pmamm.html${query}${hash}`); await page.waitForSelector("html[data-ready]", { timeout: 30000 }); return page; }
     page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 200)));
-    // dashboard/data/last-run.json does not exist until the evidence run (A6) writes it: that 404 is expected in devnet mode.
     let lastRun404 = false;
     page.on("response", (r) => { if (r.status() === 404 && r.url().endsWith("/data/last-run.json")) lastRun404 = true; });
     page.on("console", (m) => { if (m.type() === "error" && !(lastRun404 && /404/.test(m.text()))) errors.push(m.text().slice(0, 200)); });
@@ -136,14 +125,12 @@ async function main() {
       check("unparsed note names what the other markets are", /other open markets? (is|are) not (a )?BTC, SOL or ETH above-strike markets?/.test(txt0) && !txt0.includes("could not be read"));
       check("last trade age is minutes, hours or days", await page.evaluate(() => [...document.querySelectorAll(".px-idle")].every((e) => /^last trade \d+ (min|h|d) ago$/.test(e.textContent))));
       check("disabled Trade button shows visible text", await page.evaluate(() => { const b = [...document.querySelectorAll(".px-trade-btn")]; return b.length > 0 && b.every((x) => x.textContent === "Trade opens soon" && x.getAttribute("aria-disabled") === "true"); }));
-      // Tabs: roving tabindex, arrow keys, panel labelled by its tab.
       check("tabs: only the selected tab is in the tab order; panel labelled by its tab", await page.evaluate(() => { const t = [...document.querySelectorAll(".px-tab")]; const p = document.querySelector("[role=tabpanel]"); return t.map((x) => x.tabIndex).join() === "0,-1,-1" && p.getAttribute("aria-labelledby") === "tab-scan" && document.getElementById("tab-scan").getAttribute("aria-controls") === p.id; }));
       await page.focus("#tab-scan");
       await page.keyboard.press("ArrowRight");
       check("tabs: ArrowRight selects and focuses the next tab", await page.evaluate(() => document.activeElement.id === "tab-launch" && document.activeElement.getAttribute("aria-selected") === "true" && document.querySelector("[role=tabpanel]").getAttribute("aria-labelledby") === "tab-launch"));
       await page.keyboard.press("End");
       check("tabs: End goes to the last tab; ArrowRight wraps", (await page.evaluate(() => document.activeElement.id)) === "tab-evidence" && (await page.keyboard.press("ArrowRight"), await page.evaluate(() => document.activeElement.id)) === "tab-scan");
-      // Redraw keeps focus: focus a Trade button, move the clock, wait two redraw ticks.
       await page.focus(".px-trade-btn");
       const focusedBefore = await page.evaluate(() => document.activeElement.id);
       const drawsBefore = await page.evaluate(() => window.mxFixture.draws);

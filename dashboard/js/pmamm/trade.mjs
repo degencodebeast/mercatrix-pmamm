@@ -1,5 +1,3 @@
-// The four trade steps under a row, as data. A trade state is plain JSON:
-//   { status: "running" | "done" | "failed", step: 1-4, error?: {kind, ...}, done?: {...} }
 import { pct, usdc } from "./format.mjs";
 
 export const SLIPPAGE = 0.01;
@@ -13,7 +11,6 @@ export function stepList(row) {
   ];
 }
 
-// "waiting" | "progress" | "done" | "failed" for each step.
 export function stepStates(trade) {
   return [1, 2, 3, 4].map((n) => {
     if (trade.status === "done") return "done";

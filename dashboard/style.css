@@ -474,7 +474,6 @@ svg .day-sel { fill: none; stroke: var(--ink); stroke-width: 2; }
 .tour-card .btn { padding: 3px 12px; font-size: 13px; } .tour-card .btn[disabled] { opacity: 0.4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .tour-overlay, .tour-hole, .tour-card { transition: none; animation: none; } }
 
-/* pm-AMM page (pmamm.html): px- classes only */
 .px-hdr-r { margin-left: auto; }
 .px-h1 { font-size: clamp(26px, 3.2vw, 44px); line-height: 1.08; font-weight: 700; font-stretch: 75%; margin: 16px 0 14px; max-width: 1200px; text-wrap: balance; }
 .px-tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); }

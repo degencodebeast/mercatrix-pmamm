@@ -1,4 +1,3 @@
-// Tab 1: "Mispriced markets". DOM only; the numbers come from scan.mjs.
 import { h, flap } from "../dom.mjs";
 import { DEFAULT_ROWS } from "./scan.mjs";
 import { idleAgo, pct, shortKey, solscanAccount, solscanTx, timeLeft, unparsedNote } from "./format.mjs";
@@ -6,7 +5,6 @@ import { STATE_WORD, doneMessage, slippageMessage, stepList, stepStates } from "
 
 export const LABELS = ["Devnet", "Live", "Simulation", "Backtest"];
 const chip = (label) => h("span", { class: "px-chip" }, label.toUpperCase());
-// A cell whose numbers all carry one label. The verify label check reads data-label.
 const cell = (head, label, ...kids) => h("div", { class: "px-c", "data-h": head, "data-label": label }, ...kids, chip(label));
 const num = (text, cls = "") => h("span", { class: `px-n ${cls}`.trim(), "data-num": "" }, text);
 
@@ -73,7 +71,6 @@ function banner(kind, head, text) {
   return h("div", { class: `banner px-banner ${kind}`, role: "status" }, h("b", {}, head), " · ", text);
 }
 
-// view: { model, expanded, trades: Map, tradeReady, onTrade, onRetry, onToggle }
 export function renderScan(view) {
   const { header, rows } = view.model;
   const shown = view.expanded ? rows : rows.slice(0, DEFAULT_ROWS);

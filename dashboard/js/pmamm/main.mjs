@@ -1,5 +1,3 @@
-// pm-AMM page: three tabs. Live mode reads /api/scan. Fixture mode (?scan=URL&state=URL&now=ISO) reads recorded files;
-// the page then says so in a chip. No key or secret is read here.
 import { h } from "../dom.mjs";
 import { prepareScan } from "./scan.mjs";
 import { renderScan } from "./scanview.mjs";
@@ -7,7 +5,6 @@ import { renderEvidence, renderLaunch } from "./placeholders.mjs";
 import { fixturePath, isLocalHost } from "./fixture.mjs";
 
 const q = new URLSearchParams(location.search);
-// The three params are read only on a local host, and ?scan and ?state only as same-origin /tests/ or /__v/ paths.
 const LOCAL = isLocalHost(location);
 const SCAN_FILE = fixturePath(q.get("scan"), location);
 const STATE_FILE = fixturePath(q.get("state"), location);
@@ -31,7 +28,6 @@ const HEADLINES = {
 };
 
 const app = { tab: TABS.some((t) => t.id === location.hash.slice(1)) ? location.hash.slice(1) : "scan", scan: null, scanError: null, state: null, sponsorEmpty: false, expanded: false, trades: new Map(), tradeReady: false };
-// Fixture mode only: lets the verify skill put a row into a trade state. Never present on the live page.
 let draws = 0;
 if (FIXTURE) window.mxFixture = { get draws() { return draws; }, advance(ms) { if (fixedNow !== null) fixedNow += ms; }, setTrade(pda, t) { if (t) app.trades.set(pda, t); else app.trades.delete(pda); draw(); }, setSponsorEmpty(v) { app.sponsorEmpty = v; draw(); }, setExpanded(v) { app.expanded = v; draw(); } };
 
@@ -55,7 +51,6 @@ function selectTab(id, focus = false) {
   if (focus) document.getElementById(`tab-${id}`)?.focus();
 }
 
-// Arrow keys move between tabs, Home and End jump to the ends; only the selected tab is in the tab order.
 function tabKey(e) {
   const i = TABS.findIndex((t) => t.id === app.tab);
   const to = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i + TABS.length - 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
@@ -83,8 +78,6 @@ function panel() {
 }
 
 let shown = null;
-// Build the page off screen and swap it in only when its markup differs from what is on screen. A swap
-// replaces every node, so the focused element is put back by id.
 function draw() {
   const next = document.createElement("div");
   next.append(header(),

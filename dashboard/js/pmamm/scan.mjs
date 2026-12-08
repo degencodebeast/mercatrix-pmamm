@@ -1,11 +1,9 @@
-// Scanner view model: turns a mercatrix.scan/1 body into what the page shows. Pure; the clock is passed in.
 import { marketTitle, pct, pts } from "./format.mjs";
 
 export const MIN_TRADE_LEFT_S = 120;
 export const FEE = 0.02;
 export const AGREE_LIMIT = 0.002;
 export const STALE_LIMIT_S = 10;
-// Rows shown before "Show all". Measured by verify at 1440x900 (see .claude/skills/verify/README.md).
 export const DEFAULT_ROWS = 5;
 
 const SOURCE_NAME = { coinbase: "Coinbase", kraken: "Kraken" };
@@ -29,7 +27,6 @@ export function staleNote(feed) {
   return `${sourceName(worst.source)} last updated ${worst.ageS} s ago (limit ${STALE_LIMIT_S} s). Fair prices and flags are paused, and trading is off until the feed is fresh.`;
 }
 
-// The cached scan can be 60 s old: seconds left and tradability come from endTs and the clock now.
 export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
   if (feed.stale) return "Stale feed";
   if (row.endTs - nowS < MIN_TRADE_LEFT_S) return "Under 2 minutes left";
@@ -42,7 +39,6 @@ export function blockedReason(row, { feed, nowS, sponsorEmpty }) {
   return null;
 }
 
-// The scanner's reason strings, as the page says them. The data keeps the scanner's value.
 const REASON_TEXT = { "Other collateral": "pays in another token, not devnet mUSDC" };
 
 export function whyFlagged(row) {
@@ -51,8 +47,6 @@ export function whyFlagged(row) {
   return `Pool ${pct(row.poolPrice.value)} is ${pts(gap)} ${gap > 0 ? "above" : "below"} our fair price. Band ${(band * 100).toFixed(1)} + fee ${(FEE * 100).toFixed(1)} = ${((band + FEE) * 100).toFixed(1)} pts.`;
 }
 
-// Tested rows first, then tradable before not tradable, then by |gap|. Applied inside one list, so the
-// not-tradable rows sit below the tradable ones inside each group.
 export function orderRows(rows) {
   return [...rows].sort((a, b) =>
     Number(b.tested) - Number(a.tested) ||

@@ -1,13 +1,3 @@
-"""The 390 px overflow check for the pm-AMM page. No network: a loopback server and headless Chrome via screenshot.py.
-
-    python .claude/skills/verify/overflow.py [--port 8097]
-
-Serves dashboard/ plus virtual files (the scan fixture with long market names, the two state fixtures) and, for each tab,
-a 390 px iframe round /pmamm.html. A script injected into the frame page measures the iframe document. The check fails when the
-page is wider than 390 px (document scrollWidth) or when a word shorter than 12 characters breaks across lines inside a cell.
-The scanner case clicks "Show all" first, so the full table (every fixture row) is measured. Product code carries no measuring hook.
-"""
-
 from __future__ import annotations
 
 import argparse
