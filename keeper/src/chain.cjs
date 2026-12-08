@@ -130,15 +130,19 @@ function createChain({
     return st ?? null;
   };
 
+  const landed = (st) => {
+    if (!st || (st.confirmationStatus !== "confirmed" && st.confirmationStatus !== "finalized")) return null;
+    return st.err ? { status: "failed", error: JSON.stringify(st.err) } : { status: "confirmed" };
+  };
+
   // Final status of a signature, polling until it lands or its blockhash expires.
   async function settle(signature, lastValidBlockHeight) {
     for (let i = 0; i < SETTLE_MAX_POLLS; i++) {
       const st = await lookupStatus(signature);
-      if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
-        return st.err ? { status: "failed", error: JSON.stringify(st.err) } : { status: "confirmed" };
-      }
+      if (landed(st)) return landed(st);
       if (!st && lastValidBlockHeight != null && (await connection.getBlockHeight("confirmed")) > lastValidBlockHeight) {
-        const again = await lookupStatus(signature);
+        const again = await lookupStatus(signature); // it may have landed between the two reads
+        if (landed(again)) return landed(again);
         if (!again) return { status: "expired" };
       }
       await sleep(SETTLE_POLL_MS);
