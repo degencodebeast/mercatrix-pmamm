@@ -983,3 +983,7 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 .px-ev .px-rank .px-c { display: inline; }
 .px-ev .px-rank .px-c > .px-chip { display: inline-block; margin: 0 6px 0 0; vertical-align: 1px; }
 .px-ev .px-fold > summary { cursor: pointer; font-weight: 700; }
+
+/* Candle links on the settlement cards: the public data a reader checks. */
+a.px-candle { color: var(--fair); font-weight: 600; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a.px-candle:hover { color: var(--ink); }

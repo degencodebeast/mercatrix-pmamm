@@ -2,14 +2,14 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { dayLabel, flap, hms, link, money, num, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
-import { candleLinks, candleStartFromUrl } from "./candles.mjs";
+import { candleLink, candleLinks, candleStartFromUrl } from "./candles.mjs";
 
 // The one candle the keeper checked: its single-candle link, and the row time to look for in the exchange data.
 const candleRef = (x) => {
   const t = candleStartFromUrl(x.candle.url);
-  if (t === null) return [link(x.candle.url, "candle ↗")];
+  if (t === null) return [candleLink(x.candle.url)];
   const l = candleLinks(t);
-  return [link(x.source === "kraken" ? l.kraken : l.coinbase, "candle ↗"), ` ${new Date(t).toISOString().slice(11, 16)} UTC row, time ${l.time}`];
+  return [candleLink(x.source === "kraken" ? l.kraken : l.coinbase), ` ${new Date(t).toISOString().slice(11, 16)} UTC row, time ${l.time}`];
 };
 
 const AGREE = 0.002;
