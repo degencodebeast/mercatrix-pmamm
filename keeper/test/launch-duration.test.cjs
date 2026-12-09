@@ -58,7 +58,7 @@ test("the duration buttons show the length and chip only; one line under them ho
 test("the launch tab explains the product, the wallet step and the terminal fold", async () => {
   const v = await view();
   const root = setupView(v, { minutes: 30 });
-  assert.match(v.textOf(v.find(root, "launch-explain")), /^The problem\. On pm-AMM, the creator funds the pool and settles the result\. If it opens at a wrong price, traders buy the cheap side and the creator pays\. What Mercatrix does\. It opens your pool at a fair BTC price, waits if the exchange feeds disagree or go stale, and settles from Coinbase and Kraken closes anyone can check\. Everything here uses Solana devnet test money, and your wallet signs the outcome, not an oracle\.$/);
+  assert.match(v.textOf(v.find(root, "launch-explain")), /^The problem\. On pm-AMM, the creator funds the pool and settles the result\. If it opens at a wrong price, traders buy the cheap side and the creator takes the loss\. What Mercatrix does\. It opens your pool at a fair BTC price, waits if the exchange feeds disagree or go stale, and settles from Coinbase and Kraken closes anyone can check\. Everything here uses Solana devnet test money, and your wallet signs the outcome, not an oracle\.$/);
   const t = v.textOf(v.find(root, "step-wallet"));
   assert.match(t, /Get free devnet test funds/);
   assert.match(t, /A burner is a temporary wallet kept in this browser\. mUSDC is free devnet test money with no real value\./);
