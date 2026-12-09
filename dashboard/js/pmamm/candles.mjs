@@ -92,3 +92,6 @@ export function openFor(source, startMs, { nowMs = Date.now(), fetchFn = globalT
   read.then((v) => { const n = Number(v); if (Number.isFinite(n)) { opens.set(key, n); onFilled(); } }).catch(() => {});
   return null;
 }
+
+// A fetched open counts only when it lies inside the saved candle: same minute, same exchange.
+export const fitOpen = (o, x) => (Number.isFinite(o) && o >= x.low && o <= x.high ? o : undefined);

@@ -573,3 +573,11 @@ test("a missing open is fetched once from the candle's public data; Kraken older
   assert.equal(C.openFor("kraken", old, { nowMs: t, fetchFn }), null);
   assert.equal(urls.length, 2, "Kraken past 12 hours is not fetched");
 });
+
+test("the settlement chart ignores a fetched open outside the saved candle", async () => {
+  const C = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "candles.mjs")).href);
+  const x = { low: 97420, high: 97440 };
+  assert.equal(C.fitOpen(97424.1, x), 97424.1);
+  assert.equal(C.fitOpen(48034.72, x), undefined, "a different minute or market is not drawn");
+  assert.equal(C.fitOpen(null, x), undefined);
+});
