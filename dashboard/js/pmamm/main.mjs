@@ -13,6 +13,7 @@ import { runTrade } from "./tradeflow.mjs";
 import { sentUsdc } from "./trade.mjs";
 import { createLaunchTrader } from "./launchtrade.mjs";
 import { openTour, offerTour, isTourOpen, remember } from "./tour.mjs";
+import { setOpenListener } from "./candles.mjs";
 
 const q = new URLSearchParams(location.search);
 const LOCAL = isLocalHost(location);
@@ -219,6 +220,7 @@ document.addEventListener("contextmenu", release);
 window.addEventListener("blur", release);
 document.addEventListener("pointerup", () => { setTimeout(() => { pointerDown = false; if (drawHeld) draw(); }, 400); });
 document.addEventListener("click", () => { pointerDown = false; if (drawHeld) draw(); });
+setOpenListener(() => draw());
 function draw() {
   if (pointerDown) { drawHeld = true; return; }
   drawHeld = false;

@@ -70,3 +70,25 @@ export function candleChart({ candles, strike = null, title }) {
         s("text", { x: c.x, y: g.height - 8, "text-anchor": "middle", class: "px-clabel" }, c.label)))),
     h("figcaption", { class: "small" }, title));
 }
+
+// --- opens for markets saved before the open was recorded ---------------------------------------------------
+// Fetched once per candle from the same public data the candle links open. Coinbase keeps old candles; Kraken
+// keeps 12 hours, so an older Kraken candle stays a close tick. `onFilled` asks the page to redraw.
+const KRAKEN_KEEP_MS = 12 * 3600_000 - 5 * 60_000;
+const opens = new Map();
+let onFilled = () => {};
+export function setOpenListener(fn) { onFilled = fn; }
+
+export function openFor(source, startMs, { nowMs = Date.now(), fetchFn = globalThis.fetch } = {}) {
+  const key = `${source}:${startMs}`;
+  if (opens.has(key)) return opens.get(key);
+  if (!Number.isFinite(startMs) || startMs % 60_000 !== 0 || typeof fetchFn !== "function") return null;
+  if (source === "kraken" && nowMs - startMs > KRAKEN_KEEP_MS) { opens.set(key, null); return null; }
+  opens.set(key, null);
+  const l = candleLinks(startMs);
+  const read = source === "coinbase"
+    ? fetchFn(l.coinbase).then((r) => r.json()).then((rows) => rows.find((c) => c[0] === l.time)?.[3])
+    : fetchFn(l.kraken).then((r) => r.json()).then((j) => Object.entries(j.result).find(([k]) => k !== "last")[1].find((c) => c[0] === l.time)?.[1]);
+  read.then((v) => { const n = Number(v); if (Number.isFinite(n)) { opens.set(key, n); onFilled(); } }).catch(() => {});
+  return null;
+}

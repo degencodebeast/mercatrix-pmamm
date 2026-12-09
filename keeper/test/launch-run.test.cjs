@@ -555,3 +555,21 @@ test("candle geometry: the strike joins the scale when near and is marked off th
   const ev = C.candleGeometry({ candles: [{ label: "Coinbase", low: 100, high: 110, mark: 105 }] });
   assert.ok(ev.candles[0].mark > ev.candles[0].wick[0] && ev.candles[0].mark < ev.candles[0].wick[1], "the average dot sits inside the line");
 });
+
+test("a missing open is fetched once from the candle's public data; Kraken older than 12 hours is not fetched", async () => {
+  const C = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "candles.mjs")).href);
+  const t = Date.UTC(2026, 11, 9, 9, 0), sec = t / 1000;
+  const urls = []; let filled = 0;
+  C.setOpenListener(() => { filled++; });
+  const fetchFn = async (u) => { urls.push(u); return { json: async () => (u.includes("coinbase") ? [[sec, 1, 3, 2.5, 2.8, 9]] : { result: { XXBTZUSD: [[sec, "2.6", "3", "1", "2.7"]], last: sec } }) }; };
+  assert.equal(C.openFor("coinbase", t, { nowMs: t + 120_000, fetchFn }), null, "nothing until the fetch lands");
+  assert.equal(C.openFor("kraken", t, { nowMs: t + 120_000, fetchFn }), null);
+  await new Promise((r) => setTimeout(r, 0)); await new Promise((r) => setTimeout(r, 0));
+  assert.equal(C.openFor("coinbase", t, { nowMs: t + 120_000, fetchFn }), 2.5);
+  assert.equal(C.openFor("kraken", t, { nowMs: t + 120_000, fetchFn }), 2.6);
+  assert.equal(urls.length, 2, "one fetch per candle");
+  assert.equal(filled, 2, "the page is asked to redraw");
+  const old = t - 86_400_000;
+  assert.equal(C.openFor("kraken", old, { nowMs: t, fetchFn }), null);
+  assert.equal(urls.length, 2, "Kraken past 12 hours is not fetched");
+});
