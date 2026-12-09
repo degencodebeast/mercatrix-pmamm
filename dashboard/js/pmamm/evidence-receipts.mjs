@@ -2,7 +2,7 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { dayLabel, flap, hms, link, money, num, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
-import { candleLink, candleLinks, candleStartFromUrl } from "./candles.mjs";
+import { candleChart, candleLink, candleLinks, candleStartFromUrl } from "./candles.mjs";
 
 // The one candle the keeper checked: its single-candle link, and the row time to look for in the exchange data.
 const candleRef = (x) => {
@@ -65,6 +65,8 @@ export function settlementCard(state, m) {
       sec(`60-SECOND AVERAGE OF BTC SPOT, ${s.window ? s.window.replace(" UTC", "").replace(" to ", " TO ") : ""} UTC`),
       dl([...s.sources.map((x) => [NAMES[x.source] || x.source, money(Number(x.value.text.replace(/,/g, ""))), [`${x.samples} spot samples before ${end} UTC. `, x.candle ? [`candle ${money(Number(x.candle.nums[0].replace(/,/g, "")))} to ${money(Number(x.candle.nums[1].replace(/,/g, "")))} `, ...candleRef(x)] : null]]),
         ...(d ? [["Difference", `${d.diffText}%`, "limit 0.2%"], ["Mean of the two averages", money(d.mean)]] : [])]),
+      s.sources.every((x) => x.candle) ? candleChart({ strike: state.market.strike, title: "Each exchange's 1-minute candle (line: low to high) and its 60-second average (dot). The rule needs each dot inside its line.",
+        candles: s.sources.map((x) => ({ label: NAMES[x.source] || x.source, low: Number(x.candle.nums[0].replace(/,/g, "")), high: Number(x.candle.nums[1].replace(/,/g, "")), mark: Number(x.value.text.replace(/,/g, "")) })) }) : null,
       h("div", { class: "px-c px-strikeline", "data-label": "Devnet" }, h("span", {}, "Strike "), h("b", {}, num(strike)), " ", chip("Devnet")),
       sec("RULE"),
       h("ul", { class: "px-rule" }, [

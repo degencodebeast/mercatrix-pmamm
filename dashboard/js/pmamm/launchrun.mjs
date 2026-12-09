@@ -39,13 +39,13 @@ export function browserFeed(fetchFn) {
   const cb = async (startMs, endMs) => {
     const url = cbCandles(startMs, endMs);
     const rows = await getJson(fetchFn, url);
-    return { url, rows: rows.map((c) => ({ startMs: c[0] * 1000, low: c[1], high: c[2], close: c[4] })).sort((a, b) => a.startMs - b.startMs) };
+    return { url, rows: rows.map((c) => ({ startMs: c[0] * 1000, low: c[1], high: c[2], open: c[3], close: c[4] })).sort((a, b) => a.startMs - b.startMs) };
   };
   const kr = async (startMs) => {
     const url = krCandles(startMs);
     const j = await getJson(fetchFn, url);
     const rows = Object.entries(j.result).find(([k]) => k !== "last")[1];
-    return { url, rows: rows.map((c) => ({ startMs: c[0] * 1000, low: Number(c[3]), high: Number(c[2]), close: Number(c[4]) })) };
+    return { url, rows: rows.map((c) => ({ startMs: c[0] * 1000, low: Number(c[3]), high: Number(c[2]), open: Number(c[1]), close: Number(c[4]) })) };
   };
   return {
     async spots(nowMs) {
@@ -62,7 +62,7 @@ export function browserFeed(fetchFn) {
     async closes(startMs, nowMs) {
       const pick = (src, { url, rows }) => {
         const row = rows.find((r) => r.startMs === startMs);
-        return row && startMs + 60_000 <= nowMs ? { close: row.close, low: row.low, high: row.high, url, startMs } : null;
+        return row && startMs + 60_000 <= nowMs ? { open: row.open, close: row.close, low: row.low, high: row.high, url, startMs } : null;
       };
       const [a, b] = await Promise.allSettled([cb(startMs - 60_000, startMs + 120_000), kr(startMs)]);
       return { coinbase: a.status === "fulfilled" ? pick("coinbase", a.value) : null, kraken: b.status === "fulfilled" ? pick("kraken", b.value) : null };

@@ -3,7 +3,7 @@ import { chip } from "./chip.mjs";
 import { endMinute, pct, shortKey, solscanAccount, solscanTx, usdc } from "./format.mjs";
 import { BACKTEST, HORIZON_LIMIT, HORIZON_SOURCE_URL } from "./evidence-model.mjs";
 import { DURATIONS, KEEP_MAX_DEPOSIT, KEEP_MIN_MINUTES, SETTLE_RULE, candleLinks, clampForm, keeperPlan } from "./launchrun.mjs";
-import { candleLink } from "./candles.mjs";
+import { candleChart, candleLink } from "./candles.mjs";
 import { chartCard } from "./launchchart.mjs";
 import { ERROR_COPY, FIRST_TRADE_CAP, slippageMessage } from "./trade.mjs";
 import { tradeWindow } from "./launchtrade.mjs";
@@ -355,6 +355,8 @@ function evidence(r) {
           drow("Kraken XBT/USD, 1-minute close", cell("Live", c.kraken ? [num(usd(c.kraken.close))] : "not found"), c.kraken ? [`candle ${win} `, candleLink(cl.kraken), ` first row, time ${cl.time}`] : null),
           both ? drow("Difference", cell("Live", [num(`${(Math.abs(c.coinbase.close / c.kraken.close - 1) * 100).toFixed(3)}%`)]), "limit 0.2%") : null,
           drow("Strike", cell("Live", [num(usd(r.strike))]))),
+        both ? candleChart({ strike: r.strike, title: `Both 1-minute candles, ${win}. Body: open to close (green up, red down), line: low to high, dashed: strike.`,
+          candles: [["Coinbase", c.coinbase], ["Kraken", c.kraken]].map(([label, x]) => ({ label, low: x.low, high: x.high, open: x.open, close: x.close })) }) : null,
         h("p", { class: "small" }, "Each candle link opens the exchange's public data for that minute. Time is in Unix seconds. Coinbase rows are [time, low, high, open, close, volume]; Kraken rows are [time, open, high, low, close, ...]. Kraken keeps only the last 12 hours of 1-minute candles, so after that its link shows newer rows; the Coinbase link keeps working."),
         h("p", { class: "label px-rl" }, "RULE"),
         h("ul", { class: "px-rule" }, [["Both closes found", both ? "yes" : "no"], ["Closes differ by 0.2% or less", both ? `${(s.diff * 100).toFixed(3)}%` : "n/a"], ["Otherwise held because sources disagree", held ? "applies" : "not needed"]].map(([k, v]) => h("li", {}, h("span", {}, k), h("span", { class: "small" }, v)))),

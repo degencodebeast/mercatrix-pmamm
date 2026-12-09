@@ -987,3 +987,16 @@ html[data-light] .tile, html[data-light] .home .jnum { font-stretch: 100%; }
 /* Candle links on the settlement cards: the public data a reader checks. */
 a.px-candle { color: var(--fair); font-weight: 600; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 a.px-candle:hover { color: var(--ink); }
+/* One-minute candles on the settlement cards. */
+.px-candles { margin: 10px 0 14px; max-width: 700px; }
+.px-candles svg { width: 100%; height: auto; display: block; }
+.px-candles .px-cgrid { stroke: var(--band); }
+.px-candles .px-caxis, .px-candles .px-clabel { font: 11px var(--mono); fill: var(--ink2); }
+.px-candles .px-clabel { fill: var(--ink); font-weight: 600; }
+.px-candles .px-cwick { stroke: var(--ink); stroke-width: 2; }
+.px-candles .px-cup { fill: #1E7F4F; }
+.px-candles .px-cdown { fill: var(--accent); }
+.px-candles .px-ctick { stroke: var(--ink); stroke-width: 3; }
+.px-candles .px-cmark { fill: var(--fair); stroke: var(--paper); stroke-width: 1.5; }
+.px-candles .px-cstrike line { stroke: var(--fair); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.px-candles .px-cstrike text { font: 11px var(--mono); fill: var(--fair); }

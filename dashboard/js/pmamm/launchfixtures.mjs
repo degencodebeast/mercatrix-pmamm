@@ -36,7 +36,7 @@ export function fixtureSnapshot(kind, nowMs) {
     lastAction: { at: new Date(nowMs).toISOString(), kind: "Launch", reason: "Launched at fair price, 42.0%, with 4 mUSDC. Re-pricing is off, so the price moves only with trades. Settles at 14:07 UTC.", signature: SIG("a") },
   };
   const live = (o) => ({ ...base, ...o });
-  const closes = { coinbase: { close: 97431.8, low: 97420, high: 97440, url: "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", startMs: nowMs }, kraken: { close: 97434.6, low: 97420, high: 97440, url: "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1", startMs: nowMs } };
+  const closes = { coinbase: { open: 97424.1, close: 97431.8, low: 97420, high: 97440, url: "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60", startMs: nowMs }, kraken: { open: 97438.2, close: 97434.6, low: 97420, high: 97440, url: "https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1", startMs: nowMs } };
   const stateOf = {
     setup: () => ({ wallet: { status: "none", address: null, lamports: null, usdc: null, error: null }, run: null }),
     "setup-notice": () => ({ wallet: { status: "none", address: null, lamports: null, usdc: null, error: null }, notice: "A market is already running in this browser", run: null }),

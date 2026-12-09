@@ -537,3 +537,21 @@ test("the Evidence run's saved fetch links map to the 10:33 candle the keeper ch
   assert.equal(C.candleLinks(t).coinbase, "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-08T10:33:00Z&end=2026-12-08T10:33:00Z");
   assert.equal(C.candleStartFromUrl("https://example.com/x"), null);
 });
+
+test("candle geometry: the strike joins the scale when near and is marked off the chart when far; no open draws a close tick", async () => {
+  const C = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "candles.mjs")).href);
+  const cb = { label: "Coinbase", low: 100, high: 110, open: 102, close: 108 };
+  const near = C.candleGeometry({ candles: [cb], strike: 112 });
+  assert.equal(near.strike.off, null);
+  assert.ok(near.strike.y < near.candles[0].wick[0], "strike drawn above the high");
+  assert.equal(near.candles[0].body.up, true);
+  assert.ok(near.candles[0].body.top < near.candles[0].body.bottom);
+  const far = C.candleGeometry({ candles: [cb], strike: 500 });
+  assert.equal(far.strike.off, "above");
+  assert.ok(far.hi < 500, "a far strike does not squash the candle");
+  const old = C.candleGeometry({ candles: [{ label: "Kraken", low: 100, high: 110, close: 104 }] });
+  assert.equal(old.candles[0].body, null);
+  assert.ok(Number.isFinite(old.candles[0].tick));
+  const ev = C.candleGeometry({ candles: [{ label: "Coinbase", low: 100, high: 110, mark: 105 }] });
+  assert.ok(ev.candles[0].mark > ev.candles[0].wick[0] && ev.candles[0].mark < ev.candles[0].wick[1], "the average dot sits inside the line");
+});
