@@ -2,6 +2,15 @@ import { h } from "../dom.mjs";
 import { chip } from "./chip.mjs";
 import { dayLabel, flap, hms, link, money, num, source, tsHms } from "./evidence-ui.mjs";
 import { LAST_RUN } from "./evidence-model.mjs";
+import { candleLinks, candleStartFromUrl } from "./candles.mjs";
+
+// The one candle the keeper checked: its single-candle link, and the row time to look for in the exchange data.
+const candleRef = (x) => {
+  const t = candleStartFromUrl(x.candle.url);
+  if (t === null) return [link(x.candle.url, "candle ↗")];
+  const l = candleLinks(t);
+  return [link(x.source === "kraken" ? l.kraken : l.coinbase, "candle ↗"), ` ${new Date(t).toISOString().slice(11, 16)} UTC row, time ${l.time}`];
+};
 
 const AGREE = 0.002;
 const MIN_SAMPLES = 8;
@@ -54,7 +63,7 @@ export function settlementCard(state, m) {
       h("div", { class: "px-pipe" }, steps.map(([n, v, ok, tag]) => h("div", { class: "px-pc" }, h("span", { class: "px-sub" }, n), h("b", {}, v), h("span", { class: ok ? "px-ok" : "px-no" }, cls(ok)), h("span", { class: "px-rc-tag" }, tag))))) : null,
     h("div", { class: "px-rc-b" },
       sec(`60-SECOND AVERAGE OF BTC SPOT, ${s.window ? s.window.replace(" UTC", "").replace(" to ", " TO ") : ""} UTC`),
-      dl([...s.sources.map((x) => [NAMES[x.source] || x.source, money(Number(x.value.text.replace(/,/g, ""))), [`${x.samples} spot samples before ${end} UTC. `, x.candle ? [`candle ${money(Number(x.candle.nums[0].replace(/,/g, "")))} to ${money(Number(x.candle.nums[1].replace(/,/g, "")))} `, link(x.candle.url, "candle ↗")] : null]]),
+      dl([...s.sources.map((x) => [NAMES[x.source] || x.source, money(Number(x.value.text.replace(/,/g, ""))), [`${x.samples} spot samples before ${end} UTC. `, x.candle ? [`candle ${money(Number(x.candle.nums[0].replace(/,/g, "")))} to ${money(Number(x.candle.nums[1].replace(/,/g, "")))} `, ...candleRef(x)] : null]]),
         ...(d ? [["Difference", `${d.diffText}%`, "limit 0.2%"], ["Mean of the two averages", money(d.mean)]] : [])]),
       h("div", { class: "px-c px-strikeline", "data-label": "Devnet" }, h("span", {}, "Strike "), h("b", {}, num(strike)), " ", chip("Devnet")),
       sec("RULE"),

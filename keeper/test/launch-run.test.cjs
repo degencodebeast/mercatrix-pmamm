@@ -528,3 +528,12 @@ test("candle links open the one candle used: Coinbase start = end, Kraken since 
   assert.equal(l.kraken, `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=${startMs / 1000}`);
   assert.equal(l.time, startMs / 1000);
 });
+
+test("the Evidence run's saved fetch links map to the 10:33 candle the keeper checked", async () => {
+  const C = await import(pathToFileURL(path.resolve(__dirname, "..", "..", "dashboard", "js", "pmamm", "candles.mjs")).href);
+  const t = Date.UTC(2026, 11, 8, 10, 33);
+  assert.equal(C.candleStartFromUrl("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-08T10:32:00Z&end=2026-12-08T10:35:00Z"), t);
+  assert.equal(C.candleStartFromUrl("https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=1796725920"), t);
+  assert.equal(C.candleLinks(t).coinbase, "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-08T10:33:00Z&end=2026-12-08T10:33:00Z");
+  assert.equal(C.candleStartFromUrl("https://example.com/x"), null);
+});
