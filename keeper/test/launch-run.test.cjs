@@ -519,3 +519,12 @@ test("wallet step: both failing is an error with the faucet kind, and a refusal 
     assert.equal(w.error, kind);
   }
 });
+
+test("candle links open the one candle used: Coinbase start = end, Kraken since = the candle's own start, with its time to find", async () => {
+  const { candleLinks } = await run();
+  const startMs = Date.UTC(2026, 11, 9, 7, 30);
+  const l = candleLinks(startMs);
+  assert.equal(l.coinbase, "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=2026-12-09T07:30:00Z&end=2026-12-09T07:30:00Z");
+  assert.equal(l.kraken, `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=${startMs / 1000}`);
+  assert.equal(l.time, startMs / 1000);
+});

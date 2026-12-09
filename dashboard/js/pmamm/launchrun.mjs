@@ -31,6 +31,14 @@ const getJson = async (fetchFn, url) => {
   return r.json();
 };
 
+// Public links to the one candle the settlement used. Coinbase returns exactly that candle when start = end. Kraken's OHLC
+// has no end and keeps only the last 720 one-minute candles (12 hours): the row at `time` is first while it is kept.
+export const candleLinks = (startMs) => ({
+  coinbase: `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=${iso(startMs)}&end=${iso(startMs)}`,
+  kraken: `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=${Math.floor(startMs / 1000)}`,
+  time: Math.floor(startMs / 1000),
+});
+
 export function browserFeed(fetchFn) {
   const cbCandles = (startMs, endMs) => `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=60&start=${iso(startMs)}&end=${iso(endMs)}`;
   const krCandles = (startMs) => `https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=1&since=${Math.floor(startMs / 1000) - 60}`;
